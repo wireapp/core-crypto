@@ -21,7 +21,7 @@ jobs:
           chrome-version: stable
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.3.12
       - name: download web files
         uses: ./.github/actions/make/web/ts
         with:
