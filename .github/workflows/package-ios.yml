@@ -15,7 +15,7 @@ env:
 jobs:
   package-ios:
     if: github.repository == 'wireapp/core-crypto' && (github.event_name == 'pull_request' || github.ref_type == 'tag')
-    runs-on: self-hosted
+    runs-on: [self-hosted, core-crypto]
     steps:
       - uses: actions/checkout@v5
 

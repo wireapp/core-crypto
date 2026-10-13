@@ -11,7 +11,7 @@ env:
 jobs:
   e2e-interop-test:
     if: github.event_name == 'pull_request'
-    runs-on: self-hosted
+    runs-on: [self-hosted, core-crypto]
 
     steps:
       - uses: actions/checkout@v5

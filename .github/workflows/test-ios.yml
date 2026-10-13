@@ -15,7 +15,7 @@ env:
 jobs:
   test-ios:
     if: github.repository == 'wireapp/core-crypto' && github.event_name == 'pull_request'
-    runs-on: self-hosted
+    runs-on: [self-hosted, core-crypto]
     steps:
       - name: Cleanup on post
         uses: gacts/run-and-post-run@v1

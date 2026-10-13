@@ -12,7 +12,7 @@ env:
 jobs:
   publish-swift:
     if: github.repository == 'wireapp/core-crypto'
-    runs-on: self-hosted
+    runs-on: [self-hosted, core-crypto]
     steps:
       - uses: actions/checkout@v5
 
