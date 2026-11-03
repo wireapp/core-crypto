@@ -3,7 +3,7 @@ use std::fmt;
 use derive_more::derive;
 use openmls::prelude::{Certificate as MlsCertificate, Credential as MlsCredential, X509Credential};
 use openmls_basic_credential::SignatureKeyPair;
-use openmls_traits::{crypto::OpenMlsCrypto as _, signatures::Signer as _, types::SignatureScheme};
+use openmls_traits::{crypto::OpenMlsCrypto as _, types::SignatureScheme};
 use wire_e2e_identity::{WireIdentityReader, pki_env::PkiEnvironment};
 use x509_cert::der::Decode as _;
 #[cfg(test)]
@@ -127,8 +127,8 @@ impl Credential {
         // openmls doesn't check that a private key belongs to the public key it's paired with. Check it by signing
         // something with the private key and verifying the signature with the certificate's public key.
         const KEY_CHECK_MESSAGE: &[u8] = b"core-crypto x509 credential key check";
-        let signature = signature_key_pair
-            .sign(KEY_CHECK_MESSAGE)
+        let signature = CRYPTO
+            .sign(signature_scheme, KEY_CHECK_MESSAGE, signature_key_pair.private())
             .map_err(|_| Error::SignatureKeyMismatch)?;
         CRYPTO
             .verify_signature(signature_scheme, KEY_CHECK_MESSAGE, &public_key, &signature)

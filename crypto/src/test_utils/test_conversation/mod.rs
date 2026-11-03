@@ -93,7 +93,7 @@ impl<'a> TestConversation<'a> {
         let gi = group
             .export_group_info(
                 self.actor().session().await.mls_provider.crypto(),
-                &credential.signature_key_pair,
+                &credential.signer(),
                 true,
             )
             .unwrap();

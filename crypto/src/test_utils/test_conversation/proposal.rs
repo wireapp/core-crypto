@@ -106,7 +106,7 @@ impl<'a> TestConversation<'a> {
             to_remove_index,
             group_id,
             epoch.into(),
-            &cb.signature_key_pair,
+            &cb.signer(),
             sender_index,
         )
         .unwrap();

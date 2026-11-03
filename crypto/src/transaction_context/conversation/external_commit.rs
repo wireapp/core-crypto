@@ -202,12 +202,7 @@ impl TransactionContext {
             )
             .load_psks(provider.storage())
             .map_err(OpenMlsError::wrap("loading psks for the external commit"))?
-            .build(
-                provider.rand(),
-                provider.crypto(),
-                &credential.signature_key_pair,
-                |_| true,
-            )
+            .build(provider.rand(), provider.crypto(), &credential.signer(), |_| true)
             .map_err(OpenMlsError::wrap("building the external commit"))?
             .finalize(&provider)
             .map_err(OpenMlsError::wrap("finalizing the external commit"))?;
@@ -703,7 +698,7 @@ mod tests {
                     let gi = group
                         .export_group_info(
                             mls_provider.crypto(),
-                            &credential.signature_key_pair,
+                            &credential.signer(),
                             // joining by external commit assumes we include a ratchet tree, but this `false`
                             // says to leave it out
                             false,

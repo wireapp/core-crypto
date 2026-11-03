@@ -15,7 +15,8 @@ impl ConversationMut {
     /// Used when adding or updating the history client.
     pub(crate) async fn propose_add_member(&mut self, key_package: KeyPackageIn) -> Result<MlsMessageOut> {
         let mls_provider = self.mls_provider().await?;
-        let signer = &self.credential().await?.signature_key_pair;
+        let credential = self.credential().await?;
+        let signer = &credential.signer();
         let [key_package] = validate_key_packages(&mls_provider, [key_package])
             .await
             .map_err(RecursiveError::mls_credential(
@@ -36,7 +37,8 @@ impl ConversationMut {
 
     /// Used when updating the history client.
     pub(crate) async fn propose_remove_member(&mut self, member: LeafNodeIndex) -> Result<MlsMessageOut> {
-        let signer = &self.credential().await?.signature_key_pair;
+        let credential = self.credential().await?;
+        let signer = &credential.signer();
         let (proposal, _ref) = self
             .mutate_group(async |provider, group, _| {
                 group

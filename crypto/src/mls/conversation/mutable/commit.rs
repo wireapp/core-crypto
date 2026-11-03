@@ -110,7 +110,7 @@ impl ConversationMut {
                 ))?;
 
         self.mutate_group(async |provider, group, _| {
-            let signer = credential.signature_key();
+            let signer = &credential.signer();
             let (commit, welcome, group_info) = group.add_members(provider, signer, &key_packages).map_err(|err| {
                 if Self::err_is_duplicate_signature_key(&err) {
                     Self::clients_with_duplicate_signature_keys(&key_packages)
@@ -181,7 +181,7 @@ impl ConversationMut {
     ) -> Result<()> {
         self.ensure_no_pending_commit().await?;
         let credential = self.credential().await?;
-        let signer = credential.signature_key();
+        let signer = &credential.signer();
         let (commit, welcome, group_info) = self
             .mutate_group(async |provider, group, _| {
                 let members = group
@@ -251,17 +251,13 @@ impl ConversationMut {
             // its own signature key: the commit is signed with the key we have now, and our new leaf node with the
             // new one.
             let bundle = if credential_unchanged {
-                group.self_update(
-                    provider,
-                    &current_credential.signature_key_pair,
-                    LeafNodeParameters::default(),
-                )
+                group.self_update(provider, &current_credential.signer(), LeafNodeParameters::default())
             } else {
                 group.self_update_with_new_signer(
                     provider,
-                    &current_credential.signature_key_pair,
+                    &current_credential.signer(),
                     NewSignerBundle {
-                        signer: &new_credential.signature_key_pair,
+                        signer: &new_credential.signer(),
                         credential_with_key: new_credential_with_key,
                     },
                     LeafNodeParameters::default(),
@@ -305,7 +301,7 @@ impl ConversationMut {
 
         let (commit, welcome, openmls_group_info) = self
             .mutate_group(async |provider, group, _| {
-                let signer = &credential.signature_key_pair;
+                let signer = &credential.signer();
                 group
                     .commit_to_pending_proposals(provider, signer)
                     .map_err(OpenMlsError::wrap("group commit to pending proposals"))
@@ -335,7 +331,7 @@ impl ConversationMut {
         let credential = self.credential().await?;
 
         self.mutate_group(async |provider, group, _| {
-            let signer = &credential.signature_key_pair;
+            let signer = &credential.signer();
             // Commit only these proposals; any pending ones stay pending.
             let bundle = group
                 .commit_builder()

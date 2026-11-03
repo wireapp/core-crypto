@@ -106,7 +106,7 @@ impl TransactionContext {
                     let inner = self.inner()?;
                     let group = MlsGroup::new_with_group_id(
                         &provider.with_transaction(inner.transaction()),
-                        &credential.signature_key_pair,
+                        &credential.signer(),
                         &config,
                         openmls::prelude::GroupId::from_slice(id.as_ref()),
                         credential.to_mls_credential_with_key(),

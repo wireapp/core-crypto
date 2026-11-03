@@ -34,11 +34,11 @@ impl ConversationMut {
         }
 
         let credential = self.credential().await?;
-        let signer = credential.signature_key();
+        let signer = credential.signer();
 
         self.mutate_group(async |provider, group, _| {
             let encrypted = group
-                .create_message(provider, signer, message.as_ref())
+                .create_message(provider, &signer, message.as_ref())
                 .map_err(OpenMlsError::wrap("creating encrypted message"))?;
             // all application messages must be encrypted
             debug_assert!(matches!(encrypted.body(), MlsMessageBodyOut::PrivateMessage(_)));

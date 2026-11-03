@@ -151,7 +151,7 @@ mod tests {
             .build(
                 credential.cipher_suite.into(),
                 &provider.with_transaction(inner.transaction()),
-                &credential.signature_key_pair,
+                &credential.signer(),
                 credential.to_mls_credential_with_key(),
             )
             .unwrap()
@@ -166,7 +166,7 @@ mod tests {
             .await
             .mutate_group_test(async |provider, group, _| {
                 let (commit, ..) = group
-                    .add_members(provider, &credential.signature_key_pair, &[key_package])
+                    .add_members(provider, &credential.signer(), &[key_package])
                     .unwrap();
                 group.merge_pending_commit(provider).unwrap();
                 Ok(commit)
@@ -311,7 +311,7 @@ mod tests {
             .await
             .mutate_group_test(async |provider, group, _| {
                 let (proposal, _) = group
-                    .propose_add_member(provider, &credential.signature_key_pair, &key_package)
+                    .propose_add_member(provider, &credential.signer(), &key_package)
                     .unwrap();
                 Ok(proposal)
             })
