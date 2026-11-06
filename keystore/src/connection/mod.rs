@@ -26,10 +26,7 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 #[cfg(target_os = "unknown")]
 pub use self::idb_migration::{delete_legacy_idb, legacy_idb_exists};
 use self::transaction_lock::TransactionLock;
-pub(crate) use self::{
-    filesystem::Filesystem,
-    transaction_lock::TransactionGuard,
-};
+pub(crate) use self::{filesystem::Filesystem, transaction_lock::TransactionGuard};
 pub use self::{
     migrations::migrate_db_key_type_to_bytes,
     mls::{deser, ser},
