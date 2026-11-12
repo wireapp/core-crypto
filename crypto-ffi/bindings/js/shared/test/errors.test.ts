@@ -37,11 +37,11 @@ describe("core crypto errors", () => {
                 if (
                     CoreCryptoError.Mls.instanceOf(err) &&
                     MlsError.ConversationAlreadyExists.instanceOf(
-                        err.inner.mlsError
+                        err.inner.mlsError,
                     )
                 ) {
                     const conversationIdFromError = new Uint8Array(
-                        err.inner.mlsError.inner.conversationId
+                        err.inner.mlsError.inner.conversationId,
                     );
                     return {
                         isCorrectInstance: true,
@@ -50,7 +50,7 @@ describe("core crypto errors", () => {
                             JSON.stringify(
                                 new Uint8Array(
                                     await conversationId.copyBytes(),
-                                )
+                                ),
                             ),
                     };
                 }
@@ -153,7 +153,7 @@ it("should build correctly when constructed by ubrn", async () => {
                 });
                 await cx.createConversation(
                     convId as unknown as ConversationId,
-                    credentialRef!
+                    credentialRef!,
                 );
             });
         } catch (err) {
@@ -180,14 +180,14 @@ describe("Error type mapping", () => {
                 await cc.transaction(async (ctx) => {
                     await ctx.createConversation(
                         conversationId,
-                        credentialRef!
+                        credentialRef!,
                     );
                 });
             } catch (e) {
                 return (
                     ccModule.CoreCryptoError.Mls.hasInner(e) &&
                     ccModule.MlsError.ConversationAlreadyExists.instanceOf(
-                        e.inner.mlsError
+                        e.inner.mlsError,
                     ) &&
                     e.inner.mlsError.inner.conversationId !== undefined
                 );

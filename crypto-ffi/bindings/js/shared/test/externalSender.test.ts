@@ -33,7 +33,7 @@ describe("external sender", () => {
                     await ctx.createConversation(
                         conversationId,
                         credentialRef!,
-                        externalSender
+                        externalSender,
                     );
                     return await ctx.getExternalSender(conversationId);
                 });
@@ -43,7 +43,7 @@ describe("external sender", () => {
                     Array.from(await externalSender.serialize()),
                 ];
             },
-            jwkString
+            jwkString,
         );
 
         expect(retrievedBytes).to.deep.equal(serializedBytes);
@@ -56,7 +56,7 @@ describe("external sender", () => {
             const fromJwk = await ccModule.ExternalSender.parseJwk(jwk);
             const fromBytes = await ccModule.ExternalSender.parsePublicKey(
                 await fromJwk.serialize(),
-                ccModule.SignatureScheme.Ed25519
+                ccModule.SignatureScheme.Ed25519,
             );
             return await fromJwk.equals(fromBytes);
         }, jwkString);

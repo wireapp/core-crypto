@@ -28,7 +28,7 @@ describe("epoch observer", () => {
                     async epochChanged(
                         // @ts-expect-error `window` is not present when ts is checking, but is present in the browser
                         conversationId: ccModule.ConversationId,
-                        epoch: bigint
+                        epoch: bigint,
                     ): Promise<void> {
                         this.observations.push({ conversationId, epoch });
                     }
@@ -65,7 +65,7 @@ describe("epoch observer", () => {
                     first_id_hex,
                     convIdSerialized,
                 };
-            }
+            },
         );
 
         expect(length).to.equal(1);

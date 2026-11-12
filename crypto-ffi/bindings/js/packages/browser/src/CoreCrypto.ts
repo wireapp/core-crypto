@@ -64,7 +64,7 @@ export async function initWasmModule(options: InitWasmModuleOptions) {
     if (typeof Worker === "undefined") {
         throw Error(
             "`@wireapp/core-crypto` runs in a web worker, which this environment doesn't support. " +
-                "Consider using the `@wireapp/core-crypto-native` package."
+                "Consider using the `@wireapp/core-crypto-native` package.",
         );
     }
 
@@ -113,7 +113,9 @@ async function startWorker({
             }
             // The worker can't serve calls: it failed to start, or something panicked.
             reject(
-                new Error(`core-crypto's worker stopped: ${event.data.stopped}`)
+                new Error(
+                    `core-crypto's worker stopped: ${event.data.stopped}`,
+                ),
             );
             stop();
         };
@@ -121,8 +123,8 @@ async function startWorker({
         worker.onerror = (event) =>
             reject(
                 new Error(
-                    `core-crypto's worker failed to start: ${event.message}`
-                )
+                    `core-crypto's worker failed to start: ${event.message}`,
+                ),
             );
     });
 
@@ -160,7 +162,7 @@ export interface CoreCryptoLogger {
     log(
         level: CoreCryptoLogLevel,
         message: string,
-        context: string | undefined
+        context: string | undefined,
     ): void;
 }
 
