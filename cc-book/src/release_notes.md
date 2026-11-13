@@ -2,7 +2,9 @@
 
 ## CoreCrypto 12
 
-### Unreleased
+### v11.0.1 - 2026-11-13
+
+#### Bug fixes
 
 - The `decrypt_message` API has changed. Decryption now produces a list of outcomes, and several error variants were
   removed. See [What's New](cc12/whats-new.md#new-decrypt_message-api).
