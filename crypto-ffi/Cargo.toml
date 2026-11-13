@@ -67,13 +67,6 @@ console_error_panic_hook.workspace = true
 uniffi-runtime-wasm = "0.31.0-7"
 wasm-bindgen-futures.workspace = true
 
-[build-dependencies]
-uniffi = { workspace = true, features = [
-  "build",
-  "bindgen",
-  "wasm-unstable-single-threaded",
-] }
-
 [dev-dependencies]
 testing_logger = "0.1.1"
 macro_rules_attribute.workspace = true
