@@ -8,8 +8,6 @@ mod idb_migration;
 #[cfg(target_os = "ios")]
 mod ios_wal_compat;
 #[cfg(target_os = "unknown")]
-mod jspi_test;
-#[cfg(target_os = "unknown")]
 mod legacy_opfs;
 pub(crate) mod managed_connection;
 mod migrations;
@@ -30,9 +28,11 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 
 #[cfg(target_os = "unknown")]
 pub use self::idb_migration::{delete_legacy_idb, legacy_idb_exists};
-#[cfg(target_os = "unknown")]
-pub use self::jspi_test::run_in_jspi;
 use self::transaction_lock::TransactionLock;
+/// Used by `core_crypto_macros::jspi_wasm_bindgen_test`.
+#[cfg(target_os = "unknown")]
+#[doc(hidden)]
+pub use self::opfs_vfs::defer;
 pub(crate) use self::{
     filesystem::Filesystem,
     managed_connection::{ManagedConnection, SqliteGuard},
