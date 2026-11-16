@@ -9,6 +9,8 @@ mod idb_migration;
 mod ios_wal_compat;
 #[cfg(target_os = "unknown")]
 mod jspi_test;
+#[cfg(target_os = "unknown")]
+mod legacy_opfs;
 pub(crate) mod managed_connection;
 mod migrations;
 mod mls;
