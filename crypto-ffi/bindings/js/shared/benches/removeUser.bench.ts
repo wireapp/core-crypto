@@ -31,7 +31,7 @@ export async function setupRemoveUserBench() {
                     const clientIdsToRemove: ClientId[] = [];
 
                     for (let i = 0; i < userCount; i++) {
-                        const bobId = helpers.newClientId();
+                        const bobId = await helpers.newClientId();
                         const bobCc = await helpers.ccInit({
                             withBasicCredential: true,
                             cipherSuite,
