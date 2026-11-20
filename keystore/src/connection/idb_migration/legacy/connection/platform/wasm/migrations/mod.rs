@@ -17,7 +17,7 @@ mod v11;
 pub(crate) use db_key_type_to_bytes::migrate_db_key_type_to_bytes;
 pub(super) use delete_credential_by_session_id::delete_credential_by_session_id;
 use idb::{Database, Factory};
-use openmls::{group::MlsGroup, prelude::Ciphersuite};
+use openmls_legacy::{group::MlsGroup, prelude::Ciphersuite};
 use serde::de::DeserializeOwned;
 
 use crate::{
