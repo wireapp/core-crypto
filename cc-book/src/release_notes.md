@@ -2,7 +2,7 @@
 
 ## CoreCrypto 12
 
-### v11.0.1 - 2026-11-13
+### Unreleased
 
 #### Bug fixes
 
@@ -56,15 +56,6 @@
 
 #### Bug Fixes
 
-- It's now possible to rotate a existing x509 credential with a new x509 credential which has the same public key.
-- CoreCrypto now notices when another process (i.e. NSE) has written to the DB. In that case, it clears all MLS and
-  Proteus caches, so that fresh state is loaded on-demand from the DB.
-- Aborted transactions and failed commits now also clear the Proteus cache, so they are no longer left ahead of the DB.
-- iOS: A file lock now protects migration of the keystore salt avoiding potential concurrent access from separate
-  processes.
-- CRL handling has been fixed such that revoked X509 certificates immediately cause credentials relying on them to be
-  invalidated. Previously revocation was having an effect only after reconstructing the `PkiEnvironment`.
-- Recreating a `PkiEnvironment` now preserves revocations from stored CRLs.
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
   no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.
 - Browser: the legacy IndexedDB v6-to-v7 migration drops unreadable MLS groups and credentials, including credentials
@@ -76,6 +67,25 @@
 - Browser: the legacy IndexedDB v10-to-v11 migration drops unreadable MLS groups and preserves readable groups.
 
 ## CoreCrypto 11
+
+### v11.0.2 - 2026-11-21
+
+- InvalidCredentials is now a typed error. Clients can now catch and swallow it to avoid a transaction rollback.
+
+#### Bug Fixes
+
+- Recreating a `PkiEnvironment` now preserves revocations from stored CRLs.
+
+### v11.0.1 - 2026-11-13
+
+- It's now possible to rotate a existing x509 credential with a new x509 credential which has the same public key.
+- CoreCrypto now notices when another process (i.e. NSE) has written to the DB. In that case, it clears all MLS and
+  Proteus caches, so that fresh state is loaded on-demand from the DB.
+- Aborted transactions and failed commits now also clear the Proteus cache, so they are no longer left ahead of the DB.
+- iOS: A file lock now protects migration of the keystore salt avoiding potential concurrent access from separate
+  processes.
+- CRL handling has been fixed such that revoked X509 certificates immediately cause credentials relying on them to be
+  invalidated. Previously revocation was having an effect only after reconstructing the `PkiEnvironment`.
 
 ### v11.0.0 - 2026-10-30
 
