@@ -125,3 +125,38 @@ pub fn supported_cipher_suites() -> Vec<CipherSuite> {
         .map(Into::into)
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    /// A cipher suite crosses the FFI boundary in both directions as itself.
+    #[rstest]
+    fn cipher_suite_round_trips_through_openmls(
+        #[values(
+            CipherSuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
+            CipherSuite::MLS_128_DHKEMP256_AES128GCM_SHA256_P256,
+            CipherSuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519,
+            CipherSuite::MLS_256_DHKEMX448_AES256GCM_SHA512_Ed448,
+            CipherSuite::MLS_256_DHKEMP521_AES256GCM_SHA512_P521,
+            CipherSuite::MLS_256_DHKEMX448_CHACHA20POLY1305_SHA512_Ed448,
+            CipherSuite::MLS_256_DHKEMP384_AES256GCM_SHA384_P384,
+            CipherSuite::MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519,
+            CipherSuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519,
+            CipherSuite::MLS_128_MLKEM768P256_AES128GCM_SHA256_P256,
+            CipherSuite::MLS_128_MLKEM768P256_AES256GCM_SHA384_P256,
+            CipherSuite::MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384,
+            CipherSuite::MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519,
+            CipherSuite::MLS_128_MLKEM768_AES256GCM_SHA384_P256,
+            CipherSuite::MLS_192_MLKEM1024_AES256GCM_SHA384_P384,
+            CipherSuite::MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44,
+            CipherSuite::MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65,
+            CipherSuite::MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87
+        )]
+        cipher_suite: CipherSuite,
+    ) {
+        assert_eq!(CipherSuite::from(MlsCipherSuite::from(cipher_suite)), cipher_suite);
+    }
+}
