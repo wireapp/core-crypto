@@ -67,6 +67,19 @@ kotlin {
     // macOS ARM64 target
     macosArm64()
 
+    // Experiment: Kotlin/JS, calling the crate's `.wasm` through OxiKT's wasm player
+    js {
+        // The wasm player is published as ES modules.
+        useEsModules()
+        browser {
+            testTask {
+                useKarma {
+                    useChromeHeadless()
+                }
+            }
+        }
+    }
+
     sourceSets {
         getByName("commonMain") {
             sourceSets {
