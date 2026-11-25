@@ -1,4 +1,5 @@
 import dev.oxikt.gradle.plugin.tasks.BuildBindingsTask
+import dev.oxikt.gradle.plugin.tasks.StageWasmTask
 import org.gradle.api.publish.maven.tasks.AbstractPublishToMaven
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.plugins.signing.Sign
@@ -147,6 +148,11 @@ providers.gradleProperty("bindingsLibrary").orNull?.let { library ->
 providers.gradleProperty("bindgen").orNull?.let { path ->
     val bindgenFile = layout.projectDirectory.file(path)
     tasks.withType<BuildBindingsTask>().configureEach {
+        bindgen.set(bindgenFile)
+        bindgenReadyFile.set(bindgenFile)
+    }
+    // It also stages the `.wasm` for Kotlin/JS.
+    tasks.withType<StageWasmTask>().configureEach {
         bindgen.set(bindgenFile)
         bindgenReadyFile.set(bindgenFile)
     }
