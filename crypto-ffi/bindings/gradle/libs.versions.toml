@@ -1,6 +1,7 @@
 [versions]
 kotlin = "2.4.0"
-coroutines = "1.7.3"
+# Experiment: kotlinx-coroutines-test must match the core OxiKT pulls in, which Kotlin/JS links strictly.
+coroutines = "1.11.0"
 kotlinx-datetime = "0.7.1"
 kotlinx-io = "0.9.3"
 jna = "5.17.0"
