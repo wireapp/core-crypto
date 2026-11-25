@@ -407,7 +407,7 @@ impl PkiEnvironment {
 }
 
 /// Create a new PKI environment.
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 #[uniffi::export]
 pub async fn create_pki_environment(
     hooks: Arc<dyn PkiEnvironmentHooks>,

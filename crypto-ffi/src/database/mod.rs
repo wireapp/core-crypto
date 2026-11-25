@@ -41,14 +41,14 @@ impl Database {
 
 // Note: free functions when not using ubrn.
 /// Open or create a database.
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 #[uniffi::export]
 pub async fn open_database(location: &str, key: Arc<DatabaseKey>) -> CoreCryptoResult<Database> {
     Database::open(location, key).await
 }
 
 /// Create an in-memory database whose data will be lost when the instance is dropped.
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 #[uniffi::export]
 pub async fn in_memory_database() -> CoreCryptoResult<Database> {
     Database::in_memory()

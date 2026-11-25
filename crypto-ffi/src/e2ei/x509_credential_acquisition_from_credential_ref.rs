@@ -68,7 +68,7 @@ impl X509CredentialAcquisition {
 ///
 /// Provide `core_crypto_database` if you're using distinct DB instances for `PkiEnvironment` and `CoreCrypto`.
 /// Otherwise, the `PkiEnvironment`'s DB will be used to load the full credential.
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 #[uniffi::export(default(core_crypto_database = None))]
 pub async fn x509_credential_acquisition_new_from_credential_ref(
     pki_environment: Arc<PkiEnvironment>,

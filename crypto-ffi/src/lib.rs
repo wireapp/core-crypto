@@ -18,8 +18,8 @@ uniffi::setup_scaffolding!("core_crypto_ffi");
 
 // Our uniffi dep is _weird_, we have a few different versions in play depending
 // on build setup, and this was the only way we could get it all to work out.
-#[cfg(all(target_family = "wasm", not(feature = "wasm")))]
-compile_error!("when compiling for wasm you must include the `wasm` feature");
+// For wasm, the `wasm` feature builds the TypeScript bindings with UBRN's uniffi; without it, the
+// crate is built for the Kotlin/JS bindings, with the same uniffi and API as the other Kotlin targets.
 
 mod bundles;
 mod bytes_wrapper;
@@ -68,10 +68,10 @@ pub use credential::Credential;
 pub use credential_ref::CredentialRef;
 pub use credential_type::CredentialType;
 pub use database::{Database, DatabaseKey, migrate_database_key_type_to_bytes};
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 pub use database::{in_memory_database, open_database};
 pub use decryption_outcome::{DecryptedMessage, DecryptionOutcome, DeferralReason, RejectionReason};
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 pub use e2ei::x509_credential_acquisition_from_credential_ref::x509_credential_acquisition_new_from_credential_ref;
 pub use e2ei::{E2eiConversationState, X509CredentialAcquisition, X509CredentialAcquisitionConfiguration};
 pub use ephemeral::{HistorySecret, core_crypto_history_client};
@@ -90,7 +90,7 @@ pub use identity::{
 };
 pub use key_package::{KeyPackage, KeyPackageRef};
 pub use metadata::{BuildMetadata, build_metadata, version};
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
+#[cfg(not(any(feature = "wasm", feature = "napi")))]
 pub use pki_env::create_pki_environment;
 pub use pki_env::{HttpHeader, HttpMethod, HttpResponse, PkiEnvironment, PkiEnvironmentHooks};
 pub use signature_scheme::SignatureScheme;
