@@ -233,6 +233,7 @@ ignore.jvm-test-and-benchmark:
     - "junit-platform-*"
     - "kotlin-test*"
     - "kotlinx-coroutines-test*"
+    - "kotlinx-io-*"
     - opentest4j
     - byte-buddy
     - jopt-simple
