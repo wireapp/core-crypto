@@ -476,7 +476,7 @@ mod tests {
 
     use core_crypto::{
         CommitBundle, CoreCrypto, CoreCryptoTransportNotImplementedProvider, GroupInfoPayload, HistorySecret,
-        MlsMessageIn, MlsMessageInBody, MlsTransport, TransportData, VerifiableGroupInfo,
+        MlsMessageBodyIn, MlsMessageIn, MlsTransport, TransportData, VerifiableGroupInfo,
     };
     use tls_codec::Deserialize as _;
 
@@ -489,7 +489,7 @@ mod tests {
     impl MlsTransport for GroupInfoTransport {
         async fn send_commit_bundle(&self, bundle: CommitBundle) -> core_crypto::Result<()> {
             let GroupInfoPayload::Plaintext(bytes) = bundle.group_info.payload;
-            let MlsMessageInBody::GroupInfo(group_info) = MlsMessageIn::tls_deserialize_exact(bytes).unwrap().extract()
+            let MlsMessageBodyIn::GroupInfo(group_info) = MlsMessageIn::tls_deserialize_exact(bytes).unwrap().extract()
             else {
                 panic!("expected GroupInfo in the commit bundle");
             };
