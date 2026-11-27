@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::{borrow::Borrow, collections::HashSet};
 
 use openmls::{
     group::MlsGroup,
-    prelude::{Certificate, MlsCredentialType},
+    prelude::{Credential as MlsCredential, CredentialType as MlsCredentialType, X509Credential},
 };
 use wire_e2e_identity::validation::extract_crl_uris;
 
@@ -20,12 +20,13 @@ use crate::RecursiveError;
 )]
 pub(crate) struct CrlUris(HashSet<String>);
 
-pub(crate) fn extract_crl_uris_from_credentials<'a>(
-    mut credentials: impl Iterator<Item = &'a MlsCredentialType>,
+pub(crate) fn extract_crl_uris_from_credentials(
+    credentials: impl IntoIterator<Item = impl Borrow<MlsCredential>>,
 ) -> Result<CrlUris> {
-    credentials.try_fold(CrlUris::new(), |mut acc, cred| {
-        if let MlsCredentialType::X509(cert) = cred {
-            acc.extend(extract_dp(cert)?);
+    credentials.into_iter().try_fold(CrlUris::new(), |mut acc, credential| {
+        let credential = credential.borrow();
+        if credential.credential_type() == MlsCredentialType::X509 {
+            acc.extend(extract_dp(credential)?);
         }
 
         Ok(acc)
@@ -33,11 +34,14 @@ pub(crate) fn extract_crl_uris_from_credentials<'a>(
 }
 
 pub(crate) fn extract_crl_uris_from_group(group: &MlsGroup) -> Result<CrlUris> {
-    extract_crl_uris_from_credentials(group.members_credentials().map(|c| c.mls_credential()))
+    extract_crl_uris_from_credentials(group.members().map(|member| member.credential))
 }
 
-pub(crate) fn extract_dp(cert: &Certificate) -> Result<CrlUris> {
-    cert.certificates
+/// The CRL distribution points of every certificate in an X509 credential's chain.
+pub(crate) fn extract_dp(credential: &MlsCredential) -> Result<CrlUris> {
+    X509Credential::try_from(credential.clone())
+        .map_err(Error::DecodeX509Chain)?
+        .certificates()
         .iter()
         .try_fold(CrlUris::new(), |mut acc, cert| -> Result<CrlUris> {
             use x509_cert::der::Decode as _;
