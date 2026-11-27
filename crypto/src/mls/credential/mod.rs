@@ -8,13 +8,14 @@ pub(crate) mod crl;
 mod error;
 mod export_pem;
 pub(crate) mod ext;
+pub(crate) mod identity;
 mod persistence;
 pub(crate) mod x509;
 
 use std::sync::Arc;
 
 use core_crypto_keystore::entities::StoredCredential;
-use openmls::prelude::{Credential as MlsCredential, CredentialWithKey, KeyPackage, SignatureScheme};
+use openmls::prelude::{BasicCredential, Credential as MlsCredential, CredentialWithKey, KeyPackage, SignatureScheme};
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_traits::crypto::OpenMlsCrypto;
 use tls_codec::Deserialize as _;
@@ -45,6 +46,10 @@ pub struct Credential {
     /// Public and private keys, and the signature scheme.
     #[sensitive]
     pub(crate) signature_key_pair: SignatureKeyPair,
+    /// The client id in `mls_credential`.
+    ///
+    /// For an X509 credential this has to be read out of the leaf certificate, so it's done once, here.
+    pub(crate) client_id: ClientId,
     /// Earliest point at which this credential is valid, in seconds since the unix epoch.
     ///
     /// For an X509 credential this is the leaf certificate's `not_before` claim. A basic credential has
@@ -64,6 +69,7 @@ impl TryFrom<Arc<StoredCredential>> for Credential {
             stored_credential.private_key.to_owned(),
             stored_credential.public_key.to_owned(),
         );
+        let client_id = identity::credential_client_id(&mls_credential)?.into_owned();
         let credential_type = mls_credential
             .credential_type()
             .try_into()
@@ -77,6 +83,7 @@ impl TryFrom<Arc<StoredCredential>> for Credential {
         Ok(Credential {
             cipher_suite,
             signature_key_pair,
+            client_id,
             credential_type,
             mls_credential,
             earliest_validity,
@@ -101,8 +108,9 @@ impl Credential {
         Ok(Self {
             cipher_suite,
             credential_type: CredentialType::Basic,
-            mls_credential: MlsCredential::new_basic(client_id.into_inner()),
+            mls_credential: BasicCredential::new(client_id.clone().into_inner()).into(),
             signature_key_pair,
+            client_id,
             earliest_validity: 0,
         })
     }
@@ -123,12 +131,14 @@ impl Credential {
             Vec::new(),
             leaf_node.signature_key().as_slice().to_vec(),
         );
+        let client_id = identity::credential_client_id(&mls_credential)?.into_owned();
 
         Ok(Self {
             cipher_suite,
             credential_type,
             mls_credential,
             signature_key_pair,
+            client_id,
             earliest_validity: 0,
         })
     }
@@ -183,7 +193,7 @@ impl Credential {
 
     /// Get the client ID associated with this credential
     pub fn client_id(&self) -> &ClientIdRef {
-        self.mls_credential.identity().into()
+        &self.client_id
     }
 }
 

@@ -70,6 +70,16 @@ impl ClientId {
             .map_err(|_| Error::InvalidQualifiedClientId)
     }
 
+    /// Parse the `wireapp://` URI in the subject alternative name of an E2EI certificate.
+    ///
+    /// The URI has the form `wireapp://{base64 user id}!{hex device id}@{domain}`, where the `!` may be
+    /// percent-encoded. The device id is re-encoded, so a zero-padded one in the URI loses its padding.
+    pub(crate) fn try_from_wire_uri(uri: &str) -> Result<Self> {
+        E2eiClientId::try_from_uri(uri)
+            .map(ClientId::from_e2ei_client_id)
+            .map_err(|_| Error::InvalidQualifiedClientId)
+    }
+
     fn from_e2ei_client_id(e2ei_client_id: E2eiClientId) -> Self {
         Self::new(e2ei_client_id.user_id, e2ei_client_id.device_id, &e2ei_client_id.domain)
     }
