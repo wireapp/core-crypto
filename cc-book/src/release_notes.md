@@ -2,6 +2,11 @@
 
 ## CoreCrypto 11
 
+### Unreleased
+
+- Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
+  no surviving matching keypair are dropped.
+
 ### v11.0.2 - 2026-11-21
 
 - InvalidCredentials is now a typed error. Clients can now catch and swallow it to avoid a transaction rollback.
