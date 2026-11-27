@@ -2,7 +2,7 @@ use openmls::prelude::OpenMlsCrypto;
 use tls_codec::Serialize as _;
 
 use crate::{
-    CryptoProvider, OpenMlsError, RecursiveError, TlsCodecError,
+    MlsProvider, OpenMlsError, RecursiveError, TlsCodecError,
     mls::conversation::{
         ConversationMut, MlsGroupState, Result,
         mutable::tnt::{
@@ -20,15 +20,15 @@ impl ConversationMut {
     /// Any feature using a targeted, transient or transient targeted message MUST specify why the lower security
     /// guarantees (compared to MLS application messages) are acceptable and/or how they are mitigated.
     pub async fn encrypt_transient(&mut self, message: Vec<u8>) -> Result<Vec<u8>> {
-        let crypto_provider = self
+        let mls_provider = self
             .tx_context
-            .crypto_provider()
+            .mls_provider()
             .await
             .map_err(RecursiveError::transaction("obtaining crypto provider"))?;
 
         let transient_message = self
             .mutate_group(async |_, group_state, _| {
-                Self::create_transient_message(group_state, &crypto_provider, &message)
+                Self::create_transient_message(group_state, &mls_provider, &message)
             })
             .await?;
 
@@ -38,20 +38,20 @@ impl ConversationMut {
 
     fn create_transient_message(
         group_state: &mut MlsGroupState,
-        crypto_provider: &CryptoProvider,
+        mls_provider: &MlsProvider,
         message: &[u8],
     ) -> Result<TransientMessage> {
         let counter = group_state.obtain_tnt_message_tx_counter()?;
         let mls_group = group_state.mls_group();
         let aad = TransientMessageAad::new(mls_group.own_leaf_index(), counter, mls_group.export_group_context());
 
-        let secrets = transient_message_secrets(crypto_provider, &aad, mls_group)?;
+        let secrets = transient_message_secrets(mls_provider, &aad, mls_group)?;
         let message = tls_serialize_padded(message).map_err(TlsCodecError::serialize("transient message content"))?;
         let cipher_suite = mls_group.ciphersuite();
         let aad = aad
             .tls_serialize_detached()
             .map_err(TlsCodecError::serialize("TransientMessageAad"))?;
-        let payload = crypto_provider
+        let payload = mls_provider
             .aead_encrypt(
                 cipher_suite.aead_algorithm(),
                 &secrets.secret_key,

@@ -353,14 +353,14 @@ impl ConversationMut {
             }
         };
 
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let signature_algorithm = self.cipher_suite().await.signature_algorithm();
 
         let sender_public_key =
             OpenMlsSignaturePublicKey::new(sender.signature_key.clone().into(), signature_algorithm)
                 .map_err(OpenMlsError::wrap("constructing tnt sender signature key"))?;
         if message
-            .verify_no_out(crypto_provider.crypto(), &sender_public_key)
+            .verify_no_out(mls_provider.crypto(), &sender_public_key)
             .is_err()
         {
             return Ok(RejectionReason::InvalidSignature.into());
@@ -450,12 +450,12 @@ impl ConversationMut {
 
     /// The final step after decrypting a tnt message: extract the sender client id and format as [DecryptedBytes].
     async fn extract_sender_id(&self, sender: &Member, plaintext: Vec<u8>) -> Result<DecryptedBytes> {
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let sender_credential_with_key = CredentialWithKey {
             credential: sender.credential.clone(),
             signature_key: sender.signature_key.clone().into(),
         };
-        let pki_env = crypto_provider.authentication_service().pki_env().await;
+        let pki_env = mls_provider.authentication_service().pki_env().await;
         let identity = sender_credential_with_key
             .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
             .await

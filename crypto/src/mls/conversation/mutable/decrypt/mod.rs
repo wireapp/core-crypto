@@ -241,7 +241,7 @@ impl ConversationMut {
         let credential = message.credential();
         let epoch = message.epoch();
 
-        let pki_env = self.crypto_provider().await?.authentication_service().pki_env().await;
+        let pki_env = self.mls_provider().await?.authentication_service().pki_env().await;
         let identity = credential
             .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
             .await
@@ -279,8 +279,8 @@ impl ConversationMut {
     }
 
     async fn validate_commit(&self, commit: &StagedCommit) -> Result<()> {
-        let backend = self.crypto_provider().await?;
-        if backend.is_pki_env_setup().await {
+        let mls_provider = self.mls_provider().await?;
+        if mls_provider.is_pki_env_setup().await {
             let credentials: Vec<_> = commit
                 .add_proposals()
                 .filter_map(|add_proposal| {
@@ -292,7 +292,7 @@ impl ConversationMut {
             let state = Session::compute_conversation_state(
                 credentials.iter(),
                 crate::CredentialType::X509,
-                backend.authentication_service(),
+                mls_provider.authentication_service(),
             )
             .await;
             if state != E2eiConversationState::Verified {

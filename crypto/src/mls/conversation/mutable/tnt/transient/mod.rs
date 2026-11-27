@@ -95,7 +95,7 @@ struct TransientMessageSecrets {
 }
 
 fn transient_message_secrets(
-    crypto_provider: &impl OpenMlsCryptoProvider,
+    mls_provider: &impl OpenMlsCryptoProvider,
     aad: &TransientMessageAad,
     mls_group: &MlsGroup,
 ) -> Result<TransientMessageSecrets> {
@@ -108,7 +108,7 @@ fn transient_message_secrets(
         .map_err(TlsCodecError::serialize("LeafNodeIndex"))?;
     let nonce_secret = mls_group
         .export_secret(
-            crypto_provider,
+            mls_provider,
             TransientMessage::AEAD_NONCE_SECRET_LABEL,
             &sender_index_bytes,
             cipher_suite.hash_length(),
@@ -119,7 +119,7 @@ fn transient_message_secrets(
         .counter
         .tls_serialize_detached()
         .map_err(TlsCodecError::serialize("TntMessageCounter"))?;
-    let aead_nonce = crypto_provider
+    let aead_nonce = mls_provider
         .crypto()
         .hkdf_expand(
             cipher_suite.hash_algorithm(),
@@ -131,7 +131,7 @@ fn transient_message_secrets(
 
     let secret_key = mls_group
         .export_secret(
-            crypto_provider,
+            mls_provider,
             TransientMessage::AEAD_SECRET_KEY_LABEL,
             &sender_index_bytes,
             cipher_suite.aead_key_length(),

@@ -14,7 +14,7 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     identity: WireIdentity,
 ) -> Result<DecryptedMessage> {
     conversation.validate_commit(&staged_commit).await?;
-    let provider = conversation.crypto_provider().await?;
+    let provider = conversation.mls_provider().await?;
 
     let (is_active, removed_members, added_members, group_id) = conversation
         .mutate_group(async |_, group, id| {

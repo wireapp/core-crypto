@@ -35,15 +35,15 @@ impl ConversationMut {
             return Ok(RejectionReason::DuplicateMessage.into());
         };
 
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let cipher_suite = self.cipher_suite().await;
         let aad = message.aad(protocol_version);
-        let secrets = transient_message_secrets(&crypto_provider, &aad, &mls_group)?;
+        let secrets = transient_message_secrets(&mls_provider, &aad, &mls_group)?;
         let aad_bytes = message
             .aad(protocol_version)
             .tls_serialize_detached()
             .map_err(TlsCodecError::serialize("TransientMessageAad"))?;
-        let padded_plaintext = match crypto_provider.crypto().aead_decrypt(
+        let padded_plaintext = match mls_provider.crypto().aead_decrypt(
             cipher_suite.aead_algorithm(),
             &secrets.secret_key,
             &message.payload,

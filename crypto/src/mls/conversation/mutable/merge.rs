@@ -33,7 +33,7 @@ use crate::{KeystoreError, OpenMlsError, PendingStatus, RecursiveError, mls::con
 impl ConversationMut {
     /// Apply a pending commit
     pub(super) async fn commit_accepted(&mut self) -> Result<()> {
-        let provider = &self.crypto_provider().await?;
+        let provider = &self.mls_provider().await?;
         let was_pending = self
             .mutate_group(async |tx, group, _| {
                 let was_pending = std::mem::replace(&mut group.pending_status, PendingStatus::Operational).is_pending();

@@ -93,7 +93,7 @@ struct HpkeContextData {
 }
 
 fn extract_hpke_context_data(
-    crypto_provider: &impl OpenMlsCryptoProvider,
+    mls_provider: &impl OpenMlsCryptoProvider,
     context: &TargetedMessageContext,
     mls_group: &MlsGroup,
 ) -> Result<HpkeContextData> {
@@ -101,7 +101,7 @@ fn extract_hpke_context_data(
         .tls_serialize_detached()
         .map_err(TlsCodecError::serialize("TargetedMessageContext"))?;
 
-    let psk = derive_targeted_message_psk(crypto_provider, mls_group)?;
+    let psk = derive_targeted_message_psk(mls_provider, mls_group)?;
     let psk_id = PskId::new(mls_group.group_id().clone(), mls_group.epoch());
     let psk_id = psk_id
         .tls_serialize_detached()
@@ -111,14 +111,14 @@ fn extract_hpke_context_data(
 }
 
 fn derive_targeted_message_psk(
-    crypto_provider: &impl OpenMlsCryptoProvider,
+    mls_provider: &impl OpenMlsCryptoProvider,
     mls_group: &MlsGroup,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>> {
     let cipher_suite = mls_group.ciphersuite();
     // We can use an empty context because we're using a unique label.
     mls_group
         .export_secret(
-            crypto_provider,
+            mls_provider,
             TargetedMessage::PSK_LABEL,
             &[],
             cipher_suite.hash_length(),

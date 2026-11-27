@@ -5,7 +5,7 @@ use tls_codec::{Serialize as _, TlsSerialize, TlsSize};
 
 use super::{TargetedMessage, TargetedMessageContext, extract_hpke_context_data};
 use crate::{
-    ClientIdRef, CryptoProvider, OpenMlsError, RecursiveError, TlsCodecError,
+    ClientIdRef, MlsProvider, OpenMlsError, RecursiveError, TlsCodecError,
     mls::conversation::{
         ConversationMut, Error, MlsGroupState, Result,
         mutable::tnt::{TntMessageTBS, tls_serialize_padded},
@@ -41,9 +41,9 @@ impl ConversationMut {
         policy: TargetedMessagePolicy,
         message: Vec<u8>,
     ) -> Result<Vec<u8>> {
-        let crypto_provider = self
+        let mls_provider = self
             .tx_context
-            .crypto_provider()
+            .mls_provider()
             .await
             .map_err(RecursiveError::transaction("obtaining crypto provider"))?;
 
@@ -54,7 +54,7 @@ impl ConversationMut {
                     .members()
                     .find(|member| ClientIdRef::new(member.credential.identity()) == recipient.borrow())
                     .ok_or_else(|| Error::MemberNotFound(recipient.borrow().to_owned()))?;
-                Self::create_targeted_message(policy, group_state, &crypto_provider, &recipient, &message)
+                Self::create_targeted_message(policy, group_state, &mls_provider, &recipient, &message)
             })
             .await?;
 
@@ -68,7 +68,7 @@ impl ConversationMut {
     fn create_targeted_message(
         policy: TargetedMessagePolicy,
         group_state: &mut MlsGroupState,
-        crypto_provider: &CryptoProvider,
+        mls_provider: &MlsProvider,
         recipient: &Member,
         message: &[u8],
     ) -> Result<TargetedMessage> {
@@ -83,9 +83,9 @@ impl ConversationMut {
             mls_group.own_leaf_index(),
             recipient.index,
         );
-        let context_data = extract_hpke_context_data(crypto_provider, &context, mls_group)?;
+        let context_data = extract_hpke_context_data(mls_provider, &context, mls_group)?;
         let message = tls_serialize_padded(message).map_err(TlsCodecError::serialize("TargetedMessageContent"))?;
-        let payload = crypto_provider
+        let payload = mls_provider
             .hpke_seal_psk(
                 mls_group.ciphersuite().hpke_config(),
                 &recipient.encryption_key,

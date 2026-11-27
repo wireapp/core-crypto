@@ -59,12 +59,12 @@ impl ProtocolMessageExt for ProtocolMessage {
                             return Err(Error::MlsGroupInvalidState("a commit must have a ConfirmationTag"));
                         };
 
-                        let crypto_provider = conversation.crypto_provider().await?;
+                        let mls_provider = conversation.mls_provider().await?;
 
                         let group_ct = conversation
                             .group()
                             .await
-                            .compute_confirmation_tag(&crypto_provider)
+                            .compute_confirmation_tag(&mls_provider)
                             .map_err(OpenMlsError::wrap("computing confirmation tag"))?;
 
                         Ok(msg_ct == &group_ct)
