@@ -115,3 +115,11 @@ $(STAMPS)/kmp-ios-test: $(kmp-ios-test-deps) $(KMP_SIMULATOR_FILES) $(if $(RELEA
 	./gradlew core-crypto-kmp:linkDebugTestIosSimulatorArm64 $(KMP_GRADLE_ARGS)
 	$(SHELL) scripts/run-kmp-ios-tests.sh $(KMP_IOS_TEST_EXECUTABLE)
 	$(TOUCH_STAMP)
+
+kmp-macos-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES)
+
+$(STAMPS)/kmp-macos-test: $(kmp-macos-test-deps) $(call kmp-apple-files,$(JVM_DARWIN_LIB)) $(if $(RELEASE),$(FFI_LIBRARY)) \
+	| $(OXIKT_BINDGEN)
+	cd crypto-ffi/bindings && \
+	./gradlew core-crypto-kmp:macosArm64Test --rerun $(KMP_GRADLE_ARGS)
+	$(TOUCH_STAMP)
