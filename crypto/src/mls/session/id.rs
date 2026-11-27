@@ -70,6 +70,16 @@ impl ClientId {
             .map_err(|_| Error::InvalidQualifiedClientId)
     }
 
+    /// Parse the `wireapp://` URI in the subject alternative name of an E2EI certificate.
+    ///
+    /// The URI has the form `wireapp://{base64 user id}!{hex device id}@{domain}`, where the `!` may be
+    /// percent-encoded. The device id is re-encoded, so a zero-padded one in the URI loses its padding.
+    pub(crate) fn try_from_wire_uri(uri: &str) -> Result<Self> {
+        E2eiClientId::try_from_uri(uri)
+            .map(ClientId::from_e2ei_client_id)
+            .map_err(|_| Error::InvalidQualifiedClientId)
+    }
+
     fn from_e2ei_client_id(e2ei_client_id: E2eiClientId) -> Self {
         Self::new(e2ei_client_id.user_id, e2ei_client_id.device_id, &e2ei_client_id.domain)
     }
@@ -411,5 +421,29 @@ mod tests {
         assert_eq!(std::str::from_utf8(client_id.as_bytes()).unwrap(), padded);
         assert_eq!(client_id.deserialize().unwrap().device_id, 0xf);
         assert_ne!(client_id, ClientId::new(USER_ID, 0xf, DOMAIN));
+    }
+
+    #[rstest]
+    #[case::qualified_client_id(
+        "wireapp://ZHpLZLZMROeMWp4sJlL2XA!dee090f1ed94e4c8@wire.com",
+        Some("647a4b64-b64c-44e7-8c5a-9e2c2652f65c:dee090f1ed94e4c8@wire.com")
+    )]
+    #[case::percent_decoded_before_splitting(
+        "wireapp://ZHpLZLZMROeMWp4sJlL2XA%21dee090f1ed94e4c8@wire.com",
+        Some("647a4b64-b64c-44e7-8c5a-9e2c2652f65c:dee090f1ed94e4c8@wire.com")
+    )]
+    #[case::padded_device_id_becomes_unpadded(
+        "wireapp://ZHpLZLZMROeMWp4sJlL2XA!00000000000000ff@wire.com",
+        Some("647a4b64-b64c-44e7-8c5a-9e2c2652f65c:ff@wire.com")
+    )]
+    #[case::another_scheme("https://ZHpLZLZMROeMWp4sJlL2XA!dee090f1ed94e4c8@wire.com", None)]
+    #[case::device_id_not_hex("wireapp://ZHpLZLZMROeMWp4sJlL2XA!not-hex@wire.com", None)]
+    #[case::handle_uri("wireapp://%40alice_wire@wire.com", None)]
+    fn wire_uri_maps_to_the_expected_client_id(#[case] uri: &str, #[case] expected: Option<&str>) {
+        let client_id = ClientId::try_from_wire_uri(uri).ok();
+        assert_eq!(
+            client_id.as_ref().map(|id| std::str::from_utf8(id.as_bytes()).unwrap()),
+            expected
+        );
     }
 }
