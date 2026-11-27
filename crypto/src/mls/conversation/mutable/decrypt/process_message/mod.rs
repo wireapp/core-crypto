@@ -38,7 +38,7 @@ pub(super) async fn process_message(
         .own_commit_confirmation_tag(conversation.group().await.own_leaf_index())
         .map(ToOwned::to_owned);
 
-    let backend = conversation.crypto_provider().await?;
+    let mls_provider = conversation.mls_provider().await?;
     conversation
         .mutate_group_with_operation_check(
             async move |_, group, _| {
@@ -49,7 +49,7 @@ pub(super) async fn process_message(
                 //
                 // It's worth noting that `group.process_message` unconditionally sets the group's
                 // `InnerState::Changed`, and `mutate_group` uses only two signals to determine
-                match group.process_message(&backend, protocol_message).await {
+                match group.process_message(&mls_provider, protocol_message).await {
                     // now that openmls has handled the message, we can return the duplicate message error
                     Ok(_) if is_duplicate => Ok(RejectionReason::DuplicateMessage.into()),
                     // processing message went well

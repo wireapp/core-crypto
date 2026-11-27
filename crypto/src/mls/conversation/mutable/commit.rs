@@ -58,7 +58,7 @@ impl ConversationMut {
             credential: own_leaf.credential().clone(),
             signature_key: own_leaf.signature_key().clone(),
         };
-        let pki_env = self.crypto_provider().await?.authentication_service().pki_env().await;
+        let pki_env = self.mls_provider().await?.authentication_service().pki_env().await;
         let identity = own_leaf_credential_with_key
             .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
             .await
@@ -94,13 +94,13 @@ impl ConversationMut {
 
     pub(super) async fn add_members_inner(&mut self, key_packages: Vec<KeyPackageIn>) -> Result<CommitBundle> {
         self.ensure_no_pending_commit().await?;
-        let backend = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
 
         self.mutate_group(async |_, group, _| {
             let signer = credential.signature_key();
             let (commit, welcome, group_info) = group
-                .add_members(&backend, signer, key_packages.clone())
+                .add_members(&mls_provider, signer, key_packages.clone())
                 .await
                 .map_err(|err| {
                     if Self::err_is_duplicate_signature_key(&err) {
@@ -171,7 +171,7 @@ impl ConversationMut {
         clients: impl Iterator<Item = &[u8]> + Clone,
     ) -> Result<()> {
         self.ensure_no_pending_commit().await?;
-        let backend = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
         let signer = credential.signature_key();
         let (commit, welcome, group_info) = self
@@ -186,7 +186,7 @@ impl ConversationMut {
                     })
                     .collect::<Vec<_>>();
                 group
-                    .remove_members(&backend, signer, &members)
+                    .remove_members(&mls_provider, signer, &members)
                     .await
                     .map_err(OpenMlsError::wrap("group remove members"))
                     .map_err(Into::into)
@@ -227,7 +227,7 @@ impl ConversationMut {
     /// committed.
     pub(crate) async fn set_credential_inner(&mut self, credential: &Credential) -> Result<CommitBundle> {
         self.ensure_no_pending_commit().await?;
-        let backend = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let credential = credential.clone();
 
         self.mutate_group(async |_, group, _| {
@@ -248,7 +248,7 @@ impl ConversationMut {
             };
 
             let (commit, welcome, group_info) = group
-                .explicit_self_update(&backend, &credential.signature_key_pair, updated_leaf_node)
+                .explicit_self_update(&mls_provider, &credential.signature_key_pair, updated_leaf_node)
                 .await
                 .map_err(OpenMlsError::wrap("group self update"))?;
 
@@ -281,14 +281,14 @@ impl ConversationMut {
             return Ok(None);
         }
 
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
 
         let (commit, welcome, openmls_group_info) = self
             .mutate_group(async |_, group, _| {
                 let signer = &credential.signature_key_pair;
                 group
-                    .commit_to_pending_proposals(&crypto_provider, signer)
+                    .commit_to_pending_proposals(&mls_provider, signer)
                     .await
                     .map_err(OpenMlsError::wrap("group commit to pending proposals"))
                     .map_err(Into::into)
@@ -314,7 +314,7 @@ impl ConversationMut {
             return Ok(None);
         }
 
-        let provider = &self.crypto_provider().await?;
+        let provider = &self.mls_provider().await?;
         let credential = self.credential().await?;
 
         let (commit, welcome, openmls_group_info) = self

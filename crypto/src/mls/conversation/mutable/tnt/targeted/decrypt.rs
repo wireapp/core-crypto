@@ -13,7 +13,7 @@ use tls_codec::{Deserialize as _, Serialize as _, VLBytes};
 
 use super::{HpkeContextData, PskId, TargetedMessageContext, derive_targeted_message_psk, extract_hpke_context_data};
 use crate::{
-    CryptoProvider, DecryptedMessage, DecryptionOutcome, KeystoreError, OpenMlsError, RejectionReason, TlsCodecError,
+    DecryptedMessage, DecryptionOutcome, KeystoreError, MlsProvider, OpenMlsError, RejectionReason, TlsCodecError,
     mls::conversation::{
         ConversationMut, Error, MlsGroupState, Result, TargetedMessagePolicy,
         mutable::tnt::{ProtocolVersion, TargetedMessage, TntWireFormat},
@@ -71,12 +71,12 @@ impl ConversationMut {
             return Ok(RejectionReason::DuplicateMessage.into());
         }
 
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let cipher_suite = &self.cipher_suite().await;
         let (context_data, decryption_key) = self
             .load_hpke_decryption_data(
                 &mls_group,
-                &crypto_provider,
+                &mls_provider,
                 &message,
                 policy,
                 protocol_version,
@@ -87,7 +87,7 @@ impl ConversationMut {
             .counter
             .tls_serialize_detached()
             .map_err(TlsCodecError::serialize("TntMessageCounter"))?;
-        let padded_plaintext = match crypto_provider.hpke_open_psk(
+        let padded_plaintext = match mls_provider.hpke_open_psk(
             cipher_suite.hpke_config(),
             &message.payload,
             &decryption_key,
@@ -125,7 +125,7 @@ impl ConversationMut {
     async fn load_hpke_decryption_data(
         &self,
         mls_group: &MlsGroupState,
-        crypto_provider: &CryptoProvider,
+        mls_provider: &MlsProvider,
         message: &TargetedMessage,
         policy: TargetedMessagePolicy,
         protocol_version: ProtocolVersion,
@@ -140,7 +140,7 @@ impl ConversationMut {
                 message.recipient,
                 mls_group.export_group_context().clone(),
             );
-            let context_data = extract_hpke_context_data(crypto_provider, &context, mls_group)?;
+            let context_data = extract_hpke_context_data(mls_provider, &context, mls_group)?;
             let decryption_key = self.load_decryption_key(mls_group).await?;
             return Ok((context_data, decryption_key));
         };
@@ -173,9 +173,9 @@ impl ConversationMut {
         &self,
         mls_group: &MlsGroup,
     ) -> Result<OldEpochData> {
-        let crypto_provider = self.crypto_provider().await?;
+        let mls_provider = self.mls_provider().await?;
         let hpke_private_key = self.load_decryption_key(mls_group).await?;
-        let targeted_message_psk = derive_targeted_message_psk(&crypto_provider, mls_group)?;
+        let targeted_message_psk = derive_targeted_message_psk(&mls_provider, mls_group)?;
         let own_leaf_index = mls_group.own_leaf_index().u32();
 
         Ok(OldEpochData {
