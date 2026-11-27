@@ -276,7 +276,7 @@ jobs:
   #################
   # KMP
 
-  test-kmp:
+  test-kmp-jvm:
     needs:
       - artifact-generation
       - ffi-library-linux
@@ -289,7 +289,7 @@ jobs:
       - build-jvm-linux-arm
       - build-jvm-windows
       - oxikt-bindgen
-    uses: ./.github/workflows/test-kmp.yml
+    uses: ./.github/workflows/test-kmp-jvm.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
