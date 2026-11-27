@@ -6,6 +6,8 @@
 
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
   no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.
+- Browser: the legacy IndexedDB v6-to-v7 migration drops unreadable MLS groups and credentials, including credentials
+  whose ciphersuite cannot be determined from the surviving groups.
 
 ### v11.0.2 - 2026-11-21
 
