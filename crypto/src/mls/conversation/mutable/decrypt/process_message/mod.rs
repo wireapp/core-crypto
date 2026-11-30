@@ -126,11 +126,9 @@ pub(super) async fn process_message(
                         ProcessMessageError::IncompatibleWireFormat
                         | ProcessMessageError::ValidationError(ValidationError::UnencryptedApplicationMessage),
                     ) => Ok(RejectionReason::IncompatibleWireFormat.into()),
-                    Err(ProcessMessageError::InvalidSignature) => Ok(RejectionReason::InvalidSignature.into()),
-                    Err(ProcessMessageError::CredentialError(err)) => {
-                        Ok(RejectionReason::MalformedCredential(err).into())
+                    Err(ProcessMessageError::ValidationError(ValidationError::InvalidSignature)) => {
+                        Ok(RejectionReason::InvalidSignature.into())
                     }
-                    Err(ProcessMessageError::CryptoError(err)) => Ok(RejectionReason::UntrustedCredential(err).into()),
                     Err(ProcessMessageError::ValidationError(ValidationError::WrongGroupId)) => {
                         Ok(RejectionReason::WrongGroupId.into())
                     }

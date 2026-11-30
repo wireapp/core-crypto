@@ -15,15 +15,21 @@ mod incoming_message;
 mod outputs;
 mod process_message;
 
-use std::{borrow::Cow, collections::VecDeque};
+use std::{
+    borrow::{Borrow, Cow},
+    collections::VecDeque,
+};
 
 use core_crypto_keystore::entities::{InboxMessage, WaitingFor};
 use log::warn;
 use openmls::{
     group::MlsGroup,
-    prelude::{CredentialType, LeafNodeIndex, Member, ProcessedMessageContent, ProtocolMessage, StagedCommit},
+    prelude::{
+        Credential as MlsCredential, CredentialType, CredentialWithKey, LeafNodeIndex, Member,
+        ProcessedMessage as MlsProcessedMessage, ProcessedMessageContent, Proposal as MlsProposal, ProtocolMessage,
+        Sender, SenderExtensionIndex, StagedCommit, tls_codec::Serialize as _,
+    },
 };
-use openmls_traits::OpenMlsCryptoProvider as _;
 
 pub(in crate::mls::conversation) use self::incoming_message::{IncomingMessage, ParsedMessage};
 pub use self::outputs::{
@@ -267,10 +273,15 @@ impl ConversationMut {
             }
             ProcessedMessageContent::ProposalMessage(proposal)
             | ProcessedMessageContent::ExternalJoinProposalMessage(proposal) => {
-                handle::proposal(self, *proposal, identity).await?
+                return handle::proposal(self, *proposal, identity).await;
             }
             ProcessedMessageContent::StagedCommitMessage(staged_commit) => {
-                handle::staged_commit(self, *staged_commit, identity).await?
+                return handle::staged_commit(self, *staged_commit, identity).await;
+            }
+            ProcessedMessageContent::OwnPendingCommit | ProcessedMessageContent::OwnPrivateMessage => {
+                return Err(Error::MlsMessageInvalidState(
+                    "process_message turns messages of our own into other outcomes",
+                ));
             }
         };
 
@@ -284,8 +295,39 @@ impl ConversationMut {
             .collect::<Vec<_>>()
     }
 
-    async fn validate_commit(&self, commit: &StagedCommit) -> Result<()> {
+    /// Check the credentials an incoming message brings into the conversation.
+    ///
+    /// A credential we can't read, or one the authentication service doesn't accept, rejects the message. Anything else
+    /// that goes wrong is an error.
+    async fn validate_incoming_credentials(
+        &self,
+        credentials: &[impl Borrow<MlsCredential> + Sync],
+    ) -> Result<Option<RejectionReason>> {
         let mls_provider = self.mls_provider().await?;
+        match validate_credentials(mls_provider.authentication_service(), credentials).await {
+            Ok(()) => Ok(None),
+            Err(
+                err @ (credential::Error::DecodeX509(_)
+                | credential::Error::DecodeX509Chain(_)
+                | credential::Error::InvalidIdentity
+                | credential::Error::UnsupportedCredentialType(_)),
+            ) => Ok(Some(RejectionReason::MalformedCredential(err))),
+            Err(err @ credential::Error::CredentialRejected(_)) => Ok(Some(RejectionReason::UntrustedCredential(err))),
+            Err(err) => Err(RecursiveError::mls_credential("checking the credentials a message brings in")(err).into()),
+        }
+    }
+
+    /// Check a commit before merging it, returning why it's rejected if it is.
+    async fn validate_commit(&self, commit: &StagedCommit) -> Result<Option<RejectionReason>> {
+        if let Some(rejection) = self
+            .validate_incoming_credentials(&commit.credentials_to_verify().collect::<Vec<_>>())
+            .await?
+        {
+            return Ok(Some(rejection));
+        }
+
+        let mls_provider = self.mls_provider().await?;
+
         if mls_provider.is_pki_env_setup().await {
             let credentials: Vec<_> = commit
                 .add_proposals()
@@ -307,7 +349,7 @@ impl ConversationMut {
                 // return Err(Error::InvalidCertificateChain);
             }
         }
-        Ok(())
+        Ok(None)
     }
 }
 

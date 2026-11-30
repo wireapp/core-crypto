@@ -3,7 +3,7 @@ use obfuscate::Obfuscated;
 use openmls::group::StagedCommit;
 
 use crate::{
-    Commit, DecryptedMessage, OpenMlsError, RecursiveError, WireIdentity,
+    Commit, DecryptedMessage, DecryptionOutcome, OpenMlsError, RecursiveError, WireIdentity,
     mls::conversation::{ConversationMut, Result},
 };
 
@@ -12,8 +12,10 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     conversation: &mut ConversationMut,
     staged_commit: StagedCommit,
     identity: WireIdentity,
-) -> Result<DecryptedMessage> {
-    conversation.validate_commit(&staged_commit).await?;
+) -> Result<DecryptionOutcome> {
+    if let Some(rejection) = conversation.validate_commit(&staged_commit).await? {
+        return Ok(rejection.into());
+    }
 
     // Merging consumes the staged commit, so take what we log about it first.
     let epoch = staged_commit.group_context().epoch().as_u64();
@@ -65,5 +67,5 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
             "queueing epoch change notice handling staged commit",
         ))?;
 
-    Ok(DecryptedMessage::Commit(Commit { is_active, identity }))
+    Ok(DecryptedMessage::Commit(Commit { is_active, identity }).into())
 }

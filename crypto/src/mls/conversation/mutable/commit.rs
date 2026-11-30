@@ -102,20 +102,24 @@ impl ConversationMut {
         let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
 
-        self.mutate_group(async |_, group, _| {
-            let signer = credential.signature_key();
-            let (commit, welcome, group_info) = group
-                .add_members(&mls_provider, signer, key_packages.clone())
+        let key_packages =
+            validate_key_packages(&mls_provider, key_packages)
                 .await
-                .map_err(|err| {
-                    if Self::err_is_duplicate_signature_key(&err) {
-                        Self::clients_with_duplicate_signature_keys(key_packages.as_ref())
-                            .map(|affected_clients| Error::DuplicateSignature { affected_clients })
-                            .unwrap_or_else(|e| e)
-                    } else {
-                        OpenMlsError::wrap("group add members")(err).into()
-                    }
-                })?;
+                .map_err(RecursiveError::mls_credential(
+                    "validating the key packages of the members to add",
+                ))?;
+
+        self.mutate_group(async |provider, group, _| {
+            let signer = credential.signature_key();
+            let (commit, welcome, group_info) = group.add_members(provider, signer, &key_packages).map_err(|err| {
+                if Self::err_is_duplicate_signature_key(&err) {
+                    Self::clients_with_duplicate_signature_keys(&key_packages)
+                        .map(|affected_clients| Error::DuplicateSignature { affected_clients })
+                        .unwrap_or_else(|e| e)
+                } else {
+                    OpenMlsError::wrap("group add members")(err).into()
+                }
+            })?;
 
             Ok(CommitBundle {
                 commit,
@@ -140,16 +144,16 @@ impl ConversationMut {
         )
     }
 
-    fn clients_with_duplicate_signature_keys(key_packages: &[KeyPackageIn]) -> Result<Vec<(ClientId, ClientId)>> {
+    fn clients_with_duplicate_signature_keys(key_packages: &[KeyPackage]) -> Result<Vec<(ClientId, ClientId)>> {
         let mut seen_signature_keys = HashMap::new();
         let mut duplicate_pairs = Vec::new();
 
         for key_package in key_packages {
-            let signature_key = key_package.unverified_credential().signature_key.as_slice().to_vec();
+            let signature_key = key_package.leaf_node().signature_key().as_slice().to_vec();
 
-            let client_id: ClientId = key_package
-                .credential()
-                .identity()
+            let client_id: ClientId = credential_client_id(key_package.leaf_node().credential())
+                .map_err(RecursiveError::mls_credential("reading a member's identity"))?
+                .as_slice()
                 .try_into()
                 .map_err(RecursiveError::context("client id from bytes"))?;
 
