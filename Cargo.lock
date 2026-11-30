@@ -1261,7 +1261,6 @@ dependencies = [
  "paste",
  "postcard",
  "proteus-traits",
- "proteus-wasm",
  "rand 0.10.4",
  "refinery",
  "rstest",

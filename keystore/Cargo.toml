@@ -103,7 +103,6 @@ core-crypto-keystore = { path = ".", features = ["log-queries"] }
 env_logger.workspace = true
 futures-lite = "2.6"
 openmls = { workspace = true, features = ["crypto-subtle"] }
-proteus-wasm = { workspace = true }
 rstest.workspace = true
 rstest_reuse.workspace = true
 tempfile.workspace = true
