@@ -88,22 +88,3 @@ Only one transaction may write to the database at a time. If a transaction is re
 flight, the call will block until the first transaction concludes.
 
 For more detail, see [Transactions → Concurrency](transactions.md#concurrency).
-
-## Exporting a Copy
-
-On native platforms, a fully vacuumed copy of the database can be written to a new file:
-
-<!-- langtabs-start -->
-
-```swift
-try await exportDatabaseCopy(database: db, destinationPath: destinationPath)
-```
-
-```kotlin
-exportDatabaseCopy(db, destinationPath)
-```
-
-<!-- langtabs-end -->
-
-The copy is encrypted with the same key as the source. This is useful for backup or for migrating the database to a new
-location. This function is not available on browser platforms.
