@@ -14,7 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Release libraries are stripped, so the bindings are generated from the unstripped one.
+    # The ffi library is the only one that isn't stripped, so the bindings are generated from it.
     - name: download ffi library
       uses: ./.github/actions/make/ffi-library
       with:
@@ -42,55 +42,9 @@ runs:
         gh-token: ${{ inputs.gh-token }}
         artifact-generation: ${{ inputs.artifact-generation }}
 
-    # The JVM artifacts are named after their make rules. The generic action fetches them on any
-    # runner, while the `jvm` action only fetches the runner's own platform.
-    - name: download aarch64-apple-darwin library
-      uses: ./.github/actions/make
+    - name: download the JVM libraries
+      uses: ./.github/actions/make/kmp-jvm-libs
       with:
-        key: jvm-darwin
-        make-rule: jvm-darwin
-        target-path: |
-          target/aarch64-apple-darwin/release/libcore_crypto_ffi.dylib
-          target/aarch64-apple-darwin/release/libcore_crypto_ffi.a
-          target/aarch64-apple-darwin/release/core_crypto_ffi.native-static-libs
-        gh-token: ${{ inputs.gh-token }}
-        artifact-generation: ${{ inputs.artifact-generation }}
-
-    - name: download x86_64-apple-darwin library
-      uses: ./.github/actions/make
-      with:
-        key: jvm-darwin-x86
-        make-rule: jvm-darwin-x86
-        target-path: target/x86_64-apple-darwin/release/libcore_crypto_ffi.dylib
-        gh-token: ${{ inputs.gh-token }}
-        artifact-generation: ${{ inputs.artifact-generation }}
-
-    - name: download x86_64-unknown-linux-gnu library
-      uses: ./.github/actions/make
-      with:
-        key: jvm-linux
-        make-rule: jvm-linux
-        target-path: |
-          target/x86_64-unknown-linux-gnu/release/libcore_crypto_ffi.so
-          target/x86_64-unknown-linux-gnu/release/libcore_crypto_ffi.a
-        gh-token: ${{ inputs.gh-token }}
-        artifact-generation: ${{ inputs.artifact-generation }}
-
-    - name: download aarch64-unknown-linux-gnu library
-      uses: ./.github/actions/make
-      with:
-        key: jvm-linux-arm
-        make-rule: jvm-linux-arm
-        target-path: target/aarch64-unknown-linux-gnu/release/libcore_crypto_ffi.so
-        gh-token: ${{ inputs.gh-token }}
-        artifact-generation: ${{ inputs.artifact-generation }}
-
-    - name: download x86_64-pc-windows-gnu library
-      uses: ./.github/actions/make
-      with:
-        key: jvm-windows
-        make-rule: jvm-windows
-        target-path: target/x86_64-pc-windows-gnu/release/core_crypto_ffi.dll
         gh-token: ${{ inputs.gh-token }}
         artifact-generation: ${{ inputs.artifact-generation }}
 
