@@ -139,8 +139,8 @@ openmls_traits = { git = "https://github.com/wireapp/openmls", rev = "8145f8e70d
 openmls_x509_credential = { git = "https://github.com/wireapp/openmls", rev = "8145f8e70d884159c3cdf719d6f3856fa0596533", version = "0.2" }
 
 # proteus
-proteus-traits = { git = "https://github.com/wireapp/proteus", tag = "v3.0.1" }
-proteus-wasm = { git = "https://github.com/wireapp/proteus", tag = "v3.0.1" }
+proteus-traits = { git = "https://github.com/wireapp/proteus", tag = "v3.0.4" }
+proteus-wasm = { git = "https://github.com/wireapp/proteus", tag = "v3.0.4" }
 
 [profile.release]
 codegen-units = 1
