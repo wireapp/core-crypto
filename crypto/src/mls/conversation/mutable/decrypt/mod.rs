@@ -613,9 +613,10 @@ mod tests {
                         let decrypted = &decrypt.as_application_message().unwrap().plaintext;
                         assert_eq!(decrypted, original.as_bytes());
                     } else {
+                        // too far behind to decrypt, and never decrypted, so not a duplicate
                         assert!(matches!(
                             decrypt.unwrap().into_single_rejected(),
-                            RejectionReason::DuplicateMessage
+                            RejectionReason::MessageEpochTooOld { .. }
                         ))
                     }
                 }
