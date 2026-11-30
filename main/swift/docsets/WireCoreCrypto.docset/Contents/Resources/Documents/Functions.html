@@ -214,9 +214,6 @@
                 <a href="Functions.html#/s:20WireCoreCryptoUniffi20createPkiEnvironment5hooks8databaseAA0fG0CAA0fG5Hooks_p_AA8DatabaseCtYaKF">createPkiEnvironment(hooks:database:)</a>
               </li>
               <li class="nav-group-task">
-                <a href="Functions.html#/s:20WireCoreCryptoUniffi18exportDatabaseCopy8database15destinationPathyAA0F0C_SStYaKF">exportDatabaseCopy(database:destinationPath:)</a>
-              </li>
-              <li class="nav-group-task">
                 <a href="Functions.html#/s:20WireCoreCryptoUniffi16inMemoryDatabaseAA0G0CyYaKF">inMemoryDatabase()</a>
               </li>
               <li class="nav-group-task">
@@ -635,40 +632,6 @@
                         <div class="language">
                           <p class="aside-title">Swift</p>
                           <pre class="highlight swift"><code><span class="kd">public</span> <span class="kd">func</span> <span class="nf">proteusLastResortPrekeyIdFfi</span><span class="p">()</span> <span class="k">throws</span> <span class="o">-&gt;</span> <span class="kt">UInt16</span></code></pre>
-
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-                </li>
-                <li class="item">
-                  <div>
-                    <code>
-                    <a name="/s:20WireCoreCryptoUniffi18exportDatabaseCopy8database15destinationPathyAA0F0C_SStYaKF"></a>
-                    <a name="//apple_ref/swift/Function/exportDatabaseCopy(database:destinationPath:)" class="dashAnchor"></a>
-                    <a class="token" href="#/s:20WireCoreCryptoUniffi18exportDatabaseCopy8database15destinationPathyAA0F0C_SStYaKF">exportDatabaseCopy(database:<wbr>destinationPath:<wbr>)</a>
-                    </code>
-                      <span class="declaration-note">
-                        Asynchronous, from WireCoreCryptoUniffi
-                      </span>
-                  </div>
-                  <div class="height-container">
-                    <div class="pointer-container"></div>
-                    <section class="section">
-                      <div class="pointer"></div>
-                      <div class="abstract">
-                        <p>Export a fully vacuumed and optimized copy of the database to the specified path.</p>
-
-<p>The copy is created using SQLite&rsquo;s VACUUM INTO command and is encrypted with the same key
- as the source database. This is only available on platforms using SQLCipher
- (iOS, Android, JVM, native).</p>
-
-                      </div>
-                      <div class="declaration">
-                        <h4>Declaration</h4>
-                        <div class="language">
-                          <p class="aside-title">Swift</p>
-                          <pre class="highlight swift"><code><span class="kd">public</span> <span class="kd">func</span> <span class="nf">exportDatabaseCopy</span><span class="p">(</span><span class="nv">database</span><span class="p">:</span> <span class="kt"><a href="WireCoreCryptoUniffi/Classes/Database.html">Database</a></span><span class="p">,</span> <span class="nv">destinationPath</span><span class="p">:</span> <span class="kt">String</span><span class="p">)</span> <span class="k">async</span> <span class="k">throws</span></code></pre>
 
                         </div>
                       </div>
