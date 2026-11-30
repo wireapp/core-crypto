@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-32414c03.js";
+            window.path_to_searchindex_js = "searchindex-6d43563b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -1371,6 +1371,13 @@ invalidated. Previously revocation was having an effect only after reconstructin
 <li>Recreating a <code>PkiEnvironment</code> now preserves revocations from stored CRLs.</li>
 <li>Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
 no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.</li>
+<li>Browser: the legacy IndexedDB v6-to-v7 migration drops unreadable MLS groups and credentials, including credentials
+whose ciphersuite cannot be determined from the surviving groups.</li>
+<li>Browser: the legacy IndexedDB v7-to-v8 migration drops unreadable MLS groups and credentials so later migrations can
+proceed with the surviving records.</li>
+<li>Browser: the legacy IndexedDB v8-to-v9 migration skips unreadable credentials and copies the surviving credentials
+into the replacement store.</li>
+<li>Browser: the legacy IndexedDB v10-to-v11 migration drops unreadable MLS groups and preserves readable groups.</li>
 </ul>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
 <h3 id="v1100---2026-10-30"><a class="header" href="#v1100---2026-10-30">v11.0.0 - 2026-10-30</a></h3>
