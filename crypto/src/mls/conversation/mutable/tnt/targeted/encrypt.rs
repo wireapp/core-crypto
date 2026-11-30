@@ -6,9 +6,12 @@ use tls_codec::{Serialize as _, TlsSerialize, TlsSize};
 use super::{TargetedMessage, TargetedMessageContext, extract_hpke_context_data};
 use crate::{
     ClientIdRef, MlsProvider, OpenMlsError, RecursiveError, TlsCodecError,
-    mls::conversation::{
-        ConversationMut, Error, MlsGroupState, Result,
-        mutable::tnt::{TntMessageTBS, tls_serialize_padded},
+    mls::{
+        conversation::{
+            ConversationMut, Error, MlsGroupState, Result,
+            mutable::tnt::{TntMessageTBS, tls_serialize_padded},
+        },
+        credential::identity::credential_client_id,
     },
 };
 
@@ -52,7 +55,9 @@ impl ConversationMut {
                 let recipient = group_state
                     .mls_group()
                     .members()
-                    .find(|member| ClientIdRef::new(member.credential.identity()) == recipient.borrow())
+                    .find(|member| {
+                        credential_client_id(&member.credential).is_ok_and(|identity| &*identity == recipient.borrow())
+                    })
                     .ok_or_else(|| Error::MemberNotFound(recipient.borrow().to_owned()))?;
                 Self::create_targeted_message(policy, group_state, &mls_provider, &recipient, &message)
             })
@@ -105,7 +110,10 @@ impl ConversationMut {
             counter,
             sender,
             recipient.index,
-            recipient.credential.identity().to_owned(),
+            credential_client_id(&recipient.credential)
+                .map_err(RecursiveError::mls_credential("reading a member's identity"))?
+                .into_owned()
+                .into(),
             epoch,
             group_id.clone(),
             payload,

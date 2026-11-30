@@ -1,3 +1,4 @@
+use crate::mls::credential::identity::credential_client_id;
 mod targeted;
 mod tnt_message_counter;
 mod transient;
@@ -481,9 +482,9 @@ impl ConversationMut {
             .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
             .await
             .map_err(RecursiveError::mls_credential("extracting identity"))?;
-        let sender_client_id = sender
-            .credential
-            .identity()
+        let sender_client_id = credential_client_id(&sender.credential)
+            .map_err(RecursiveError::mls_credential("reading a member's identity"))?
+            .as_slice()
             .try_into()
             .map_err(RecursiveError::mls_client("client id from credential"))?;
         let decrypted_bytes = DecryptedBytes {

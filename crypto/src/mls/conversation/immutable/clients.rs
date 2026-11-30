@@ -3,7 +3,13 @@ use std::collections::HashSet;
 use log::trace;
 use openmls::prelude::{LeafNodeIndex, Proposal};
 
-use crate::{ClientId, HISTORY_CLIENT_ID_PREFIX, RecursiveError, mls::conversation::immutable::Result};
+use crate::{
+    ClientId, HISTORY_CLIENT_ID_PREFIX, RecursiveError,
+    mls::{
+        conversation::immutable::Result,
+        credential::identity::{credential_client_id, readable_client_id},
+    },
+};
 
 impl super::Conversation {
     /// Exports the clients from a conversation
@@ -13,9 +19,10 @@ impl super::Conversation {
         self.group()
             .await
             .members()
-            .filter(|member| !member.credential.identity().starts_with(prefix))
-            .map(|kp| {
-                ClientId::new_from_bytes(kp.credential.identity().to_owned())
+            .filter_map(|member| readable_client_id(&member))
+            .filter(|identity| !identity.starts_with(prefix))
+            .map(|identity| {
+                ClientId::new_from_bytes(identity.into())
                     .map_err(RecursiveError::context("new client id from bytes"))
                     .map_err(Into::into)
             })
@@ -29,10 +36,10 @@ impl super::Conversation {
         self.group()
             .await
             .members()
-            .filter_map(|kp| {
-                let identity = kp.credential.identity();
-
-                identity.starts_with(prefix).then(|| identity.to_owned())
+            .filter_map(|member| {
+                // History clients have basic credentials, whose identity can always be read.
+                let identity = credential_client_id(&member.credential).ok()?;
+                identity.starts_with(prefix).then(|| identity.into_owned().into())
             })
             .collect()
     }
@@ -57,7 +64,8 @@ impl super::Conversation {
             .members()
             .filter_map(|member| {
                 if !pending_removals.contains(&member.index) {
-                    let client_id_result = ClientId::new_from_bytes(member.credential.identity().to_owned())
+                    let identity = readable_client_id(&member)?;
+                    let client_id_result = ClientId::new_from_bytes(identity.into())
                         .map_err(RecursiveError::context("new client id from bytes"))
                         .map_err(Into::into);
                     Some(client_id_result)

@@ -37,7 +37,10 @@ use super::{ConversationMut, Result};
 use crate::{
     E2eiConversationState, RecursiveError, Session,
     error::infrastructure::Infrastructural as _,
-    mls::{conversation::Error, credential::ext::CredentialExt as _},
+    mls::{
+        conversation::Error,
+        credential::{self, ext::CredentialExt as _, identity::credential_client_id, validation::validate_credentials},
+    },
 };
 
 impl ConversationMut {
@@ -249,11 +252,14 @@ impl ConversationMut {
 
         // We only need this in the ProcessedMessageContent::ApplicationMessage match arm below, however, at that point
         // we cannot borrow from `message` anymore, because it is moved by `message.into_content()`.
-        let sender_client_id_result = credential
-            .credential
-            .identity()
-            .try_into()
-            .map_err(RecursiveError::context("client id from credential"));
+        let sender_client_id_result = credential_client_id(&credential.credential)
+            .map_err(RecursiveError::mls_credential("reading the sender's identity"))
+            .and_then(|identity| {
+                identity
+                    .as_slice()
+                    .try_into()
+                    .map_err(RecursiveError::context("client id from credential"))
+            });
 
         let decrypted = match message.into_content() {
             ProcessedMessageContent::ApplicationMessage(app_msg) => {
