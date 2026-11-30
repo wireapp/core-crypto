@@ -121,7 +121,7 @@ wasm-bindgen-futures = "0.4"
 wasm-bindgen-test = { version = "0.3" }
 http = { version = "1", default-features = false }
 hyper = { version = "1.10", default-features = false }
-keycloak = { version = "26.6.1", default-features = false, features = [
+keycloak = { version = "26.8", default-features = false, features = [
   "tags-all",
   "resource-builder",
   "reqwest13",
