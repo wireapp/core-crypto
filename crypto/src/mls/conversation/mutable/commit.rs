@@ -171,11 +171,10 @@ impl ConversationMut {
         clients: impl Iterator<Item = &[u8]> + Clone,
     ) -> Result<()> {
         self.ensure_no_pending_commit().await?;
-        let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
         let signer = credential.signature_key();
         let (commit, welcome, group_info) = self
-            .mutate_group(async |_, group, _| {
+            .mutate_group(async |provider, group, _| {
                 let members = group
                     .members()
                     .filter_map(|member| {
@@ -186,8 +185,7 @@ impl ConversationMut {
                     })
                     .collect::<Vec<_>>();
                 group
-                    .remove_members(&mls_provider, signer, &members)
-                    .await
+                    .remove_members(provider, signer, &members)
                     .map_err(OpenMlsError::wrap("group remove members"))
                     .map_err(Into::into)
             })
@@ -281,15 +279,13 @@ impl ConversationMut {
             return Ok(None);
         }
 
-        let mls_provider = self.mls_provider().await?;
         let credential = self.credential().await?;
 
         let (commit, welcome, openmls_group_info) = self
-            .mutate_group(async |_, group, _| {
+            .mutate_group(async |provider, group, _| {
                 let signer = &credential.signature_key_pair;
                 group
-                    .commit_to_pending_proposals(&mls_provider, signer)
-                    .await
+                    .commit_to_pending_proposals(provider, signer)
                     .map_err(OpenMlsError::wrap("group commit to pending proposals"))
                     .map_err(Into::into)
             })
