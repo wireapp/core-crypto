@@ -4,7 +4,7 @@ use openmls::group::QueuedProposal;
 use openmls_traits::OpenMlsProvider as _;
 
 use crate::{
-    DecryptedMessage, KeystoreError, Proposal, WireIdentity,
+    DecryptedMessage, DecryptionOutcome, KeystoreError, Proposal, RejectionReason, WireIdentity,
     mls::conversation::{ConversationMut, Result},
 };
 
@@ -13,7 +13,12 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     conversation: &mut ConversationMut,
     proposal: QueuedProposal,
     identity: WireIdentity,
-) -> Result<DecryptedMessage> {
+) -> Result<DecryptionOutcome> {
+    let credentials = proposal.proposal().credentials_to_verify().collect::<Vec<_>>();
+    if let Some(rejection) = conversation.validate_incoming_credentials(&credentials).await? {
+        return Ok(rejection.into());
+    }
+
     conversation
         .mutate_group(async |provider, group, id| {
             info!(
@@ -31,5 +36,5 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
 
     let delay = conversation.compute_next_commit_delay().await;
 
-    Ok(DecryptedMessage::Proposal(Proposal { delay, identity }))
+    Ok(DecryptedMessage::Proposal(Proposal { delay, identity }).into())
 }
