@@ -202,9 +202,11 @@ impl ConversationMut {
     /// If the group is pending, we generally need to simply defer it.
     /// In that case, returns `Some(DecryptionOutcome::Deferred(PendingJoin))`.
     ///
-    /// There is one exception: if the group is pending, and the message is a public message whose confirmation tag
-    /// matches the confirmation tag of the group's existing pending commit, we need to merge that pending commit,
-    /// returning the decryption outcome of that operation.
+    /// There is one exception: if the group is pending, and the message is our own join commit, the Delivery Service
+    /// has accepted it. Then we need to establish the group, returning the decryption outcome of that operation.
+    ///
+    /// openmls merges an external commit as soon as it builds it, so the pending group is already in the epoch our
+    /// join commit starts, and its confirmation tag is that commit's.
     ///
     /// In every other case, returns `Ok(None)`.
     async fn try_resolve_pending(&mut self, message: &IncomingMessage) -> Result<Option<DecryptionOutcome>> {
@@ -214,20 +216,13 @@ impl ConversationMut {
             return Ok(None);
         }
 
-        if let ParsedMessage::Mls(mls) = &message.parsed
-            && let ProtocolMessage::PublicMessage(public_message) = mls
+        if let ParsedMessage::Mls(ProtocolMessage::PublicMessage(public_message)) = &message.parsed
+            && public_message
+                .confirmation_tag()
+                .is_some_and(|message_tag| message_tag == group.mls_group().confirmation_tag())
         {
-            let pending_confirmation_tag = group
-                .mls_group()
-                .pending_commit()
-                .map(|pending| pending.get_confirmation_tag());
-            if pending_confirmation_tag
-                .zip(public_message.confirmation_tag())
-                .is_some_and(|(pending_ct, message_ct)| pending_ct == message_ct)
-            {
-                drop(group);
-                return self.merge_commit().await.map(Into::into).map(Some);
-            }
+            drop(group);
+            return self.merge_commit().await.map(Into::into).map(Some);
         }
         Ok(Some(DeferralReason::PendingJoin.into()))
     }
@@ -239,8 +234,8 @@ impl ConversationMut {
             ProcessedMessage::Content(message) => message,
 
             // Handles the case where we receive our own commits.
-            ProcessedMessage::OwnCommit(confirmation_tag) => {
-                let decrypted_message = self.handle_own_commit(&confirmation_tag).await?;
+            ProcessedMessage::OwnCommit { matches_pending_commit } => {
+                let decrypted_message = self.handle_own_commit(matches_pending_commit).await?;
                 return Ok(decrypted_message.into());
             }
             ProcessedMessage::Deferred(reason) => return Ok(reason.into()),
