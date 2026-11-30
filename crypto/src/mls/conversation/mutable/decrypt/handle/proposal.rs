@@ -1,9 +1,10 @@
 use log::info;
 use obfuscate::Obfuscated;
 use openmls::group::QueuedProposal;
+use openmls_traits::OpenMlsProvider as _;
 
 use crate::{
-    DecryptedMessage, Proposal, WireIdentity,
+    DecryptedMessage, KeystoreError, Proposal, WireIdentity,
     mls::conversation::{ConversationMut, Result},
 };
 
@@ -14,14 +15,16 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     identity: WireIdentity,
 ) -> Result<DecryptedMessage> {
     conversation
-        .mutate_group(async |_, group, id| {
+        .mutate_group(async |provider, group, id| {
             info!(
                 group_id = id.to_owned(),
                 sender = Obfuscated::from(proposal.sender()),
-                proposals = Obfuscated::from(&proposal.proposal);
+                proposals = Obfuscated::from(proposal.proposal());
                 "Received proposal"
             );
-            group.store_pending_proposal(proposal);
+            group
+                .store_pending_proposal(provider.storage(), proposal)
+                .map_err(KeystoreError::wrap("storing pending proposal"))?;
             Ok(())
         })
         .await?;
