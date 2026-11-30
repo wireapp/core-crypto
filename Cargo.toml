@@ -86,7 +86,7 @@ uuid = "1.23"
 x509-cert = "0.3"
 zeroize = "1.8"
 
-certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "b73fb148d82f18de8d884a1fb4dd4819acece035", package = "certval", default-features = false, features = [
+certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "a70760a4913b15e2d95a752bcc3f13bd94b31b49", package = "certval", default-features = false, features = [
   "eddsa",
   "revocation",
 ] }
@@ -155,8 +155,3 @@ opt-level = "s"
 
 [profile.dev.package.backtrace]
 opt-level = 3
-
-# We require a pre-release version of x509-ocsp because certval depends on it.
-# Once x509-ocsp 0.3 is released and certval moves to it, drop the patch.
-[patch.crates-io]
-x509-ocsp = { git = "https://github.com/RustCrypto/formats.git", package = "x509-ocsp", version = "0.3.0-pre" }

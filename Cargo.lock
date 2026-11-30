@@ -774,8 +774,8 @@ dependencies = [
 
 [[package]]
 name = "certval"
-version = "0.2.0-rc.3"
-source = "git+https://github.com/carl-wallace/rust-pki.git?rev=b73fb148d82f18de8d884a1fb4dd4819acece035#b73fb148d82f18de8d884a1fb4dd4819acece035"
+version = "0.2.0-rc.4"
+source = "git+https://github.com/carl-wallace/rust-pki.git?rev=a70760a4913b15e2d95a752bcc3f13bd94b31b49#a70760a4913b15e2d95a752bcc3f13bd94b31b49"
 dependencies = [
  "base64ct",
  "cfg-if",
@@ -3950,7 +3950,7 @@ checksum = "d231b230927b5e4ad203db57bbcbee2802f6bce620b1e4a9024a07d94e2907ec"
 [[package]]
 name = "pkiprocmacros"
 version = "0.1.2"
-source = "git+https://github.com/carl-wallace/rust-pki.git?rev=b73fb148d82f18de8d884a1fb4dd4819acece035#b73fb148d82f18de8d884a1fb4dd4819acece035"
+source = "git+https://github.com/carl-wallace/rust-pki.git?rev=a70760a4913b15e2d95a752bcc3f13bd94b31b49#a70760a4913b15e2d95a752bcc3f13bd94b31b49"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -7098,7 +7098,6 @@ dependencies = [
  "uuid",
  "web-time",
  "x509-cert",
- "x509-ocsp",
  "zeroize",
 ]
 
@@ -7174,7 +7173,8 @@ dependencies = [
 [[package]]
 name = "x509-ocsp"
 version = "0.3.0-rc.1"
-source = "git+https://github.com/RustCrypto/formats.git#6a44b94a3d48506eca55ea641e533f8c39090c76"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9adad5e5ba07625d8c85ded0fcbc2bc20a7fc4d9f5db6fbde3141065e67befc"
 dependencies = [
  "const-oid",
  "der",
