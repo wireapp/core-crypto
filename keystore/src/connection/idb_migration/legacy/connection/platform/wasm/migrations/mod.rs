@@ -18,36 +18,86 @@ pub(crate) use db_key_type_to_bytes::migrate_db_key_type_to_bytes;
 pub(super) use delete_credential_by_session_id::delete_credential_by_session_id;
 use idb::{Database, Factory};
 use openmls::{group::MlsGroup, prelude::Ciphersuite};
+use serde::de::DeserializeOwned;
 
 use crate::{
     CryptoKeystoreError, CryptoKeystoreResult, DatabaseKey,
-    connection::idb_migration::legacy::connection::storage::WasmEncryptedStorage, deser,
+    connection::idb_migration::legacy::{
+        connection::{KeystoreDatabaseConnection, storage::WasmEncryptedStorage},
+        traits::{Decryptable, Entity},
+    },
+    deser,
     migrations::LegacyPersistedMlsGroup,
 };
+
+/// Rows loaded by [`load_readable_rows`].
+///
+/// [`Self::rows`] and [`Self::readable_keys`] always have the same size.
+struct LoadedRows<T> {
+    rows: Vec<T>,
+    readable_keys: Vec<Vec<u8>>,
+    unreadable_keys: Vec<Vec<u8>>,
+}
+
+/// Load all readable rows from the storage.
+///
+/// The set of storage keys is read once, then each individual row is read separately.
+/// Every row in that set is mapped to either the readable or unreadable variant.
+///
+/// The `map` function is most useful when it's desirable to extract a single field of a stored struct.
+///
+/// `E` is the entity struct. `T` is the returned variant and is the output of the map.
+/// When you just want the entity, you can just pass `Ok` to the map.
+///
+/// Only errors encountered when getting all storage keys get propagated. Errors which occur
+/// loading an individual row are logged and suppressed; their keys are added to the list of unreadable ones.
+/// Rows which are deleted between the storage key iteration reading the item have their key added to the list
+/// of unreadable ones, but no log line is emitted.
+async fn load_readable_rows<E, T>(
+    storage: &WasmEncryptedStorage,
+    mut map: impl FnMut(E) -> CryptoKeystoreResult<T>,
+) -> CryptoKeystoreResult<LoadedRows<T>>
+where
+    E: Entity<ConnectionType = KeystoreDatabaseConnection> + Decryptable<'static>,
+    E::DecryptableFrom: DeserializeOwned,
+{
+    let mut loaded = LoadedRows {
+        rows: Default::default(),
+        readable_keys: Default::default(),
+        unreadable_keys: Default::default(),
+    };
+    for key in storage.get_all_storage_keys::<E>().await? {
+        match storage
+            .get::<E>(&key)
+            .await
+            .and_then(|maybe_entity| maybe_entity.map(&mut map).transpose())
+        {
+            Ok(Some(t)) => {
+                loaded.rows.push(t);
+                loaded.readable_keys.push(key);
+            }
+            Ok(None) => loaded.unreadable_keys.push(key),
+            Err(err) => {
+                log::warn!(
+                    "dropping an unreadable legacy IndexedDB item ({}) during load due to read failure: {err}",
+                    E::TABLE_NAME
+                );
+                loaded.unreadable_keys.push(key);
+            }
+        }
+    }
+    Ok(loaded)
+}
 
 /// Read the ciphersuites used by readable MLS groups and return the storage keys of unreadable groups.
 async fn load_group_ciphersuites(
     storage: &WasmEncryptedStorage,
 ) -> CryptoKeystoreResult<(Vec<Ciphersuite>, Vec<Vec<u8>>)> {
-    let mut ciphersuites = Vec::new();
-    let mut group_keys_to_delete = Vec::new();
-    for key in storage.get_all_storage_keys::<LegacyPersistedMlsGroup>().await? {
-        let ciphersuite = storage.get::<LegacyPersistedMlsGroup>(&key).await.and_then(|group| {
-            group
-                .map(|group| deser::<MlsGroup>(&group.state).map(|group| group.ciphersuite()))
-                .transpose()
-        });
-        match ciphersuite {
-            Ok(Some(ciphersuite)) => ciphersuites.push(ciphersuite),
-            // The IndexedDB wrapper also returns None for a stored null or undefined value.
-            Ok(None) => group_keys_to_delete.push(key),
-            Err(err) => {
-                log::warn!("Dropping an unreadable legacy IndexedDB MLS group: {err}");
-                group_keys_to_delete.push(key);
-            }
-        }
-    }
-    Ok((ciphersuites, group_keys_to_delete))
+    let loaded = load_readable_rows::<LegacyPersistedMlsGroup, _>(storage, |group| {
+        Ok(deser::<MlsGroup>(&group.state)?.ciphersuite())
+    })
+    .await?;
+    Ok((loaded.rows, loaded.unreadable_keys))
 }
 
 const fn db_version_number(counter: u32) -> u32 {
