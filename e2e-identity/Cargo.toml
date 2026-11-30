@@ -70,12 +70,6 @@ pem.workspace = true
 rand.workspace = true
 rstest.workspace = true
 
-[target."cfg(false)".dependencies]
-# We require a pre-release version of x509-ocsp because certval depends on it.
-# Once x509-ocsp 0.3 is released and certval moves to it, remove this explicit
-# dependency.
-x509-ocsp = { git = "https://github.com/RustCrypto/formats.git", package = "x509-ocsp", version = "0.3.0-pre" }
-
 [target.'cfg(not(target_os = "unknown"))'.dev-dependencies]
 reqwest = { workspace = true, features = ["json", "cookies"] }
 oauth2.workspace = true
