@@ -280,9 +280,6 @@ jobs:
     needs:
       - artifact-generation
       - ffi-library-linux
-      - ffi-library-macos
-      - build-android
-      - build-ios
       - build-jvm-darwin
       - build-jvm-darwin-x86
       - build-jvm-linux
