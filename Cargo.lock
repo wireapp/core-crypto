@@ -1175,7 +1175,6 @@ dependencies = [
  "rusty-jwt-tools",
  "schnellru",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.1",
