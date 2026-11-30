@@ -140,6 +140,17 @@ pub enum RejectionReason {
     ///
     /// Either the commit is invalid, or our view of the conversation has diverged from the sender's.
     ConfirmationTagMismatch,
+    /// An incoming commit from this client requires local pending commit state that is missing.
+    ///
+    /// This can happen if the pending commit was cleared or lost before the delivery service sent it back.
+    OwnCommitWithoutPendingCommit,
+    /// The incoming commit was authored by this client, but a different commit is still pending locally.
+    ///
+    /// This can happen in two cases:
+    ///
+    /// 1. OpenMLS staged the incoming commit. Merging that would discard the pending commit.
+    /// 2. OpenMLS could not stage the incoming commit because its update path was encrypted for the other members.
+    OwnCommitDoesNotMatchPending,
 }
 
 /// Outcome of attempting to decrypt a message.
