@@ -58,12 +58,13 @@ clean: ts-clean ## Run cargo clean and the ts-clean target, remove all stamps
 # as $(STAMPS)/<target> rules (e.g. $(STAMPS)/jvm-test in make/jvm.mk).
 LAZY_TARGETS := jvm-test android-test ios-test interop-test \
 	ts-browser-test ts-native-test ts-test \
-	kmp-jvm-test kmp-android-test kmp-ios-test kmp-macos-test
+	kmp-jvm-test kmp-jvm-bundle-test kmp-android-test kmp-ios-test kmp-macos-test
 
 ts-browser-test: ## Run browser TypeScript wrapper tests via wdio and bun/wasm. Optionally pass TEST=<test> to filter by test name.
 ts-native-test: ## Run native TypeScript wrapper tests via bun/napi. Optionally pass TEST=<test> to filter by test name.
 ts-test: ## Run all TypeScript wrapper tests. Optionally pass TEST=<test> to filter by test name.
 kmp-jvm-test: ## Run Kotlin multi-platform tests on JVM
+kmp-jvm-bundle-test: ## Run the Kotlin multi-platform JVM tests in the bundle kmp-jvm-test-bundle builds
 kmp-android-test: ## Run Kotlin multi-platform tests on Android
 kmp-ios-test: ## Run Kotlin multi-platform tests on the iOS simulator (macOS only)
 kmp-macos-test: ## Run Kotlin multi-platform tests on macOS (macOS only)
