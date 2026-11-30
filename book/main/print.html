@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fad9c08a.js";
+            window.path_to_searchindex_js = "searchindex-32414c03.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -1370,7 +1370,7 @@ processes.</li>
 invalidated. Previously revocation was having an effect only after reconstructing the <code>PkiEnvironment</code>.</li>
 <li>Recreating a <code>PkiEnvironment</code> now preserves revocations from stored CRLs.</li>
 <li>Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
-no surviving matching keypair are dropped.</li>
+no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.</li>
 </ul>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
 <h3 id="v1100---2026-10-30"><a class="header" href="#v1100---2026-10-30">v11.0.0 - 2026-10-30</a></h3>
