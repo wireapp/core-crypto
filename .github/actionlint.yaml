@@ -1,4 +1,7 @@
 self-hosted-runner:
-  # Custom labels on our self-hosted runners, so actionlint accepts them in `runs-on`.
+  # Runner labels actionlint doesn't know, so that it accepts them in `runs-on`.
   labels:
+    # Our self-hosted runners
     - core-crypto
+    # GitHub's Ubuntu 26.04 arm64 runner, which actionlint 1.7.12 doesn't list yet
+    - ubuntu-26.04-arm
