@@ -606,6 +606,8 @@ mod tests {
     }
 
     mod epoch_sync {
+        use openmls_traits::OpenMlsProvider as _;
+
         use super::*;
         use crate::mls::conversation::config::MAX_FUTURE_EPOCHS;
 
@@ -733,8 +735,10 @@ mod tests {
                 conversation
                     .guard()
                     .await
-                    .mutate_group(async |_, group, _| {
-                        group.clear_pending_proposals();
+                    .mutate_group(async |provider, group, _| {
+                        group
+                            .clear_pending_proposals(provider.storage())
+                            .map_err(crate::KeystoreError::wrap("clearing pending proposals"))?;
                         Ok(())
                     })
                     .await
