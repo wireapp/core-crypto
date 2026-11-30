@@ -76,6 +76,3 @@ testcontainers = { workspace = true, features = ["reusable-containers"] }
 [target.'cfg(target_os = "unknown")'.dependencies.uuid]
 workspace = true
 features = ["std", "js"]
-
-[features]
-default = []
