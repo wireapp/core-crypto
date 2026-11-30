@@ -54,6 +54,10 @@
 - The JVM jar now contains the native library for aarch64 and x86_64 macOS, aarch64 and x86_64 Linux, and x86_64
   Windows. Before, it only contained aarch64 macOS and x86_64 Linux.
 
+## CoreCrypto 11
+
+### v11.0.3 - 2026-11-30
+
 #### Bug Fixes
 
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
@@ -65,8 +69,6 @@
 - Browser: the legacy IndexedDB v8-to-v9 migration skips unreadable credentials and copies the surviving credentials
   into the replacement store.
 - Browser: the legacy IndexedDB v10-to-v11 migration drops unreadable MLS groups and preserves readable groups.
-
-## CoreCrypto 11
 
 ### v11.0.2 - 2026-11-21
 
