@@ -90,6 +90,11 @@ kotlin {
         getByName("jvmTest") {
             // The shared tests that only run on the JVM.
             kotlin.srcDir("../shared/src/jvmTest/kotlin")
+            dependencies {
+                // Runs the tests in the jvmTestBundle. Its version comes from the JUnit BOM, which
+                // kotlin("test") pulls in.
+                runtimeOnly("org.junit.platform:junit-platform-console")
+            }
         }
 
         getByName("jvmMain") {
