@@ -116,6 +116,17 @@ $(STAMPS)/kmp-jvm-test-bundle: $(kmp-jvm-test-bundle-deps) \
 .PHONY: kmp-jvm-test-bundle
 kmp-jvm-test-bundle: $(STAMPS)/kmp-jvm-test-bundle ## Build the KMP JVM tests with the jar they run against
 
+# Runs the tests in the bundle that kmp-jvm-test-bundle builds. It doesn't build the bundle, so that
+# it also runs where the bundle was only copied to, but runs again once the bundle is rebuilt.
+kmp-jvm-bundle-test-deps := $(kmp-jvm-test-bundle-deps)
+
+$(STAMPS)/kmp-jvm-bundle-test: $(kmp-jvm-bundle-test-deps) \
+	$(wildcard crypto-ffi/bindings/kmp/build/jvmTestBundle/lib/*.jar)
+	cd crypto-ffi/bindings/kmp/build/jvmTestBundle && \
+	java -cp "lib/*" org.junit.platform.console.ConsoleLauncher execute \
+		--scan-classpath lib/tests.jar --fail-if-no-tests --disable-banner
+	$(TOUCH_STAMP)
+
 kmp-android-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES)
 
 $(STAMPS)/kmp-android-test: $(kmp-android-test-deps) \
