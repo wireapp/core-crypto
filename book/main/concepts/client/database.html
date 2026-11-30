@@ -36,7 +36,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-6d43563b.js";
+            window.path_to_searchindex_js = "../../searchindex-8d034752.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-779a2ee0.js"></script>
@@ -257,25 +257,6 @@ arguments.</p>
 <p>Only one transaction may write to the database at a time. If a transaction is requested while another transaction is in
 flight, the call will block until the first transaction concludes.</p>
 <p>For more detail, see <a href="transactions.html#concurrency">Transactions → Concurrency</a>.</p>
-<h2 id="exporting-a-copy"><a class="header" href="#exporting-a-copy">Exporting a Copy</a></h2>
-<p>On native platforms, a fully vacuumed copy of the database can be written to a new file:</p>
-<div class="langtabs">
-<div class="langtabs-header"><button class="langtabs-tab active" data-lang="swift-0"><i class="langtabs-icon devicon-swift-plain"></i>Swift</button><button class="langtabs-tab" data-lang="kotlin-1"><i class="langtabs-icon devicon-kotlin-plain"></i>Kotlin</button></div>
-<div class="langtabs-content">
-<div class="langtabs-code active" data-lang="swift-0">
-<pre><code class="language-swift">try await exportDatabaseCopy(database: db, destinationPath: destinationPath)
-</code></pre>
-</div>
-
-<div class="langtabs-code" data-lang="kotlin-1">
-<pre><code class="language-kotlin">exportDatabaseCopy(db, destinationPath)
-</code></pre>
-</div>
-</div>
-</div>
-
-<p>The copy is encrypted with the same key as the source. This is useful for backup or for migrating the database to a new
-location. This function is not available on browser platforms.</p>
 
                     </main>
 
