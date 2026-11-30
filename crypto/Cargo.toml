@@ -102,7 +102,6 @@ rmp-serde.workspace = true
 smol.workspace = true
 smol-macros.workspace = true
 macro_rules_attribute.workspace = true
-wasm-bindgen-test.workspace = true
 openmls.workspace = true
 hex-literal = "1.1"
 der.workspace = true
