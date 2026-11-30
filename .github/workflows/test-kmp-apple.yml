@@ -1,0 +1,93 @@
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}-test-kmp-apple"
+  cancel-in-progress: true
+
+on:
+  workflow_call:
+    inputs:
+      artifact_generation:
+        description: Artifact key generation suffix
+        required: false
+        type: string
+  workflow_dispatch:
+
+env:
+  RELEASE: 1
+
+jobs:
+  test-apple:
+    runs-on: [self-hosted, core-crypto]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: ./.github/actions/make/setup
+
+      - name: set up jdk 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: 25
+          distribution: temurin
+      - name: gradle setup
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      # Gradle configures the package's Android target too, which needs the SDK.
+      - name: setup android sdk
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ''
+
+      - name: setup Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '27.2.0'
+
+      - name: fetch the bindgen
+        uses: ./.github/actions/make/oxikt-bindgen
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      # The macOS tests link the static library.
+      - name: fetch the aarch64-apple-darwin library
+        uses: ./.github/actions/make/jvm
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      # The ffi library is the only one that isn't stripped, so the bindings are generated from it.
+      - name: fetch the ffi library
+        uses: ./.github/actions/make/ffi-library
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      - name: fetch the aarch64-apple-ios-sim library
+        uses: ./.github/actions/make/ios/build
+        with:
+          task: ios-simulator-arm
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      - name: test kmp package on macOS
+        uses: ./.github/actions/make
+        with:
+          key: kmp-macos-test
+          make-rule: kmp-macos-test
+          always-run: ${{ github.event_name == 'workflow_dispatch' || github.ref_name == 'main' }}
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      - name: test kmp package on the iOS simulator
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/make
+        with:
+          key: kmp-ios-test
+          make-rule: kmp-ios-test
+          always-run: ${{ github.event_name == 'workflow_dispatch' || github.ref_name == 'main' }}
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}

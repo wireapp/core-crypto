@@ -303,6 +303,17 @@ jobs:
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
+  test-kmp-apple:
+    needs:
+      - artifact-generation
+      - ffi-library-macos
+      - build-jvm-darwin
+      - build-ios
+      - oxikt-bindgen
+    uses: ./.github/workflows/test-kmp-apple.yml
+    with:
+      artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
+
   #################
   # iOS/Swift
 
