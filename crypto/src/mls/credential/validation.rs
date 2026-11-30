@@ -260,6 +260,34 @@ mod tests {
         );
     }
 
+    // A group migrated from the old openmls fork can have such a member, which our checks would have kept out.
+    #[apply(all_cred_cipher)]
+    async fn listing_members_leaves_out_a_member_whose_identity_cannot_be_read(case: TestContext) {
+        if !case.is_x509() {
+            return;
+        }
+        let [alice, bob, mallory] = case.sessions().await;
+        let conversation = case.create_conversation([&alice, &bob]).await;
+        let key_package = key_package_without_client_id(&case, &mallory).await;
+        add_unchecked(&conversation, key_package).await;
+
+        let guard = conversation.guard().await;
+        let mut expected = vec![alice.get_client_id().await, bob.get_client_id().await];
+        expected.sort();
+
+        let mut client_ids = guard.get_client_ids().await.unwrap();
+        client_ids.sort();
+        assert_eq!(client_ids, expected);
+
+        let mut next_epoch = guard.members_in_next_epoch().await.unwrap();
+        next_epoch.sort();
+        assert_eq!(next_epoch, expected);
+
+        let mut with_key = guard.members_with_key().await.unwrap().into_keys().collect::<Vec<_>>();
+        with_key.sort();
+        assert_eq!(with_key, expected);
+    }
+
     #[apply(all_cred_cipher)]
     async fn a_proposal_adding_a_member_with_an_untrusted_certificate_is_rejected(case: TestContext) {
         if !case.is_x509() {
