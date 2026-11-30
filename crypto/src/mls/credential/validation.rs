@@ -92,7 +92,7 @@ mod tests {
     use x509_cert::der::Encode as _;
 
     use crate::{
-        CertificateBundle, ConversationConfiguration, Credential, CredentialRef,
+        CertificateBundle, ConversationConfiguration, Credential, CredentialRef, RejectionReason,
         test_utils::{
             x509::{CertificateParams, X509TestChain},
             *,
@@ -184,6 +184,15 @@ mod tests {
         };
     }
 
+    macro_rules! assert_untrusted {
+        ($result:expr) => {
+            assert!(matches!(
+                $result.unwrap().into_single_rejected(),
+                RejectionReason::UntrustedCredential(crate::mls::credential::Error::CredentialRejected(_))
+            ))
+        };
+    }
+
     #[apply(all_cred_cipher)]
     async fn adding_a_member_with_an_untrusted_certificate_fails(case: TestContext) {
         if !case.is_x509() {
@@ -214,7 +223,7 @@ mod tests {
             .decrypt_message(commit.to_bytes().unwrap())
             .await;
 
-        assert_rejected!(result);
+        assert_untrusted!(result);
     }
 
     #[apply(all_cred_cipher)]
@@ -250,9 +259,9 @@ mod tests {
             .decrypt_message(commit.to_bytes().unwrap())
             .await;
 
-        assert!(innermost_source_matches!(
-            result.unwrap_err(),
-            crate::mls::credential::Error::InvalidIdentity
+        assert!(matches!(
+            result.unwrap().into_single_rejected(),
+            RejectionReason::MalformedCredential(crate::mls::credential::Error::InvalidIdentity)
         ));
         assert!(
             conversation.guard_of(&bob).await.get_client_ids().await.is_ok(),
@@ -315,7 +324,7 @@ mod tests {
             .decrypt_message(proposal.to_bytes().unwrap())
             .await;
 
-        assert_rejected!(result);
+        assert_untrusted!(result);
     }
 
     #[apply(all_cred_cipher)]
