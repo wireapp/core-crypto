@@ -92,7 +92,6 @@ getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
 itertools.workspace = true
 uuid = { workspace = true, features = ["v4", "js"] }
 tempfile.workspace = true
-wasm-bindgen.workspace = true
 rstest.workspace = true
 rstest_reuse.workspace = true
 futures-util = { workspace = true, features = ["std", "alloc"] }

@@ -1188,7 +1188,6 @@ dependencies = [
  "typed-builder",
  "uuid",
  "vergen-gitcl",
- "wasm-bindgen",
  "web-time",
  "wire-e2e-identity",
  "x509-cert",
