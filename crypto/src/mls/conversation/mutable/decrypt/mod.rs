@@ -233,9 +233,8 @@ impl ConversationMut {
             ProcessedMessage::Content(message) => message,
 
             // Handles the case where we receive our own commits.
-            ProcessedMessage::OwnCommit { matches_pending_commit } => {
-                let decrypted_message = self.handle_own_commit(matches_pending_commit).await?;
-                return Ok(decrypted_message.into());
+            ProcessedMessage::OwnCommit => {
+                return self.merge_commit().await.map(Into::into);
             }
             ProcessedMessage::Deferred(reason) => return Ok(reason.into()),
             ProcessedMessage::Rejected(reason) => return Ok(reason.into()),

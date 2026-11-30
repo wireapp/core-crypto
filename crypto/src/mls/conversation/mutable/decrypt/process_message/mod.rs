@@ -20,11 +20,7 @@ use crate::{
 pub(super) enum ProcessedMessage {
     Content(MlsProcessedMessage),
     /// A commit we sent ourselves, which the delivery service fanned back out to us.
-    #[from(skip)]
-    OwnCommit {
-        /// Whether it is the commit we have pending.
-        matches_pending_commit: bool,
-    },
+    OwnCommit,
     Deferred(DeferralReason),
     Rejected(RejectionReason),
 }
@@ -55,9 +51,7 @@ pub(super) async fn process_message(
                     }
                     // openmls recognized our own pending commit
                     Ok(processed) if matches!(processed.content(), ProcessedMessageContent::OwnPendingCommit) => {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: true,
-                        })
+                        Ok(ProcessedMessage::OwnCommit)
                     }
                     // A commit of ours, while we have a different one pending. openmls only refuses such a commit
                     // when it has an update path, which it can't decrypt. Without one, it stages the commit as if
@@ -68,9 +62,7 @@ pub(super) async fn process_message(
                             && matches!(processed.content(), ProcessedMessageContent::StagedCommitMessage(_))
                             && matches!(processed.sender(), Sender::Member(sender) if *sender == own_leaf_index) =>
                     {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: false,
-                        })
+                        Ok(RejectionReason::OwnCommitDoesNotMatchPending.into())
                     }
                     // processing message went well
                     Ok(processed) => Ok(processed.into()),
@@ -149,11 +141,12 @@ pub(super) async fn process_message(
                     Err(ProcessMessageError::InvalidCommit(StageCommitError::MissingProposal)) => {
                         Ok(ProcessedMessage::Deferred(DeferralReason::MissingProposal))
                     }
-                    // a commit of ours that isn't the one we have pending
                     Err(ProcessMessageError::InvalidCommit(StageCommitError::OwnCommitMismatch)) => {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: false,
-                        })
+                        if has_pending_commit {
+                            Ok(RejectionReason::OwnCommitDoesNotMatchPending.into())
+                        } else {
+                            Ok(RejectionReason::OwnCommitWithoutPendingCommit.into())
+                        }
                     }
                     Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
                         MessageDecryptionError::AeadError,
