@@ -13,7 +13,9 @@ use crate::{
     ClientId, ClientIdRef, Commit, CredentialRef, DecryptedMessage, GroupInfoBundle, OpenMlsError, RecursiveError,
     mls::{
         conversation::{ConversationMut, Error, Result, commit::CommitBundle},
-        credential::{Credential, ext::CredentialExt as _},
+        credential::{
+            Credential, ext::CredentialExt as _, identity::credential_client_id, validation::validate_key_packages,
+        },
     },
 };
 
@@ -181,9 +183,11 @@ impl ConversationMut {
                 let members = group
                     .members()
                     .filter_map(|member| {
+                        // A member whose identity can't be read isn't one of the clients to remove.
+                        let identity = credential_client_id(&member.credential).ok()?;
                         clients
                             .clone()
-                            .any(move |client_id| client_id == member.credential.identity())
+                            .any(|client_id| client_id == identity.as_slice())
                             .then_some(member.index)
                     })
                     .collect::<Vec<_>>();

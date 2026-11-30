@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use openmls::prelude::{Credential as MlsCredential, CredentialType as MlsCredentialType, X509Credential};
+use openmls::prelude::{Credential as MlsCredential, CredentialType as MlsCredentialType, Member, X509Credential};
 use x509_cert::{
     Certificate,
     der::Decode as _,
@@ -26,6 +26,24 @@ pub(crate) fn credential_client_id(credential: &MlsCredential) -> Result<Cow<'_,
                 .ok_or(Error::InvalidIdentity)
         }
         other => Err(Error::UnsupportedCredentialType(other.into())),
+    }
+}
+
+/// A group member's client id, or `None`, with a warning logged, if it can't be read.
+///
+/// Credentials whose identity can't be read are rejected when they enter a group. A group migrated from the old
+/// openmls fork can still have such members, though, because the fork accepted some identities we don't. Listings of
+/// a group's members leave them out rather than fail for the whole group.
+pub(crate) fn readable_client_id(member: &Member) -> Option<ClientId> {
+    match credential_client_id(&member.credential) {
+        Ok(id) => Some(id.into_owned()),
+        Err(err) => {
+            log::warn!(
+                member_index:% = member.index, err:%;
+                "leaving out a member whose identity can't be read"
+            );
+            None
+        }
     }
 }
 

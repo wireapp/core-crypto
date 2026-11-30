@@ -4,7 +4,7 @@ use itertools::{Either, Itertools as _};
 use openmls::prelude::Sender;
 
 use super::{ConversationMut, Error, Result};
-use crate::{ClientIdRef, CommitBundle, HistorySecret, RecursiveError};
+use crate::{CommitBundle, HistorySecret, RecursiveError, mls::credential::identity::credential_client_id};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum HistoryClientUpdateOutcome {
@@ -117,8 +117,9 @@ impl ConversationMut {
             // Distinguish between history clients and other clients for the following operations
             let (existing_history_clients, other_clients): (HashSet<_>, HashSet<_>) =
                 group.members().partition_map(|member| {
-                    let is_history_client =
-                        crate::ephemeral::is_history_client(ClientIdRef::new(member.credential.identity()));
+                    // History clients have basic credentials, whose identity can always be read.
+                    let is_history_client = credential_client_id(&member.credential)
+                        .is_ok_and(|identity| crate::ephemeral::is_history_client(&*identity));
                     let member_index = member.index;
                     if is_history_client {
                         Either::Left(member_index)
