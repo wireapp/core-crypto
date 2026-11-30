@@ -2,7 +2,6 @@
 use std::net::SocketAddr;
 
 use rusty_jwt_tools::prelude::ClientId;
-use scraper::Html;
 
 use crate::utils::idp::IdpServer;
 
@@ -33,13 +32,6 @@ pub(crate) fn rand_base64_str(size: usize) -> String {
 
 pub(crate) fn rand_client_id(domain: &str) -> ClientId {
     ClientId::try_new(uuid::Uuid::new_v4().to_string(), rand::random::<u64>(), domain).unwrap()
-}
-
-pub(crate) fn scrap_login(html: String) -> String {
-    let html = Html::parse_document(&html);
-    let selector = scraper::Selector::parse("form").unwrap();
-    let form = html.select(&selector).find(|_| true).unwrap();
-    form.value().attr("action").unwrap().to_string()
 }
 
 pub(crate) fn default_http_client() -> reqwest::ClientBuilder {

@@ -7,6 +7,7 @@ use keycloak::{
     types::{ClientRepresentation, CredentialRepresentation, ProtocolMapperRepresentation, UserRepresentation},
 };
 use oauth2::{AuthorizationCode, CsrfToken, PkceCodeChallenge, Scope};
+use scraper::Html;
 use serde_json::json;
 use testcontainers::{
     Image, ImageExt, ReuseDirective,
@@ -19,7 +20,6 @@ use crate::utils::{
     NETWORK, SHM,
     ctx::{ctx_get_http_client, custom_oauth_client},
     idp::{IdpServer, IdpServerConfig, OAUTH_CLIENT_ID, OAUTH_CLIENT_NAME, OauthCfg, OidcProvider, User, oidc_client},
-    scrap_login,
 };
 
 #[derive(Debug)]
@@ -222,6 +222,13 @@ pub(super) async fn start_server(config: &IdpServerConfig, port: u16) -> IdpServ
     }
 }
 
+fn scrape_login(html: String) -> String {
+    let html = Html::parse_document(&html);
+    let selector = scraper::Selector::parse("form").unwrap();
+    let form = html.select(&selector).find(|_| true).unwrap();
+    form.value().attr("action").unwrap().to_string()
+}
+
 pub(super) async fn fetch_id_token(
     idp_server: &IdpServer,
     oauth_cfg: &OauthCfg,
@@ -260,7 +267,7 @@ pub(super) async fn fetch_id_token(
     let cookies = resp.cookies().map(|c| format!("{}={}", c.name(), c.value())).join("; ");
 
     let html = resp.text().await.unwrap();
-    let action = scrap_login(html);
+    let action = scrape_login(html);
 
     // client signs in
     let mut form_uri = Url::parse(&action).unwrap();
