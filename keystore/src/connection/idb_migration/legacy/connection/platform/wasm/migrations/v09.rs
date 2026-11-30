@@ -7,7 +7,11 @@ use super::DB_VERSION_9;
 use crate::{
     CryptoKeystoreResult, DatabaseKey,
     connection::idb_migration::legacy::{
-        connection::{Database, platform::wasm::WasmStorageTransaction},
+        connection::{
+            Database,
+            platform::wasm::WasmStorageTransaction,
+            wasm::migrations::{LoadedRows, load_readable_rows},
+        },
         traits::{Encrypting as _, EntityBase as _},
     },
     migrations::StoredCredentialV36,
@@ -18,14 +22,8 @@ pub(super) async fn migrate(name: &str, key: &DatabaseKey) -> CryptoKeystoreResu
     let previous_builder = super::v08::get_builder(name);
     let db_during_migration = Database::migration_connection(previous_builder, key).await?;
     let storage = db_during_migration.storage();
-    let mut credentials = Vec::new();
-    for key in storage.get_all_storage_keys::<StoredCredentialV36>().await? {
-        match storage.get::<StoredCredentialV36>(&key).await {
-            Ok(Some(credential)) => credentials.push(credential),
-            Ok(None) => {}
-            Err(err) => log::warn!("Dropping an unreadable IndexedDB v8 credential: {err}"),
-        }
-    }
+
+    let credentials = load_readable_rows::<StoredCredentialV36, _>(storage, Ok).await?.rows;
 
     let collection_name = format!(
         "{collection_name}_new",

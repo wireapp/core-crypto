@@ -7,7 +7,10 @@ use super::DB_VERSION_6;
 use crate::{
     CryptoKeystoreResult, DatabaseKey,
     connection::idb_migration::legacy::{
-        connection::Database,
+        connection::{
+            Database,
+            wasm::migrations::{LoadedRows, load_readable_rows},
+        },
         traits::{EntityBase as _, EntityDatabaseMutation as _},
     },
     migrations::{StoredSignatureKeypair, V5Credential, V6Credential, migrate_to_new_credential},
@@ -19,16 +22,10 @@ pub(super) async fn migrate(name: &str, key: &DatabaseKey) -> CryptoKeystoreResu
     let db_during_migration = Database::migration_connection(previous_builder, key).await?;
     let storage = db_during_migration.storage();
 
-    let mut signature_keys = Vec::new();
-    for key in storage.get_all_storage_keys::<StoredSignatureKeypair>().await? {
-        match storage.get::<StoredSignatureKeypair>(&key).await {
-            Ok(Some(keypair)) => signature_keys.push(keypair),
-            Ok(None) => {}
-            Err(err) => log::warn!("Skipping an unreadable IndexedDB v5 signature keypair: {err}"),
-        }
-    }
+    let signature_keys = load_readable_rows::<StoredSignatureKeypair, _>(storage, Ok).await?.rows;
 
-    // load everything into memory before editing anything, so we don't break the iteration due to mutation
+    // Credential conversion can commit before the database version changes, so omit any for which the credential
+    // has already been migrated. This special handling is why we can't use `load_readable_rows` here also.
     let mut v5_credentials = Vec::new();
     let mut credential_keys_to_delete = Vec::new();
     for key in storage.get_all_storage_keys::<V5Credential>().await? {
