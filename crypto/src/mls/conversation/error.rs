@@ -34,14 +34,6 @@ pub enum Error {
     MissingGroupInfo,
     #[error("Couldn't find pending commit")]
     PendingCommitNotFound,
-    #[error(
-        "Happens when a client creates a commit, sends it to the DS which accepts it but then client \
-    clears this pending commit and creates another commit. This is triggered when the client tries to decrypt the original commit.\
-    This means something is very wrong in the client's code and has to be fixed immediately"
-    )]
-    ClearingPendingCommitError,
-    #[error("Tried to decrypt a commit created by self which is likely to have been replayed by the DS")]
-    SelfCommitIgnored,
     #[error("caller error: {0}")]
     CallerError(&'static str),
     /// This happens when the DS cannot flag KeyPackages as claimed or not. In this scenario, a client
