@@ -104,6 +104,18 @@ $(STAMPS)/kmp-jvm-test: $(kmp-jvm-test-deps) $(if $(RELEASE),$(KMP_JVM_RELEASE_L
 	./gradlew core-crypto-kmp:jvmTest --rerun $(KMP_GRADLE_ARGS)
 	$(TOUCH_STAMP)
 
+# The JVM tests with the jar they run against, which kmp-jvm-bundle-test runs without Gradle.
+kmp-jvm-test-bundle-deps := $(kmp-jvm-test-deps)
+
+$(STAMPS)/kmp-jvm-test-bundle: $(kmp-jvm-test-bundle-deps) \
+	$(if $(RELEASE),$(KMP_JVM_RELEASE_LIBS) $(FFI_LIBRARY),$(JVM_LIB)) | $(OXIKT_BINDGEN)
+	cd crypto-ffi/bindings && \
+	./gradlew core-crypto-kmp:jvmTestBundle $(KMP_GRADLE_ARGS)
+	$(TOUCH_STAMP)
+
+.PHONY: kmp-jvm-test-bundle
+kmp-jvm-test-bundle: $(STAMPS)/kmp-jvm-test-bundle ## Build the KMP JVM tests with the jar they run against
+
 kmp-android-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES)
 
 $(STAMPS)/kmp-android-test: $(kmp-android-test-deps) \
