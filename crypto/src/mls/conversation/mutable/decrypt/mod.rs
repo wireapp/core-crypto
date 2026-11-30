@@ -25,9 +25,8 @@ use log::warn;
 use openmls::{
     group::MlsGroup,
     prelude::{
-        Credential as MlsCredential, CredentialType, CredentialWithKey, LeafNodeIndex, Member,
-        ProcessedMessage as MlsProcessedMessage, ProcessedMessageContent, Proposal as MlsProposal, ProtocolMessage,
-        Sender, SenderExtensionIndex, StagedCommit, tls_codec::Serialize as _,
+        Credential as MlsCredential, CredentialType, CredentialWithKey, LeafNodeIndex, Member, ProcessedMessageContent,
+        ProtocolMessage, StagedCommit,
     },
 };
 
@@ -242,18 +241,21 @@ impl ConversationMut {
             ProcessedMessage::Rejected(reason) => return Ok(reason.into()),
         };
 
-        let credential = message.credential();
+        let credential_with_key = CredentialWithKey {
+            credential: message.credential().clone(),
+            signature_key: message.signature_key().clone(),
+        };
         let epoch = message.epoch();
 
         let pki_env = self.mls_provider().await?.authentication_service().pki_env().await;
-        let identity = credential
+        let identity = credential_with_key
             .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
             .await
             .map_err(RecursiveError::context("extracting identity"))?;
 
         // We only need this in the ProcessedMessageContent::ApplicationMessage match arm below, however, at that point
         // we cannot borrow from `message` anymore, because it is moved by `message.into_content()`.
-        let sender_client_id_result = credential_client_id(&credential.credential)
+        let sender_client_id_result = credential_client_id(&credential_with_key.credential)
             .map_err(RecursiveError::mls_credential("reading the sender's identity"))
             .and_then(|identity| {
                 identity
