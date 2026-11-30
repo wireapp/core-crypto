@@ -12,6 +12,7 @@
 - InvalidCredentials is now a typed error. Clients can now catch and swallow it to avoid a transaction rollback.
 - The JVM, Android and KMP packages are now compiled with Kotlin 2.4. Projects using them need at least Kotlin 2.3 to
   read them.
+- We've removed the `exportDatabaseCopy` function from Android/iOS as no client was using it.
 
 #### TypeScript
 
