@@ -6,7 +6,7 @@ license.workspace = true
 
 [features]
 default = ["proteus"]
-proteus = ["dep:proteus-wasm", "core-crypto/proteus"]
+proteus = ["core-crypto/proteus"]
 
 [lints]
 workspace = true
@@ -40,7 +40,6 @@ tokio = { workspace = true, features = ["full"] }
 # Http Server
 warp = { version = "0.4", features = ["server"] }
 fantoccini = "0.22"
-proteus-wasm = { workspace = true, optional = true }
 which = "8.0.2"
 tree-sitter = "0.27.0"
 tree-sitter-typescript = "0.23.2"
