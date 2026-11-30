@@ -293,6 +293,16 @@ jobs:
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
+  test-kmp-android:
+    needs:
+      - artifact-generation
+      - ffi-library-linux
+      - build-android
+      - oxikt-bindgen
+    uses: ./.github/workflows/test-kmp-android.yml
+    with:
+      artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
+
   #################
   # iOS/Swift
 
