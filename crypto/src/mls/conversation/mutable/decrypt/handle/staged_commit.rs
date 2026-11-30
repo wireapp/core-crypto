@@ -28,7 +28,7 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
 
             let added_credentials = staged_commit
                 .add_proposals()
-                .map(|p| p.add_proposal().key_package.leaf_node().credential().to_owned())
+                .map(|p| p.add_proposal().key_package().leaf_node().credential().to_owned())
                 .collect::<Vec<_>>();
 
             let removed_members = ConversationMut::members_at_indices(removed_indices, group);
