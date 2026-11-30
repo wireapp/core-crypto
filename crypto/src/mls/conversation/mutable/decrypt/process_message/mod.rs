@@ -86,6 +86,11 @@ pub(super) async fn process_message(
                         // `DuplicateMessage` is more likely than the other two, so that's what we unpack here.
                         Ok(RejectionReason::DuplicateMessage.into())
                     }
+                    // openmls deletes a message's secret once it has decrypted the message, so a secret it can't find
+                    // again means we have decrypted this message before.
+                    Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
+                        MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
+                    ))) => Ok(RejectionReason::DuplicateMessage.into()),
                     Err(ProcessMessageError::ValidationError(ValidationError::WrongEpoch)) if is_duplicate => {
                         Ok(RejectionReason::DuplicateMessage.into())
                     }
@@ -125,6 +130,10 @@ pub(super) async fn process_message(
                         }
                         .into())
                     }
+                    // openmls says this both when it no longer has the secrets of the message's epoch, and when the
+                    // message is from the current epoch but too far behind the others from its sender. In the latter
+                    // case openmls no longer knows whether it decrypted the message, so we can't call it a duplicate:
+                    // that would hide a message which was lost.
                     Err(ProcessMessageError::ValidationError(
                         ValidationError::UnableToDecrypt(MessageDecryptionError::SecretTreeError(
                             SecretTreeError::TooDistantInThePast,

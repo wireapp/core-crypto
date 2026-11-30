@@ -1,11 +1,6 @@
-use openmls::prelude::{
-    ConfirmationTag, ContentType, FramedContentBodyIn, LeafNodeIndex, Proposal, ProtocolMessage, Sender,
-};
+use openmls::prelude::{ContentType, ProtocolMessage, Sender};
 
-use crate::{
-    OpenMlsError,
-    mls::conversation::{ConversationMut, Error, Result},
-};
+use crate::mls::conversation::{ConversationMut, Error, Result};
 
 /// Some helper methods on `ProtocolMessage`
 pub(super) trait ProtocolMessageExt {
@@ -30,33 +25,12 @@ impl ProtocolMessageExt for ProtocolMessage {
                             return Err(Error::MlsGroupInvalidState("a commit must have a ConfirmationTag"));
                         };
 
-                        let mls_provider = conversation.mls_provider().await?;
-
-                        let group_ct = conversation
-                            .group()
-                            .await
-                            .compute_confirmation_tag(&mls_provider)
-                            .map_err(OpenMlsError::wrap("computing confirmation tag"))?;
-
-                        Ok(msg_ct == &group_ct)
+                        // The group keeps the confirmation tag of the commit which created its current epoch.
+                        Ok(msg_ct == conversation.group().await.confirmation_tag())
                     }
 
-                    (ContentType::Proposal, Sender::Member(_) | Sender::NewMemberProposal) => {
-                        let FramedContentBodyIn::Proposal(proposal) = message.body() else {
-                            return Err(Error::MlsGroupInvalidState(
-                                "message body was not a proposal despite ContentType::Proposal",
-                            ));
-                        };
-
-                        let proposal = Proposal::from(proposal.clone()); // TODO: eventually remove this clone 😮‍💨. Tracking issue: WPB-9622
-                        let already_exists = conversation
-                            .group()
-                            .await
-                            .pending_proposals()
-                            .any(|pp| pp.proposal() == &proposal);
-                        Ok(already_exists)
-                    }
-
+                    // openmls doesn't expose the proposal of an incoming message before processing it, so a duplicate
+                    // proposal can only be recognized afterwards, by its reference.
                     _ => Ok(false),
                 }
             }
