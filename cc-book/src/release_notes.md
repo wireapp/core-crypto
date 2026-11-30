@@ -2,7 +2,7 @@
 
 ## CoreCrypto 11
 
-### Unreleased
+### v11.0.3 - 2026-11-30
 
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
   no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.
