@@ -17,7 +17,7 @@ use super::DB_VERSION_11;
 use crate::{
     CryptoKeystoreError, CryptoKeystoreResult, DatabaseKey,
     connection::idb_migration::legacy::{
-        connection::Database,
+        connection::{Database, wasm::migrations::load_readable_rows},
         traits::{Encrypting as _, EntityBase as _},
     },
     migrations::historical::LegacyPersistedMlsGroup,
@@ -29,21 +29,32 @@ pub(super) async fn migrate(name: &str, key: &DatabaseKey) -> CryptoKeystoreResu
     let db_during_migration = Database::migration_connection(previous_builder, key).await?;
     let storage = db_during_migration.storage();
     let serializer = serde_wasm_bindgen::Serializer::json_compatible();
-    let mut changes = Vec::new();
-    for key in storage.get_all_storage_keys::<V10PersistedMlsGroup>().await? {
-        let replacement = match storage.get::<V10PersistedMlsGroup>(&key).await {
-            Ok(Some(group)) => {
-                let group = LegacyPersistedMlsGroup::from(group);
-                Some(group.encrypt(&storage.cipher)?.serialize(&serializer)?)
-            }
-            Ok(None) => None,
-            Err(err) => {
-                log::warn!("Dropping an unreadable IndexedDB v10 MLS group: {err}");
-                None
-            }
+
+    let readable_rows = load_readable_rows::<V10PersistedMlsGroup, _>(storage, Ok).await?;
+    let keys = readable_rows
+        .readable_keys
+        .into_iter()
+        .map(|key| JsValue::from(Uint8Array::from(key.as_slice())));
+    let replacements = readable_rows.rows.into_iter().map(move |group| {
+        let group = LegacyPersistedMlsGroup::from(group);
+        let Ok(encrypted) = group.encrypt(&storage.cipher) else {
+            log::warn!("failed to encrypt legacy persisted group; dropping it");
+            return None;
         };
-        changes.push((JsValue::from(Uint8Array::from(key.as_slice())), replacement));
-    }
+        let Ok(serialized) = encrypted.serialize(&serializer) else {
+            log::warn!("failed to serialize encrypted legacy persisted group; dropping it");
+            return None;
+        };
+        Some(serialized)
+    });
+    // collecting here frees the lifetime so we can close the DB
+    let mut changes = keys
+        .zip(replacements)
+        .chain(readable_rows.unreadable_keys.into_iter().map(|key| {
+            let key = JsValue::from(Uint8Array::from(key.as_slice()));
+            (key, None)
+        }))
+        .collect::<Vec<_>>();
     db_during_migration.close().await?;
 
     // V11 has no schema changes. Commit the data changes with the version bump so an interrupted

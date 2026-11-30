@@ -8,7 +8,13 @@ use idb::{
 use super::{DB_VERSION_8, load_group_ciphersuites};
 use crate::{
     CryptoKeystoreResult, DatabaseKey,
-    connection::idb_migration::legacy::{connection::Database, traits::EntityBase as _},
+    connection::idb_migration::legacy::{
+        connection::{
+            Database,
+            wasm::migrations::{LoadedRows, load_readable_rows},
+        },
+        traits::EntityBase as _,
+    },
     migrations::historical::{
         LegacyPersistedMlsGroup, StoredCredentialV36, detect_duplicate_credentials, make_least_used_ciphersuite,
     },
@@ -22,18 +28,11 @@ pub(super) async fn migrate(name: &str, key: &DatabaseKey) -> CryptoKeystoreResu
     let (ciphersuites, group_keys_to_delete) = load_group_ciphersuites(storage).await?;
     let least_used_ciphersuite = make_least_used_ciphersuite(ciphersuites.into_iter().map(Ok))?;
 
-    let mut credentials = Vec::new();
-    let mut credential_keys_to_delete = Vec::new();
-    for key in storage.get_all_storage_keys::<StoredCredentialV36>().await? {
-        match storage.get::<StoredCredentialV36>(&key).await {
-            Ok(Some(credential)) => credentials.push(credential),
-            Ok(None) => credential_keys_to_delete.push(key),
-            Err(err) => {
-                log::warn!("Dropping an unreadable IndexedDB v7 credential: {err}");
-                credential_keys_to_delete.push(key);
-            }
-        }
-    }
+    let LoadedRows {
+        rows: credentials,
+        unreadable_keys: credential_keys_to_delete,
+        ..
+    } = load_readable_rows::<StoredCredentialV36, _>(storage, Ok).await?;
     let duplicates = detect_duplicate_credentials(&credentials);
 
     Database::migration_transaction(db_during_migration, async |tx| {

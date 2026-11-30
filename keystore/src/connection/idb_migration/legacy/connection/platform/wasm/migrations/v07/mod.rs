@@ -5,7 +5,13 @@ use idb::builder::DatabaseBuilder;
 use super::{DB_VERSION_7, load_group_ciphersuites};
 use crate::{
     CryptoKeystoreResult, DatabaseKey,
-    connection::idb_migration::legacy::{connection::Database, traits::EntityDatabaseMutation as _},
+    connection::idb_migration::legacy::{
+        connection::{
+            Database,
+            wasm::migrations::{LoadedRows, load_readable_rows},
+        },
+        traits::EntityDatabaseMutation as _,
+    },
     migrations::historical::{
         LegacyPersistedMlsGroup, StoredCredentialV36, V6Credential,
         make_ciphersuite_for_signature_scheme_from_ciphersuites,
@@ -22,21 +28,14 @@ pub(super) async fn migrate(name: &str, key: &DatabaseKey) -> CryptoKeystoreResu
     let ciphersuite_for_signature_scheme =
         make_ciphersuite_for_signature_scheme_from_ciphersuites(ciphersuites.into_iter().map(Ok))?;
 
-    let mut v6_credentials = Vec::new();
-    let mut credential_keys_to_delete = Vec::new();
-    for key in storage.get_all_storage_keys::<V6Credential>().await? {
-        match storage.get::<V6Credential>(&key).await {
-            Ok(Some(credential)) => v6_credentials.push((key, credential)),
-            Ok(None) => credential_keys_to_delete.push(key),
-            Err(err) => {
-                log::warn!("Dropping an unreadable IndexedDB v6 credential: {err}");
-                credential_keys_to_delete.push(key);
-            }
-        }
-    }
+    let LoadedRows {
+        rows,
+        readable_keys,
+        unreadable_keys: mut credential_keys_to_delete,
+    } = load_readable_rows::<V6Credential, _>(storage, Ok).await?;
 
     Database::migration_transaction(db_during_migration, async |tx| {
-        for (key, v6_credential) in v6_credentials {
+        for (key, v6_credential) in readable_keys.into_iter().zip(rows) {
             if let Some(ciphersuite) = ciphersuite_for_signature_scheme(v6_credential.signature_scheme) {
                 let new_credential = StoredCredentialV36 {
                     ciphersuite,
