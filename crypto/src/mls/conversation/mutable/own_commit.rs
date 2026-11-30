@@ -142,6 +142,61 @@ mod tests {
         .await
     }
 
+    /// Have Alice commit to adding Bob, and clear the commit. With only an add, it has no update path.
+    async fn cleared_add_only_commit<'a>(
+        conversation: TestConversation<'a>,
+        bob: &'a SessionContext,
+    ) -> (Vec<u8>, TestConversation<'a>) {
+        let commit_guard = conversation
+            .invite_proposal(bob)
+            .await
+            .finish()
+            .commit_pending_proposals_unmerged()
+            .await;
+        let commit = commit_guard.message().to_bytes().unwrap();
+        let conversation = commit_guard.finish();
+        conversation.guard().await.clear_pending_commit().await.unwrap();
+        (commit, conversation)
+    }
+
+    // Unlike `should_ignore_self_incoming_commit_when_no_pending_commit`: openmls can stage a commit of ours without an
+    // update path, so with nothing pending, the commit the delivery service accepted is merged
+    #[apply(all_cred_cipher)]
+    async fn a_cleared_own_commit_without_an_update_path_is_merged(case: TestContext) {
+        let [alice, bob] = case.sessions().await;
+        let conversation = case.create_conversation([&alice]).await;
+        let epoch = conversation.guard().await.epoch().await;
+
+        let (commit, conversation) = cleared_add_only_commit(conversation, &bob).await;
+
+        conversation.guard().await.decrypt_message(&commit).await.unwrap();
+
+        assert_eq!(conversation.guard().await.epoch().await, epoch + 1);
+        assert_eq!(conversation.members_counted_by(&alice).await, 2);
+    }
+
+    // Like `should_succeed_when_incoming_commit_mismatches_pending_commit`, for a commit without an update path
+    #[apply(all_cred_cipher)]
+    async fn a_cleared_own_commit_without_an_update_path_does_not_replace_the_pending_one(case: TestContext) {
+        let [alice, bob, charlie] = case.sessions().await;
+        let conversation = case.create_conversation([&alice]).await;
+
+        let (commit, conversation) = cleared_add_only_commit(conversation, &bob).await;
+        // A different commit: committing only Bob again would make exactly the same commit.
+        let conversation = conversation
+            .invite_proposal(&charlie)
+            .await
+            .finish()
+            .commit_pending_proposals_unmerged()
+            .await
+            .finish();
+
+        let decrypt = conversation.guard().await.decrypt_message(&commit).await;
+
+        assert!(matches!(decrypt.unwrap_err(), Error::ClearingPendingCommitError));
+        assert!(conversation.has_pending_commit().await);
+    }
+
     #[apply(all_cred_cipher)]
     pub async fn should_reject_when_tampering_with_incoming_own_commit_same_as_pending(case: TestContext) {
         let [alice] = case.sessions().await;
