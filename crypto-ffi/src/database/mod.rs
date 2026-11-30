@@ -70,25 +70,3 @@ impl Database {
         self.0.update_key(&key).await.map_err(CoreCryptoError::generic())
     }
 }
-
-/// Export a fully vacuumed and optimized copy of the database to the specified path.
-///
-/// The copy is created using SQLite's VACUUM INTO command and is encrypted with the same key
-/// as the source database. This is only available on platforms using SQLCipher
-/// (iOS, Android, JVM, native).
-//
-// These feature flags are ugly, but here's how they work:
-//
-// - If the `wasm` feature is enabled or we're building for wasm, exlude this; we don't want it.
-#[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
-#[uniffi::export]
-pub async fn export_database_copy(database: &Database, destination_path: &str) -> CoreCryptoResult<()> {
-    // we need a noop here for the case where we're compiling for wasm but without feature wasm
-    {
-        database
-            .0
-            .export_copy(destination_path)
-            .await
-            .map_err(CoreCryptoError::generic())
-    }
-}
