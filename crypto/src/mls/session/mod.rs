@@ -92,7 +92,7 @@ impl Session {
     pub fn random_bytes(&self, len: usize) -> crate::Result<Vec<u8>> {
         use openmls_traits::random::OpenMlsRand as _;
         self.mls_provider
-            .rand()
+            .crypto()
             .random_vec(len)
             .map_err(OpenMlsError::wrap("generating random vector"))
             .map_err(Into::into)

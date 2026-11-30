@@ -50,7 +50,7 @@ impl ConversationMut {
         let group = self.group().await;
 
         let own_leaf = group
-            .own_leaf()
+            .own_leaf_node()
             .ok_or(Error::MlsGroupInvalidState("own_leaf is None"))?;
 
         // We return self identity here, probably not necessary to check revocation

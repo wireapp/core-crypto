@@ -410,7 +410,7 @@ mod tests {
                     .await;
 
                 let alice_ext_sender = conversation.guard().await.get_external_sender().await.unwrap();
-                let signature_key: Vec<u8> = alice_ext_sender.signature_key().as_slice().to_vec();
+                let signature_key: Vec<u8> = alice_ext_sender.serialize();
                 assert!(!signature_key.is_empty());
                 assert_eq!(
                     Sha256Hash::hash_from(&signature_key),

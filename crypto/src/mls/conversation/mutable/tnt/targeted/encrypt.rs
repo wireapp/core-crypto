@@ -79,11 +79,11 @@ impl ConversationMut {
             .map_err(TlsCodecError::serialize("TntMessageCounter"))?;
         let context = TargetedMessageContext::new_with_current_protocol_version(
             policy,
-            mls_group.export_group_context(),
+            mls_group.public_group().group_context(),
             mls_group.own_leaf_index(),
             recipient.index,
         );
-        let context_data = extract_hpke_context_data(mls_provider, &context, mls_group)?;
+        let context_data = extract_hpke_context_data(mls_provider.crypto(), &context, mls_group)?;
         let message = tls_serialize_padded(message).map_err(TlsCodecError::serialize("TargetedMessageContent"))?;
         let payload = mls_provider
             .hpke_seal_psk(
