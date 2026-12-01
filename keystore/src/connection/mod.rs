@@ -363,6 +363,7 @@ mod export_test {
                 // Create a test table
                 db.conn()
                     .await
+                    .unwrap()
                     .execute(
                         "CREATE TABLE IF NOT EXISTS test_export_data (id INTEGER PRIMARY KEY, data BLOB)",
                         [],
@@ -372,6 +373,7 @@ mod export_test {
                 // Insert test data
                 db.conn()
                     .await
+                    .unwrap()
                     .execute(
                         "INSERT INTO test_export_data (id, data) VALUES (?1, ?2)",
                         [&test_id as &dyn rusqlite::ToSql, &test_data.as_slice()],
@@ -387,7 +389,7 @@ mod export_test {
 
             // Read the data from the exported database
             {
-                let conn = exported_db.conn().await;
+                let conn = exported_db.conn().await.unwrap();
                 let mut stmt = conn
                     .prepare("SELECT id, data FROM test_export_data WHERE id = ?1")
                     .unwrap();

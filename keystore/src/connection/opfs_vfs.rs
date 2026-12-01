@@ -451,7 +451,10 @@ export function holdNextOpfsPageRead(pageSize) {
             timed_out.unwrap_err().sqlite_extended_error_code(),
             Some(ffi::SQLITE_IOERR_READ)
         );
-        assert!(retry.is_err() && write.is_err(), "expected the timed-out connection to fail");
+        assert!(
+            retry.is_err() && write.is_err(),
+            "expected the timed-out connection to fail"
+        );
         assert_eq!(reopened_read.unwrap(), 42);
         reopened_write.unwrap();
     }
@@ -460,8 +463,10 @@ export function holdNextOpfsPageRead(pageSize) {
     async fn database_reopens_its_connection_after_an_opfs_timeout() {
         let name = format!("opfs-recovery-{}.db", uuid::Uuid::new_v4());
         let db = Database::open(&name, &DatabaseKey::generate()).await.unwrap();
+        db.update_key(&DatabaseKey::generate()).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch(
                 "CREATE TABLE timeout_probe (value INTEGER);
                  INSERT INTO timeout_probe VALUES (42);
@@ -471,22 +476,28 @@ export function holdNextOpfsPageRead(pageSize) {
         let page_size: String = db
             .conn()
             .await
+            .unwrap()
             .pragma_query_value(None, "cipher_page_size", |row| row.get(0))
             .unwrap();
-        db.conn().await.execute_batch("PRAGMA shrink_memory").unwrap();
+        db.conn().await.unwrap().execute_batch("PRAGMA shrink_memory").unwrap();
 
         let release_reply = hold_next_opfs_page_read(page_size.parse().unwrap());
         let timed_out = db
             .conn()
             .await
+            .unwrap()
             .query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
         let released: Promise = release_reply.call0(&JsValue::UNDEFINED).unwrap().into();
         JsFuture::from(released).await.unwrap();
-        assert_eq!(timed_out.unwrap_err().sqlite_extended_error_code(), Some(ffi::SQLITE_IOERR_READ));
+        assert_eq!(
+            timed_out.unwrap_err().sqlite_extended_error_code(),
+            Some(ffi::SQLITE_IOERR_READ)
+        );
 
         let recovered = db
             .conn()
             .await
+            .unwrap()
             .query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
         assert_eq!(recovered.unwrap(), 42);
         let transaction = db.new_transaction().await.unwrap();
@@ -499,6 +510,7 @@ export function holdNextOpfsPageRead(pageSize) {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .query_row("SELECT sum(value) FROM timeout_probe", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             85

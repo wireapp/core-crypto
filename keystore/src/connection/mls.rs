@@ -49,7 +49,7 @@ impl openmls_traits::key_store::OpenMlsKeyStore for Database {
     where
         Self: Sized,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await.ok()?;
         read_mls_entity(&conn, id)
     }
 
