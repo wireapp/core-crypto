@@ -43,6 +43,8 @@ else
   $(error Unsupported host platform $(UNAME_S))
 endif
 
+FD := fd
+
 # Make platform-specific LLVM toolchain available to Android builds.
 export PATH := $(PATH):$(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/$(PLATFORM_DIR)/bin
 
