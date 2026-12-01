@@ -100,8 +100,7 @@ jobs:
             workflow_dispatch) tag="$INPUT_TAG" ;;
             release) tag="$RELEASE_TAG" ;;
             push) tag="$GITHUB_REF_NAME" ;;
-            # A pull request has no tag. It builds from the ref that triggered it, which is
-            # what `actions/checkout` does when `ref` is empty.
+            # A pull request has no tag. It builds from its head commit instead.
             pull_request) tag="" ;;
             *) echo "::error ::unexpected event: $EVENT_NAME"; exit 1 ;;
           esac
@@ -137,7 +136,7 @@ jobs:
       - name: check out the repository at the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.tag.outputs.tag }}
+          ref: ${{ steps.tag.outputs.tag || github.event.pull_request.head.sha }}
 
       # The corrections are reviewed and fixed up on `main` as licenses are misdetected;
       # the tag carries whatever was known when it was cut, mistakes included.
