@@ -10,6 +10,15 @@ runs:
       with:
         tool: fd-find
 
+    # MSYS2's make runs the recipes like on Unix, which a native make doesn't. Its tools come first
+    # on the PATH, so that make finds its own shell.
+    - name: install make on Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed make
+        echo 'C:\msys64\usr\bin' >> "$GITHUB_PATH"
+
     - name: set make executable based on OS
       shell: bash
       run: |
