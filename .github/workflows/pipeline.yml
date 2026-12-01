@@ -25,6 +25,56 @@ jobs:
   artifact-generation:
     uses: ./.github/workflows/artifact-generation.yml
 
+  # merge-pr fast-forwards main, so a push to main carries a commit that is also the head of its
+  # PR. When the branch was behind, merge-pr rebases and force-pushes it a few seconds before
+  # pushing main, so the PR run for this commit is usually still in progress. Wait for it, and if
+  # it passed with the same artifact generation as this run, skip the builds and tests nothing on
+  # main needs. A PR run's generation is read from the names of its `make` artifacts, which end in
+  # `-<inputs hash>-<generation>`. The jobs feeding deploy-docs don't wait and always run. Tags and
+  # PRs always run in full. If no PR run matches, or anything here goes wrong, run in full as well.
+  already-passed:
+    needs: artifact-generation
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - id: check
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GENERATION: ${{ needs.artifact-generation.outputs.generation }}
+        run: |
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pipeline.yml \
+            --event pull_request --commit "$GITHUB_SHA" \
+            --json databaseId,status --jq '.[] | "\(.databaseId) \(.status)"') || exit 0
+          # Read from fd 3, so that gh can't swallow the list from stdin.
+          while read -r -u 3 id status; do
+            [ -n "$id" ] || continue
+            if [ "$status" != completed ]; then
+              echo "waiting for PR run $id to finish"
+              # Pipeline runs take up to about 90 minutes (including queue time).
+              timeout 120m gh run watch "$id" --repo "$GITHUB_REPOSITORY" --interval 60 > /dev/null || true
+            fi
+            conclusion=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion) || continue
+            if [ "$conclusion" != success ]; then
+              echo "PR run $id concluded '$conclusion'"
+              continue
+            fi
+            artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" \
+              --jq '.artifacts[].name') || continue
+            while read -r name; do
+              if [[ "$name" =~ -[0-9a-f]{64}-(.*)$ && "${BASH_REMATCH[1]}" == "$GENERATION" ]]; then
+                echo "PR run $id passed for $GITHUB_SHA with artifact generation '$GENERATION', skipping tests"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done <<< "$artifacts"
+            echo "PR run $id passed, but not with artifact generation '$GENERATION'"
+          done 3<<< "$runs"
+          echo "no passing PR run for $GITHUB_SHA with artifact generation '$GENERATION', running in full"
+
   #################
   # Shared between JVM Linux and Android
 
@@ -65,14 +115,19 @@ jobs:
   # Android
 
   build-android:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/build-android.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
   bindings-android:
+    if: needs.already-passed.outputs.skip != 'true'
     runs-on: ubuntu-latest
     needs:
+      - already-passed
       - artifact-generation
       - uniffi-bindgen-linux
       - ffi-library-linux
@@ -106,8 +161,10 @@ jobs:
   # JVM Darwin
 
   build-jvm-darwin:
-    needs: artifact-generation
-    if: github.repository == 'wireapp/core-crypto'
+    needs:
+      - already-passed
+      - artifact-generation
+    if: github.repository == 'wireapp/core-crypto' && needs.already-passed.outputs.skip != 'true'
     runs-on: [self-hosted, core-crypto]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +178,10 @@ jobs:
   # JVM Linux
 
   build-jvm-linux:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,8 +194,10 @@ jobs:
   # Only shipped in the KMP package, see `make/kmp.mk`.
 
   build-jvm-darwin-x86:
-    needs: artifact-generation
-    if: github.repository == 'wireapp/core-crypto'
+    needs:
+      - already-passed
+      - artifact-generation
+    if: github.repository == 'wireapp/core-crypto' && needs.already-passed.outputs.skip != 'true'
     runs-on: [self-hosted, core-crypto]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,7 +213,10 @@ jobs:
           artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
 
   build-jvm-linux-arm:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -167,7 +232,10 @@ jobs:
           artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
 
   build-jvm-windows:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -185,7 +253,10 @@ jobs:
           artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
 
   oxikt-bindgen:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -223,8 +294,10 @@ jobs:
 
   check-kotlin:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-jvm
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/kotlin-check.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
@@ -296,18 +369,22 @@ jobs:
 
   package-ios:
     needs:
+      - already-passed
       - artifact-generation
       - build-ios
       - bindings-swift
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/package-ios.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
   test-ios:
     needs:
+      - already-passed
       - artifact-generation
       - build-ios
       - bindings-swift
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/test-ios.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
@@ -358,7 +435,10 @@ jobs:
           artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
 
   bindings-ts-native-darwin:
-    needs: artifact-generation
+    needs:
+      - already-passed
+      - artifact-generation
+    if: needs.already-passed.outputs.skip != 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -374,25 +454,31 @@ jobs:
 
   test-ts-browser:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-ts-browser
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/test-ts-browser.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
   test-ts-native:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-ts-native-linux
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/test-ts-native.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
   check-ts:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-ts-browser
       - bindings-ts-native-linux
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/check-ts.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
@@ -408,8 +494,10 @@ jobs:
 
   check-benchmark-ts-browser:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-ts-browser
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/benchmark-ts-browser.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
@@ -421,8 +509,10 @@ jobs:
 
   check-benchmark-ts-native:
     needs:
+      - already-passed
       - artifact-generation
       - bindings-ts-native-linux
+    if: needs.already-passed.outputs.skip != 'true'
     uses: ./.github/workflows/benchmark-ts-native.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
@@ -460,8 +550,10 @@ jobs:
   # Cross-platform jobs
 
   build-interop:
-    needs: artifact-generation
-    if: github.repository == 'wireapp/core-crypto'
+    needs:
+      - already-passed
+      - artifact-generation
+    if: github.repository == 'wireapp/core-crypto' && needs.already-passed.outputs.skip != 'true'
     runs-on: macos-latest
     outputs:
       artifact-name: ${{ steps.build.outputs.artifact-name }}
@@ -480,10 +572,11 @@ jobs:
   # install it.
   build-interop-ios-app:
     needs:
+      - already-passed
       - artifact-generation
       - build-ios
       - bindings-swift
-    if: github.repository == 'wireapp/core-crypto'
+    if: github.repository == 'wireapp/core-crypto' && needs.already-passed.outputs.skip != 'true'
     runs-on: macos-latest
     outputs:
       artifact-name: ${{ steps.build.outputs.artifact-name }}
