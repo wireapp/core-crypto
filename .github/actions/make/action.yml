@@ -81,36 +81,44 @@ runs:
     - name: Download artifact
       id: download
       run: |
-        branch="${{ steps.branch-name.outputs.branch }}"
-
-        workflow_name="pipeline.yml"
-        runs_current_branch=$(gh run list --branch "$branch" --limit 10 -w "$workflow_name" --json databaseId | jq '.[].databaseId')
-        runs_main=$(gh run list --branch main --limit 10 -w "$workflow_name" --json databaseId | jq '.[].databaseId')
-
-        # Prepend the current run id, then prioritize current branch over main
-        runs=$(printf "%s\n%s\n%s\n" "${{ github.run_id }}" "$runs_current_branch" "$runs_main" | awk 'NF')
-
-        artifact_name="${{ steps.compute-key.outputs.key }}"
-
         echo "found=false" >> $GITHUB_OUTPUT
         echo "found_in_this_run=false" >> $GITHUB_OUTPUT
 
-        # For each run in the sorted list of run ids, try downloading the artifact
-        # with the given name.
+        # The runs with an artifact of this name: this run, then those on the current branch, then those
+        # on main, newest first. The run has to be of this repository: a fork's branch can have the same
+        # name.
+        runs=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/artifacts" \
+            -f name="$ARTIFACT_NAME" -f per_page=100 |
+          jq -rs --arg name "$ARTIFACT_NAME" --arg run "$GITHUB_RUN_ID" --arg branch "$BRANCH" '
+            [.[].artifacts[] | select(.name == $name and (.expired | not)) | {created: .created_at, run: .workflow_run}
+              | select((.run.id | tostring) == $run
+                  or (.run.head_repository_id == .run.repository_id
+                      and (.run.head_branch == $branch or .run.head_branch == "main")))
+              | {id: .run.id, created,
+                 rank: (if (.run.id | tostring) == $run then 0 elif .run.head_branch == $branch then 1 else 2 end)}]
+            | sort_by(.created) | reverse | sort_by(.rank) | .[].id')
+
         for run_id in $runs; do
-          if gh run download "$run_id" -n "$artifact_name" >/dev/null 2>&1; then
-            echo "Downloaded artifact $artifact_name from run with id: $run_id"
+          # Other runs only if they're the pipeline's: other workflows build on other runners.
+          if [ "$run_id" != "$GITHUB_RUN_ID" ] &&
+            [ "$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id" -q .path)" != .github/workflows/pipeline.yml ]; then
+            continue
+          fi
+          if gh run download "$run_id" -n "$ARTIFACT_NAME" >/dev/null 2>&1; then
+            echo "Downloaded artifact $ARTIFACT_NAME from run with id: $run_id"
             echo "found=true" >> $GITHUB_OUTPUT
-            if [ "$run_id" = "${{ github.run_id }}" ]; then
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
               echo "found_in_this_run=true" >> $GITHUB_OUTPUT
             fi
             exit 0
           fi
         done
 
-        echo "No artifact '$artifact_name' found." >&2
+        echo "No artifact '$ARTIFACT_NAME' found." >&2
       env:
         GITHUB_TOKEN: ${{ inputs.gh-token }}
+        ARTIFACT_NAME: ${{ steps.compute-key.outputs.key }}
+        BRANCH: ${{ steps.branch-name.outputs.branch }}
       shell: bash -euo pipefail {0}
 
     - name: Unpack and touch downloaded files to update timestamps
