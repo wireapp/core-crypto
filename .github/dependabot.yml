@@ -7,7 +7,7 @@ updates:
       interval: "daily"
     open-pull-requests-limit: 30
     allow:
-      - dependency-type: "all"
+      - dependency-type: direct
     cooldown:
       default-days: 7
 
