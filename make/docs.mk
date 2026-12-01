@@ -19,7 +19,7 @@ $(STAMPS)/docs-rust-wasm: $(WORKSPACE_RUST_SOURCES)
 docs-rust-wasm: $(STAMPS)/docs-rust-wasm ## Generate Rust docs for wasm32-unknown-unknown
 
 # Kotlin docs
-KOTLIN_SOURCES := $(shell fd --type f --extension kt . crypto-ffi/bindings/shared/src/commonMain/kotlin | LC_ALL=C sort)
+KOTLIN_SOURCES := $(shell $(FD) --type f --extension kt . crypto-ffi/bindings/shared/src/commonMain/kotlin | LC_ALL=C sort)
 
 docs-kotlin-deps := $(UNIFFI_JVM_OUTPUT) $(KOTLIN_SOURCES)
 $(STAMPS)/docs-kotlin: $(docs-kotlin-deps)

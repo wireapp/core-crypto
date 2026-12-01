@@ -25,7 +25,7 @@ INTEROP_IOS_APP := $(INTEROP_IOS_APP_DIR)/Products/Applications/InteropClient.ap
 # wrapper it links. The test targets, docs and the install script aren't part of
 # the app. `Preview Content` only holds assets for Xcode's previews, and its path
 # contains a space, which make can't handle in a list of prerequisites.
-INTEROP_IOS_APP_SOURCES := $(shell fd --type f \
+INTEROP_IOS_APP_SOURCES := $(shell $(FD) --type f \
 	--exclude 'Preview Content' --exclude TestHost --exclude WireCoreCryptoTests --exclude '*.docc' --exclude '*.sh' \
 	. $(INTEROP_IOS_APP_DIR) crypto-ffi/bindings/swift | LC_ALL=C sort)
 
@@ -65,7 +65,7 @@ endif
 
 # Besides the Kotlin sources and Gradle scripts, the app's manifest and the
 # Gradle settings, wrappers and version catalogs of both builds.
-INTEROP_ANDROID_APP_SOURCES := $(shell fd --type f \
+INTEROP_ANDROID_APP_SOURCES := $(shell $(FD) --type f \
 	. interop/src/clients/android-interop interop/src/clients/gradle crypto-ffi/bindings/gradle | LC_ALL=C sort) \
 	interop/src/clients/gradle.properties crypto-ffi/bindings/gradle.properties crypto-ffi/bindings/android/gradle.properties
 
