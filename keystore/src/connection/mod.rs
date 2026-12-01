@@ -243,9 +243,7 @@ impl Database {
     // Close this database connection
     pub async fn close(self) -> CryptoKeystoreResult<()> {
         let (conn, _fs, _guard) = self.take().await?;
-        #[cfg(not(target_os = "unknown"))]
-        let conn = conn.into_inner();
-        conn.close().map_err(|(_conn, err)| err)?;
+        conn.close()?;
         Ok(())
     }
 
@@ -268,9 +266,7 @@ impl Database {
             )?;
         }
         let location = conn.path().map(ToOwned::to_owned);
-        #[cfg(not(target_os = "unknown"))]
-        let conn = conn.into_inner();
-        conn.close().map_err(|(_conn, err)| err)?;
+        conn.close()?;
         if let Some(path) = location {
             // not in-memory
             fs.delete(&path).await?;

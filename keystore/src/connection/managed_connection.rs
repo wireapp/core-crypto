@@ -26,8 +26,8 @@ impl From<rusqlite::Connection> for ManagedConnection {
 
 #[cfg(not(target_os = "unknown"))]
 impl ManagedConnection {
-    pub(crate) fn into_inner(self) -> rusqlite::Connection {
-        self.inner
+    pub(crate) fn close(self) -> rusqlite::Result<()> {
+        self.inner.close().map_err(|(_conn, error)| error)
     }
 
     /// Get the value of SQLite's `PRAGMA data_version` and compute `externally_modified` from it.
@@ -171,8 +171,8 @@ mod wasm {
             }
         }
 
-        pub(crate) fn close(mut self) -> Result<(), (Self, rusqlite::Error)> {
-            Self::close_inner(&mut self.inner).map_err(|error| (self, error))
+        pub(crate) fn close(mut self) -> rusqlite::Result<()> {
+            Self::close_inner(&mut self.inner)
         }
 
         /// Noop for compat with the `not(target_os = "unknown")` version of `ManagedConnection`.
