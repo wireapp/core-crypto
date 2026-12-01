@@ -76,10 +76,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-15-intel]
+        runner: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.runner }}
 
     steps:
+      # Keep the scripts' line endings, which bash needs.
+      - name: check out with LF line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+        shell: bash
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
