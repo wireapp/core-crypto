@@ -12,7 +12,10 @@
 
 #![allow(deprecated)] // wasm-bindgen's JSPI API is experimental.
 
-use std::{cell::RefCell, collections::VecDeque};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+};
 
 use async_lock::{Mutex, MutexGuard};
 use js_sys::{
@@ -57,6 +60,11 @@ static SQLITE: Mutex<()> = Mutex::new(());
 
 thread_local! {
     static CLEANUP: RefCell<VecDeque<Box<dyn FnOnce()>>> = RefCell::default();
+    static TIMEOUT_GENERATION: Cell<u32> = const { Cell::new(0) };
+}
+
+pub(super) fn timeout_generation() -> u32 {
+    TIMEOUT_GENERATION.get()
 }
 
 /// Exclusive entry to SQLite for this Wasm instance.
@@ -120,6 +128,7 @@ fn settle(promise: Promise, code: VfsErrorCode) -> VfsResult<JsValue> {
     clear_timeout(&timer);
     result.map_err(|value| {
         if value == timeout {
+            TIMEOUT_GENERATION.set(TIMEOUT_GENERATION.get().wrapping_add(1));
             // Let the next request through.
             abandon();
         }

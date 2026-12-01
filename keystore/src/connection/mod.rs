@@ -173,7 +173,10 @@ impl Database {
         // out for the entire initialization, including reading the current schema version.
         let _guard = transaction_lock.acquire().await?;
         let (conn, filesystem) = Self::open_internal(path, database_key).await?;
-        Self::init_with_lock(conn, filesystem, MigrationTarget::Latest, transaction_lock).map(Into::into)
+        let database = Self::init_with_lock(conn, filesystem, MigrationTarget::Latest, transaction_lock)?;
+        #[cfg(target_os = "unknown")]
+        database.conn.lock().await.enable_recovery(path, database_key);
+        Ok(Arc::new(database))
     }
 
     /// Open an in-memory `Database`.
@@ -209,9 +212,12 @@ impl Database {
 
     /// Change the encryption key for this database.
     pub async fn update_key(&self, new_key: &DatabaseKey) -> CryptoKeystoreResult<()> {
-        let mut guard = self.conn.lock().await;
+        let mut guard = self.raw_conn().await?;
         let _sqlite = SqliteGuard::lock();
-        encryption::rekey(&mut guard, new_key)
+        encryption::rekey(&mut guard, new_key)?;
+        #[cfg(target_os = "unknown")]
+        guard.remember_key(new_key);
+        Ok(())
     }
 
     /// Wait for any running transaction to finish, then take the connection out of this database,
@@ -278,11 +284,20 @@ impl Database {
 
     /// Get a reference to this database's connection without checking if a transaction is in flight.
     ///
+    /// On Wasm, recover a timed-out connection while holding the same guard returned to the caller.
+    ///
     /// **CAUTION**: this will block until the in-flight transaction completes, if one exists.
     ///
     /// Most users should prefer [`Self::conn`].
-    pub(crate) async fn raw_conn(&self) -> MutexGuardArc<ManagedConnection> {
-        self.conn.lock_arc().await
+    pub(crate) async fn raw_conn(&self) -> CryptoKeystoreResult<MutexGuardArc<ManagedConnection>> {
+        let conn = self.conn.lock_arc().await;
+        #[cfg(target_os = "unknown")]
+        let conn = {
+            let mut conn = conn;
+            conn.recover_if_needed().await?;
+            conn
+        };
+        Ok(conn)
     }
 
     /// Get the location of the database.
@@ -291,6 +306,7 @@ impl Database {
     pub async fn location(&self) -> Option<String> {
         self.conn()
             .await
+            .ok()?
             .path()
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
@@ -305,7 +321,7 @@ impl Database {
     /// * `destination_path` - The file path where the database copy should be created
     #[cfg(not(target_os = "unknown"))]
     pub async fn export_copy(&self, destination_path: &str) -> CryptoKeystoreResult<()> {
-        self.conn().await.execute("VACUUM INTO ?1", [destination_path])?;
+        self.conn().await?.execute("VACUUM INTO ?1", [destination_path])?;
         Ok(())
     }
 }
