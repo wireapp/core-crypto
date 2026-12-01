@@ -307,7 +307,57 @@ pub(super) fn delete(name: &str) -> VfsResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use js_sys::Function;
+    use rusqlite::ffi;
+    use wasm_bindgen_futures::JsFuture;
+
     use super::*;
+    use crate::{
+        Database, DatabaseKey,
+        connection::{Filesystem as _, os_unknown},
+    };
+
+    #[wasm_bindgen(inline_js = r#"
+export function holdNextOpfsPageRead(pageSize) {
+    const postMessage = Worker.prototype.postMessage;
+    let intercepted = false;
+    let holdReply;
+    const heldReply = new Promise(resolve => { holdReply = resolve; });
+
+    Worker.prototype.postMessage = function(request, transfer) {
+        if (request?.op === "read" && request.args[1] === 0 && request.args[2] === pageSize) {
+            intercepted = true;
+            Worker.prototype.postMessage = postMessage;
+            const onmessage = this.onmessage;
+            this.onmessage = event => {
+                if (event.data.seq !== request.seq) {
+                    onmessage.call(this, event);
+                    return;
+                }
+                this.onmessage = onmessage;
+                holdReply(() => {
+                    onmessage.call(this, event);
+                    return event.data.value?.byteLength;
+                });
+            };
+        }
+        return postMessage.call(this, request, transfer);
+    };
+
+    return async () => {
+        Worker.prototype.postMessage = postMessage;
+        if (!intercepted) throw new Error("SQLite did not request the first database page");
+        const forward = await heldReply;
+        if (forward() !== pageSize) throw new Error("OPFS did not return a complete page");
+    };
+}
+"#)]
+    extern "C" {
+        #[wasm_bindgen(js_name = holdNextOpfsPageRead)]
+        fn hold_next_opfs_page_read(page_size: u32) -> Function;
+    }
 
     /// Runs rsqlite-vfs's file conformance checks against a real worker-backed file.
     #[core_crypto_macros::jspi_wasm_bindgen_test]
@@ -345,5 +395,105 @@ mod tests {
     async fn settle_fails_when_the_promise_never_settles() {
         let error = settle(Promise::new(&mut |_, _| {}), VfsErrorCode::IoRead).unwrap_err();
         assert!(error.to_string().contains("TimeoutError"), "{error}");
+    }
+
+    #[core_crypto_macros::jspi_wasm_bindgen_test]
+    async fn reopening_after_a_timed_out_opfs_read_restores_database_access() {
+        let name = format!("opfs-timeout-{}.db", uuid::Uuid::new_v4());
+        let key = DatabaseKey::generate();
+        let (conn, filesystem) = os_unknown::open(&name, &key).await.unwrap();
+        let sqlite = SqliteGuard::lock();
+        let read = || conn.query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE TABLE timeout_probe (value INTEGER);
+             INSERT INTO timeout_probe VALUES (42);
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+        assert_eq!(read().unwrap(), 42);
+        let page_size = conn
+            .pragma_query_value(None, "cipher_page_size", |row| row.get::<_, String>(0))
+            .unwrap();
+        let page_size = page_size.parse().unwrap();
+
+        // Force a new page read and cache BEGIN while the schema is still readable.
+        conn.execute_batch("PRAGMA shrink_memory").unwrap();
+        let mut begin = conn.prepare_cached("BEGIN IMMEDIATE TRANSACTION").unwrap();
+
+        // Hold one real reply until the caller hits the VFS timeout.
+        let release_reply = hold_next_opfs_page_read(page_size);
+        let timed_out = read();
+        let released: Promise = release_reply.call0(&JsValue::UNDEFINED).unwrap().into();
+        JsFuture::from(released).await.unwrap();
+
+        let retry = read();
+        let write = begin.execute([]).and_then(|_| conn.execute_batch("ROLLBACK"));
+        drop(begin);
+        drop(sqlite);
+        conn.close().unwrap();
+        let (conn, _) = os_unknown::open(&name, &key).await.unwrap();
+        let reopened_read = conn.query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
+        let reopened_write = conn.execute_batch("BEGIN IMMEDIATE TRANSACTION; ROLLBACK;");
+        conn.close().unwrap();
+        filesystem.delete(&name).await.unwrap();
+
+        assert_eq!(
+            timed_out.unwrap_err().sqlite_extended_error_code(),
+            Some(ffi::SQLITE_IOERR_READ)
+        );
+        assert!(retry.is_err() && write.is_err(), "expected the timed-out connection to fail");
+        assert_eq!(reopened_read.unwrap(), 42);
+        reopened_write.unwrap();
+    }
+
+    #[core_crypto_macros::jspi_wasm_bindgen_test]
+    async fn database_reopens_its_connection_after_an_opfs_timeout() {
+        let name = format!("opfs-recovery-{}.db", uuid::Uuid::new_v4());
+        let db = Database::open(&name, &DatabaseKey::generate()).await.unwrap();
+        db.conn()
+            .await
+            .execute_batch(
+                "CREATE TABLE timeout_probe (value INTEGER);
+                 INSERT INTO timeout_probe VALUES (42);
+                 PRAGMA wal_checkpoint(TRUNCATE);",
+            )
+            .unwrap();
+        let page_size: String = db
+            .conn()
+            .await
+            .pragma_query_value(None, "cipher_page_size", |row| row.get(0))
+            .unwrap();
+        db.conn().await.execute_batch("PRAGMA shrink_memory").unwrap();
+
+        let release_reply = hold_next_opfs_page_read(page_size.parse().unwrap());
+        let timed_out = db
+            .conn()
+            .await
+            .query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
+        let released: Promise = release_reply.call0(&JsValue::UNDEFINED).unwrap().into();
+        JsFuture::from(released).await.unwrap();
+        assert_eq!(timed_out.unwrap_err().sqlite_extended_error_code(), Some(ffi::SQLITE_IOERR_READ));
+
+        let recovered = db
+            .conn()
+            .await
+            .query_row("SELECT value FROM timeout_probe", [], |row| row.get::<_, i64>(0));
+        assert_eq!(recovered.unwrap(), 42);
+        let transaction = db.new_transaction().await.unwrap();
+        transaction
+            .conn()
+            .unwrap()
+            .execute("INSERT INTO timeout_probe VALUES (43)", [])
+            .unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(
+            db.conn()
+                .await
+                .query_row("SELECT sum(value) FROM timeout_probe", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            85
+        );
+        Arc::into_inner(db).unwrap().wipe().await.unwrap();
     }
 }
