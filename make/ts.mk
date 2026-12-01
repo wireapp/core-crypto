@@ -16,8 +16,6 @@ ifeq ($(UNAME_S),Linux)
 TS_NATIVE_TARGET_TRIPLE ?= $(TS_NATIVE_LINUX_TARGET)
 else ifeq ($(UNAME_S),Darwin)
 TS_NATIVE_TARGET_TRIPLE ?= $(TS_NATIVE_DARWIN_TARGET)
-else
-$(error Unsupported host platform for ts-native: $(UNAME_S))
 endif
 TS_NATIVE_FFI_LIB := $(TS_NATIVE_TARGET_DIR)/$(TS_NATIVE_TARGET_TRIPLE)/$(RELEASE_MODE)/libcore_crypto_ffi.$(LIBRARY_EXTENSION)
 TS_NATIVE_OUT := \
@@ -209,6 +207,7 @@ UBRN := $(JS_DIR)/node_modules/uniffi-bindgen-react-native/bin/cli.cjs
 # ourselves; otherwise it would stay older than its prerequisites and this rule would rerun every time.
 ts-native-gen-deps := $(RUST_SOURCES) $(UNIFFI_TOML) $(BUN_LOCK) $(NODE_MODULES)
 $(TS_NATIVE_GEN) &: $(ts-native-gen-deps)
+	$(if $(TS_NATIVE_TARGET_TRIPLE),,$(error Unsupported host platform for ts-native: $(UNAME_S)))
 	rm -rf $(TS_NATIVE_GEN_DIR) && \
 	mkdir -p $(TS_NATIVE_GEN_DIR) && \
 	$(TS_NATIVE_BUILD_ENV) cargo build $(CARGO_BUILD_ARGS) \
