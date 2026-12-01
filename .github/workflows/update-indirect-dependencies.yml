@@ -1,0 +1,125 @@
+name: Update indirect dependencies
+
+on:
+  schedule:
+    # Sunday at 05:32 UTC, 3h32m after the daily benchmarks start.
+    - cron: "32 5 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: update-indirect-dependencies
+
+jobs:
+  update:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: true
+      CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      UPDATE_BRANCH: automation/weekly-dependency-update
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-and-cache-rust
+        with:
+          cache: "false"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Update Cargo.lock
+        id: update
+        run: |
+          scripts/update-indirect-dependencies.sh
+          if git diff --quiet -- Cargo.lock; then
+            echo "Cargo.lock is up to date."
+            exit 0
+          fi
+          git show HEAD:Cargo.lock > "$RUNNER_TEMP/Cargo.lock.before"
+          title=$(python3 scripts/describe-cargo-lock-update.py \
+            "$RUNNER_TEMP/Cargo.lock.before" Cargo.lock "$RUNNER_TEMP/dependency-update.md")
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
+      # An optional App token lets the PR checks start automatically. Install
+      # the App on this repo with Contents and Pull requests write permissions.
+      - name: Mint a dependency updater token
+        if: steps.update.outputs.title != '' && vars.DEPENDENCY_UPDATES_APP_CLIENT_ID != ''
+        id: updater-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DEPENDENCY_UPDATES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDENCY_UPDATES_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or refresh the dependency update PR
+        if: steps.update.outputs.title != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.updater-token.outcome == 'success' && steps.updater-token.outputs.token || '' }}
+          PR_TITLE: ${{ steps.update.outputs.title }}
+        run: |
+          if [[ -n "$APP_TOKEN" ]]; then
+            export GH_TOKEN="$APP_TOKEN"
+          else
+            # The repo must allow GitHub Actions to create pull requests.
+            echo "::notice::Using GITHUB_TOKEN. A maintainer must approve the PR checks."
+          fi
+
+          refs="repos/$GITHUB_REPOSITORY/git"
+          update_ref="refs/heads/$UPDATE_BRANCH"
+          staging_branch="automation/dependency-update-build/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          base=$(git rev-parse HEAD)
+
+          # Prepare a signed lockfile-only commit before moving the PR branch.
+          gh api "$refs/refs" --silent -f ref="refs/heads/$staging_branch" -f sha="$base"
+          trap 'gh api --method DELETE "$refs/refs/heads/$staging_branch" --silent' EXIT
+          query=$(cat <<'GRAPHQL'
+          mutation($input: CreateCommitOnBranchInput!) {
+            createCommitOnBranch(input: $input) { commit { oid signature { isValid } } }
+          }
+          GRAPHQL
+          )
+          commit=$(jq -n --arg query "$query" --arg repo "$GITHUB_REPOSITORY" \
+            --arg branch "$staging_branch" --arg base "$base" --arg title "$PR_TITLE" \
+            --rawfile lock Cargo.lock '{
+              $query,
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $base,
+                message: {headline: $title},
+                fileChanges: {additions: [{path: "Cargo.lock", contents: ($lock | @base64)}]}
+              }}
+            }' | gh api graphql --input - \
+              --jq '.data.createCommitOnBranch.commit | select(.signature.isValid) | .oid')
+          if [[ -z "$commit" ]]; then
+            echo "GitHub did not return a signed dependency update commit." >&2
+            exit 1
+          fi
+
+          # This branch belongs to the workflow and is rebuilt from the latest base.
+          existing_refs=$(gh api "$refs/matching-refs/heads/$UPDATE_BRANCH")
+          if jq -e --arg ref "$update_ref" 'any(.[]; .ref == $ref)' <<< "$existing_refs" > /dev/null; then
+            gh api "$refs/refs/heads/$UPDATE_BRANCH" --method PATCH --silent -f sha="$commit" -F force=true
+          else
+            gh api "$refs/refs" --silent -f ref="$update_ref" -f sha="$commit"
+          fi
+
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base "$BASE_BRANCH" \
+            --head "$UPDATE_BRANCH" --json number --jq '.[0].number // empty')
+          if [[ -n "$pr" ]]; then
+            gh pr edit "$pr" --repo "$GITHUB_REPOSITORY" --title "$PR_TITLE" \
+              --body-file "$RUNNER_TEMP/dependency-update.md"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$UPDATE_BRANCH" \
+              --title "$PR_TITLE" --body-file "$RUNNER_TEMP/dependency-update.md"
+          fi
