@@ -4,6 +4,8 @@
 
 ### Unreleased
 
+- `wipeConversation` now also wipes pending conversations instead of erroring if the conversation happens to be pending.
+
 #### Bug fixes
 
 - The `decrypt_message` API has changed. Decryption now produces a list of outcomes, and several error variants were
