@@ -48,8 +48,8 @@
         "access": "public"
     },
     "devDependencies": {
-        "@ubjs/core": "0.31.0-7",
-        "@ubjs/wasm": "0.31.0-7",
-        "@ubjs/worker": "0.31.0-7"
+        "@ubjs/core": "0.31.0-8",
+        "@ubjs/wasm": "0.31.0-8",
+        "@ubjs/worker": "0.31.0-8"
     }
 }
