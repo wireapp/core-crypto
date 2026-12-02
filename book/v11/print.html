@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-83460f32.js";
+            window.path_to_searchindex_js = "searchindex-a7599224.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e64f8d46.js"></script>
@@ -1119,6 +1119,11 @@ both changes at once.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
+<h3 id="v1103---2026-12-02"><a class="header" href="#v1103---2026-12-02">v11.0.3 - 2026-12-02</a></h3>
+<ul>
+<li>Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
+unreadable values exists in the database.</li>
+</ul>
 <h3 id="v1103---2026-11-30"><a class="header" href="#v1103---2026-11-30">v11.0.3 - 2026-11-30</a></h3>
 <ul>
 <li>Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
