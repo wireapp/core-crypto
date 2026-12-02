@@ -277,7 +277,10 @@ impl CoreCryptoContext {
 
     /// Destroys the local state of the given conversation; it can no longer be used locally after this call.
     pub async fn wipe_conversation(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self
+            .inner
+            .conversation_regardless_of_pending_status(conversation_id.as_ref())
+            .await?;
         conversation.wipe().await.map_err(Into::into)
     }
 
