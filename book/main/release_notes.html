@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8222256c.js";
+            window.path_to_searchindex_js = "searchindex-35a19ea7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -178,6 +178,9 @@
                         <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="corecrypto-12"><a class="header" href="#corecrypto-12">CoreCrypto 12</a></h2>
 <h3 id="unreleased"><a class="header" href="#unreleased">Unreleased</a></h3>
+<ul>
+<li><code>wipeConversation</code> now also wipes pending conversations instead of erroring if the conversation happens to be pending.</li>
+</ul>
 <h4 id="bug-fixes"><a class="header" href="#bug-fixes">Bug fixes</a></h4>
 <ul>
 <li>The <code>decrypt_message</code> API has changed. Decryption now produces a list of outcomes, and several error variants were
