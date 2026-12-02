@@ -2,6 +2,11 @@
 
 ## CoreCrypto 11
 
+### v11.0.3 - 2026-12-02
+
+- Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
+  unreadable values exists in the database.
+
 ### v11.0.3 - 2026-11-30
 
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
