@@ -314,6 +314,22 @@ jobs:
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
 
+  package-kmp:
+    needs:
+      - artifact-generation
+      - ffi-library-macos
+      - build-android
+      - build-jvm-darwin
+      - build-jvm-darwin-x86
+      - build-jvm-linux
+      - build-jvm-linux-arm
+      - build-jvm-windows
+      - build-ios
+      - oxikt-bindgen
+    uses: ./.github/workflows/package-kmp.yml
+    with:
+      artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
+
   #################
   # iOS/Swift
 
@@ -630,6 +646,7 @@ jobs:
       - artifact-generation
       - package-ios
       - package-android
+      - package-kmp
       - bindings-ts-browser
       - bindings-ts-native-linux
       - bindings-ts-native-darwin
