@@ -469,3 +469,92 @@ impl CoreCryptoContext {
             .map_err(Into::into)
     }
 }
+
+#[cfg(all(test, not(target_os = "unknown")))]
+mod tests {
+    use std::sync::{Arc, OnceLock};
+
+    use core_crypto::{
+        CommitBundle, CoreCrypto, CoreCryptoTransportNotImplementedProvider, GroupInfoPayload, HistorySecret,
+        MlsMessageIn, MlsMessageInBody, MlsTransport, TransportData, VerifiableGroupInfo,
+    };
+    use tls_codec::Deserialize as _;
+
+    use super::{ConversationId, CoreCryptoContext, PendingStatus};
+
+    #[derive(Debug, Default)]
+    struct GroupInfoTransport(OnceLock<VerifiableGroupInfo>);
+
+    #[async_trait::async_trait]
+    impl MlsTransport for GroupInfoTransport {
+        async fn send_commit_bundle(&self, bundle: CommitBundle) -> core_crypto::Result<()> {
+            let GroupInfoPayload::Plaintext(bytes) = bundle.group_info.payload;
+            let MlsMessageInBody::GroupInfo(group_info) = MlsMessageIn::tls_deserialize_exact(bytes).unwrap().extract()
+            else {
+                panic!("expected GroupInfo in the commit bundle");
+            };
+            self.0.set(group_info).unwrap();
+            Ok(())
+        }
+
+        async fn prepare_for_transport(&self, _: &HistorySecret) -> core_crypto::Result<TransportData> {
+            unreachable!("this test does not share history")
+        }
+    }
+
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn wipe_conversation_removes_a_pending_join() {
+        let new_client = async |device_id, transport: Arc<dyn MlsTransport>| {
+            let client = CoreCrypto::new(core_crypto::Database::open_in_memory().unwrap());
+            let tx = client.new_transaction().await.unwrap();
+            let id = core_crypto::ClientId::new(
+                uuid::uuid!("00000000-0000-4000-8000-000000000000"),
+                device_id,
+                "example.com",
+            );
+            tx.mls_init(id.clone(), transport).await.unwrap();
+            let credential = core_crypto::Credential::basic(Default::default(), id).unwrap();
+            let credential = tx.add_credential(credential).await.unwrap();
+            (client, tx, credential)
+        };
+
+        let id = ConversationId::new(b"pending join".to_vec());
+        let transport = Arc::new(GroupInfoTransport::default());
+        let (_, alice, alice_credential) = new_client(1, transport.clone()).await;
+        alice
+            .new_conversation(id.as_ref(), &alice_credential, Default::default())
+            .await
+            .unwrap();
+        alice
+            .conversation(id.as_ref())
+            .await
+            .unwrap()
+            .update_key_material()
+            .await
+            .unwrap();
+        let group_info = transport.0.get().unwrap().clone();
+
+        // A transport failure leaves Bob's external join pending.
+        let (bob, tx, bob_credential) =
+            new_client(2, Arc::new(CoreCryptoTransportNotImplementedProvider::default())).await;
+        tx.join_by_external_commit(group_info, &bob_credential)
+            .await
+            .unwrap_err();
+        assert!(
+            tx.conversation_exists(id.as_ref(), Some(PendingStatus::Pending))
+                .await
+                .unwrap()
+        );
+
+        let context = CoreCryptoContext {
+            inner: Arc::new(tx),
+            #[cfg(feature = "cancellable-transactions")]
+            cancellation_slot: Default::default(),
+        };
+        context.wipe_conversation(&id).await.unwrap();
+        context.finish().await.unwrap();
+
+        let tx = bob.new_transaction().await.unwrap();
+        assert!(!tx.conversation_exists(id.as_ref(), None).await.unwrap());
+    }
+}
