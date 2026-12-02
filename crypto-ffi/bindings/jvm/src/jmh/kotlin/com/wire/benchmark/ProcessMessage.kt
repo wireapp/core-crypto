@@ -38,6 +38,9 @@ open class ProcessMessage : MessageBenchmark() {
         }
     }
 
+    @TearDown(Level.Invocation)
+    fun deleteInvocationDatabases() = deleteDatabases()
+
     @Benchmark
     fun bench() = runBlocking {
         bobCc.transaction { ctx ->

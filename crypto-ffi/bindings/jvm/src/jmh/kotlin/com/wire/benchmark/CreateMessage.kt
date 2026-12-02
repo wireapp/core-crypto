@@ -23,6 +23,9 @@ open class CreateMessage : MessageBenchmark() {
         }
     }
 
+    @TearDown(Level.Iteration)
+    fun deleteIterationDatabases() = deleteDatabases()
+
     @Benchmark
     fun bench() = runBlocking {
         cc.transaction { ctx ->

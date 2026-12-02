@@ -197,6 +197,14 @@ private fun <T> AtomicReference<List<T>>.add(element: T) {
     }
 }
 
+@OptIn(ExperimentalAtomicApi::class)
+private fun <T> AtomicReference<List<T>>.removeFrom(index: Int): List<T> {
+    while (true) {
+        val elements = load()
+        if (compareAndSet(elements, elements.take(index))) return elements.drop(index)
+    }
+}
+
 /**
  * Run [close] in [deleteDatabases], before the databases are deleted.
  *
@@ -222,15 +230,23 @@ fun newCoreCrypto(database: Database): CoreCrypto = CoreCrypto(database).also { 
 suspend fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): PkiEnvironment =
     PkiEnvironment.new(hooks, database).also { closeBeforeDeleting(it::close) }
 
+/** The databases that exist at one point, so that [deleteDatabases] can keep them. */
+class DatabasesMark internal constructor(internal val closes: Int, internal val directories: Int)
+
+/** Mark the databases that exist now. */
+@OptIn(ExperimentalAtomicApi::class)
+fun markDatabases() = DatabasesMark(closeBeforeDeleting.load().size, databaseDirectories.load().size)
+
 /**
- * Close what refers to the databases [newDatabase] has created so far, and delete their directories.
+ * Close what refers to the databases [newDatabase] has created since [since], and delete their
+ * directories.
  *
  * Only call this once nothing uses those databases anymore.
  */
 @OptIn(ExperimentalAtomicApi::class)
-fun deleteDatabases() {
-    closeBeforeDeleting.exchange(emptyList()).asReversed().forEach { it() }
-    databaseDirectories.exchange(emptyList()).forEach(::deleteRecursively)
+fun deleteDatabases(since: DatabasesMark = DatabasesMark(0, 0)) {
+    closeBeforeDeleting.removeFrom(since.closes).asReversed().forEach { it() }
+    databaseDirectories.removeFrom(since.directories).forEach(::deleteRecursively)
 }
 
 suspend fun createConversation(cc: CoreCrypto): ConversationId {
