@@ -65,7 +65,7 @@ uniffi.workspace = true
 js-sys.workspace = true
 web-sys = { version = "0.3", features = ["console"] }
 console_error_panic_hook.workspace = true
-uniffi-runtime-wasm = "0.31.0-7"
+uniffi-runtime-wasm = "0.31.0-8"
 wasm-bindgen-futures.workspace = true
 
 [dev-dependencies]
