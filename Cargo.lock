@@ -2692,7 +2692,7 @@ checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 [[package]]
 name = "idb"
 version = "0.6.5"
-source = "git+https://github.com/wireapp/idb.git?rev=10fad82eb4d4dd7f8be6db7b9427267168331511#10fad82eb4d4dd7f8be6db7b9427267168331511"
+source = "git+https://github.com/wireapp/idb.git?rev=d400d8d35c3899da85d08c07a358eaf8d2bcbbae#d400d8d35c3899da85d08c07a358eaf8d2bcbbae"
 dependencies = [
  "indexmap 2.14.2",
  "js-sys",
