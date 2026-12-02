@@ -73,6 +73,15 @@ pub enum RejectionReason {
     ///
     /// Either the commit is invalid, or our view of the conversation has diverged from the sender's.
     ConfirmationTagMismatch,
+    /// We're decrypting a commit which OpenMLS believes is a self-commit, but we have no commit pending.
+    ///
+    /// One of two cases must apply:
+    ///
+    /// 1. The DS replayed one of our own commits to us
+    /// 2. We cleared a pending commit which the DS accepted.
+    ///
+    /// In neither case can we do anything about it.
+    OwnCommitWithoutPendingCommit,
 }
 
 impl From<CcRejectionReason> for RejectionReason {
@@ -120,6 +129,7 @@ impl From<CcRejectionReason> for RejectionReason {
             CcRejectionReason::UnauthorizedExternalSender => Self::UnauthorizedExternalSender,
             CcRejectionReason::UnsupportedProposalType => Self::UnsupportedProposalType,
             CcRejectionReason::ConfirmationTagMismatch => Self::ConfirmationTagMismatch,
+            CcRejectionReason::OwnCommitWithoutPendingCommit => Self::OwnCommitWithoutPendingCommit,
         }
     }
 }
