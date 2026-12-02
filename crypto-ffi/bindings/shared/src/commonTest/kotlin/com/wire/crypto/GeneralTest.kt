@@ -66,14 +66,14 @@ class DatabaseTest {
             val db = Database.open(path.toString(), key)
             db.close()
 
-            openDatabase(path.toString(), key)
+            openDatabase(path.toString(), key).close()
         }
     }
 
     @Test
     fun givenDatabase_whenUsingWrongKey_thenOpenShouldFail() = runTest {
         withDatabase { path, key ->
-            Database.open(path.toString(), key)
+            val db = Database.open(path.toString(), key)
 
             val key2 = genDatabaseKey()
             val exception = assertFailsWith<CoreCryptoException.Other> { Database.open(path.toString(), key2) }
@@ -81,6 +81,7 @@ class DatabaseTest {
             // the database open, a wrong key only shows when the database is written to.
             val messages = setOf("msg=file is not a database", "msg=attempt to write a readonly database")
             assertContains(messages, exception.message)
+            db.close()
         }
     }
 }
@@ -120,6 +121,7 @@ class DatabaseKeyTest {
         cc.close()
         assertContentEquals(credentialRef1.publicKeyHash(), credentialRef2.publicKeyHash())
 
+        db.close()
         deleteRecursively(tmpdir)
     }
 }

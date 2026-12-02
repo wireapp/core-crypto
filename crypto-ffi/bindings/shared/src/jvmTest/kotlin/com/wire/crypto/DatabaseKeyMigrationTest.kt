@@ -21,7 +21,8 @@ class DatabaseKeyMigrationTest {
         migrateDatabaseKeyTypeToBytes(path.absolutePathString(), oldKey, newKey)
         val db = openDatabase(path.absolutePathString(), newKey)
 
-        CoreCrypto(db)
+        CoreCrypto(db).close()
+        db.close()
 
         tmpdir.toFile().deleteRecursively()
     }
