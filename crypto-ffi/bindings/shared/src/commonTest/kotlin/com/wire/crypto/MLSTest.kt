@@ -18,7 +18,7 @@ class MLSTest {
 
     @Test
     fun set_client_data_persists() = runTest {
-        val cc = CoreCrypto(newDatabase())
+        val cc = newCoreCrypto(newDatabase())
 
         val data = "my message processing checkpoint".toByteArray()
 
@@ -32,7 +32,7 @@ class MLSTest {
 
     @Test
     fun interaction_with_invalid_context_throws_error() = runTest {
-        val cc = CoreCrypto(newDatabase())
+        val cc = newCoreCrypto(newDatabase())
         var context: CoreCryptoContext? = null
 
         cc.transaction { ctx -> context = ctx }
@@ -47,7 +47,7 @@ class MLSTest {
 
     @Test
     fun error_is_propagated_by_transaction() = runTest {
-        val cc = CoreCrypto(newDatabase())
+        val cc = newCoreCrypto(newDatabase())
         val expectedException = RuntimeException("Expected Exception")
 
         val actualException =
@@ -126,7 +126,7 @@ class MLSTest {
         val database = newDatabase()
         val callbacks = LongRunningCallbacks()
         val clientId = genClientId()
-        val coreCrypto = CoreCrypto(database)
+        val coreCrypto = newCoreCrypto(database)
         val conversationId = genConversationId()
         val credential = Credential.basic(CIPHERSUITE_DEFAULT, clientId)
 

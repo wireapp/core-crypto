@@ -50,19 +50,20 @@ internal class E2EITest {
     fun testSetPkiEnvironment() = runTest {
         val hooks = MockPkiEnvironmentHooks()
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(hooks, db)
+        val pkiEnv = newPkiEnvironment(hooks, db)
 
-        val cc = CoreCrypto(db)
+        val cc = newCoreCrypto(db)
         cc.setPkiEnvironment(pkiEnv)
         val pkiEnv2 = cc.getPkiEnvironment()
         assertNotNull(pkiEnv2)
+        closeBeforeDeleting(pkiEnv2::close)
     }
 
     @Test
     fun testAddTrustAnchors() = runTest {
         val hooks = MockPkiEnvironmentHooks()
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(hooks, db)
+        val pkiEnv = newPkiEnvironment(hooks, db)
         pkiEnv.addTrustAnchor(testCaPem)
         pkiEnv.addTrustAnchor(testCaPem2)
         val pems = pkiEnv.getTrustAnchors()
@@ -80,7 +81,7 @@ internal class E2EITest {
             .toByteArray()
         val hooks = MockPkiEnvironmentHooks()
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(hooks, db)
+        val pkiEnv = newPkiEnvironment(hooks, db)
         pkiEnv.addTrustAnchor(testCaPem)
         pkiEnv.addTrustAnchor(testCaPem2)
         pkiEnv.removeTrustAnchor(fingerprintBytes)
@@ -93,7 +94,7 @@ internal class E2EITest {
     fun testAddIntermediateCert() = runTest {
         val hooks = MockPkiEnvironmentHooks()
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(hooks, db)
+        val pkiEnv = newPkiEnvironment(hooks, db)
 
         try {
             pkiEnv.addIntermediateCert(testCaPem)
@@ -106,7 +107,7 @@ internal class E2EITest {
     fun testInstantiateX509CredentialAcquisition() = runTest {
         val hooks = MockPkiEnvironmentHooks()
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(hooks, db)
+        val pkiEnv = newPkiEnvironment(hooks, db)
         val clientId = genClientId()
 
         val acquisition = X509CredentialAcquisition(
@@ -122,6 +123,7 @@ internal class E2EITest {
                 validityPeriodSecs = 3600uL
             )
         )
+        closeBeforeDeleting(acquisition::close)
 
         assertNotNull(acquisition)
     }
@@ -129,7 +131,7 @@ internal class E2EITest {
     @Test
     fun testInstantiateX509CredentialAcquisitionFromCredentialRef() = runTest {
         val db = newDatabase()
-        val pkiEnv = PkiEnvironment.new(MockPkiEnvironmentHooks(), db)
+        val pkiEnv = newPkiEnvironment(MockPkiEnvironmentHooks(), db)
         val clientId = genClientId()
         val config = X509CredentialAcquisitionConfiguration(
             acmeDirectoryUrl = "acme.example.com/directory",
@@ -146,6 +148,7 @@ internal class E2EITest {
         val credentialRef = cc.findCredentials(clientId = clientId).first()
 
         val acquisition = X509CredentialAcquisition.newFromCredentialRef(pkiEnv, config, credentialRef)
+        closeBeforeDeleting(acquisition::close)
 
         assertNotNull(acquisition)
     }
