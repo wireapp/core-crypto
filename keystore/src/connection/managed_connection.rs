@@ -26,8 +26,8 @@ impl From<rusqlite::Connection> for ManagedConnection {
 
 #[cfg(not(target_os = "unknown"))]
 impl ManagedConnection {
-    pub(crate) fn into_inner(self) -> rusqlite::Connection {
-        self.inner
+    pub(crate) fn close(self) -> rusqlite::Result<()> {
+        self.inner.close().map_err(|(_conn, error)| error)
     }
 
     /// Get the value of SQLite's `PRAGMA data_version` and compute `externally_modified` from it.
@@ -81,14 +81,31 @@ mod wasm {
     use std::ops::{Deref, DerefMut};
 
     use super::{SqliteGuard, defer};
+    use crate::{
+        CryptoKeystoreResult, DatabaseKey,
+        connection::{opfs_vfs, os_unknown},
+    };
 
     #[derive(Debug)]
-    // The inner is always `Some` while the value is usable; taken only by `close` or `Drop`.
-    pub(crate) struct ManagedConnection(Option<rusqlite::Connection>);
+    pub(crate) struct ManagedConnection {
+        // Empty after closing and until a replacement has opened successfully.
+        inner: Option<rusqlite::Connection>,
+        recovery: Option<RecoveryState>,
+    }
+
+    #[derive(Debug)]
+    struct RecoveryState {
+        path: String,
+        key: DatabaseKey,
+        generation: u32,
+    }
 
     impl From<rusqlite::Connection> for ManagedConnection {
         fn from(conn: rusqlite::Connection) -> Self {
-            Self(Some(conn))
+            Self {
+                inner: Some(conn),
+                recovery: None,
+            }
         }
     }
 
@@ -96,24 +113,66 @@ mod wasm {
         type Target = rusqlite::Connection;
 
         fn deref(&self) -> &Self::Target {
-            self.0.as_ref().expect("connection is open")
+            self.inner.as_ref().expect("connection is open")
         }
     }
 
     impl DerefMut for ManagedConnection {
         fn deref_mut(&mut self) -> &mut Self::Target {
-            self.0.as_mut().expect("connection is open")
+            self.inner.as_mut().expect("connection is open")
         }
     }
 
     impl ManagedConnection {
-        pub(crate) fn close(mut self) -> Result<(), (Self, rusqlite::Error)> {
+        pub(in crate::connection) fn enable_recovery(&mut self, path: &str, key: &DatabaseKey) {
+            self.recovery = Some(RecoveryState {
+                path: path.to_owned(),
+                key: key.clone(),
+                generation: opfs_vfs::timeout_generation(),
+            });
+        }
+
+        pub(in crate::connection) fn remember_key(&mut self, key: &DatabaseKey) {
+            if let Some(recovery) = &mut self.recovery {
+                recovery.key = key.clone();
+            }
+        }
+
+        pub(in crate::connection) async fn recover_if_needed(&mut self) -> CryptoKeystoreResult<()> {
+            let Self { inner, recovery } = self;
+            let Some(recovery) = recovery else {
+                return Ok(());
+            };
+            if inner.is_some() && recovery.generation == opfs_vfs::timeout_generation() {
+                return Ok(());
+            }
+
+            Self::close_inner(inner)?;
+            let (mut replacement, _) = os_unknown::open(&recovery.path, &recovery.key).await?;
+            {
+                let _sqlite = SqliteGuard::lock();
+                replacement.pragma_update(None, "foreign_keys", "ON")?;
+                replacement.pragma_update(None, "journal_mode", "wal")?;
+            }
+            *inner = replacement.inner.take();
+            recovery.generation = opfs_vfs::timeout_generation();
+            Ok(())
+        }
+
+        fn close_inner(inner: &mut Option<rusqlite::Connection>) -> rusqlite::Result<()> {
             let _sqlite = SqliteGuard::lock();
-            self.0
-                .take()
-                .expect("connection is open")
-                .close()
-                .map_err(|(conn, error)| (conn.into(), error))
+            let Some(conn) = inner.take() else { return Ok(()) };
+            match conn.close() {
+                Ok(()) => Ok(()),
+                Err((conn, error)) => {
+                    *inner = Some(conn);
+                    Err(error)
+                }
+            }
+        }
+
+        pub(crate) fn close(mut self) -> rusqlite::Result<()> {
+            Self::close_inner(&mut self.inner)
         }
 
         /// Noop for compat with the `not(target_os = "unknown")` version of `ManagedConnection`.
@@ -127,7 +186,7 @@ mod wasm {
 
     impl Drop for ManagedConnection {
         fn drop(&mut self) {
-            if let Some(conn) = self.0.take() {
+            if let Some(conn) = self.inner.take() {
                 defer(move || {
                     if let Err((conn, error)) = conn.close() {
                         log::warn!(err:err = error; "failed to close SQLite connection");
@@ -154,6 +213,7 @@ mod tests {
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE cleanup_probe(value INTEGER); INSERT INTO cleanup_probe VALUES (1);")
             .unwrap();
         let tx = db.new_transaction().await.unwrap();
@@ -179,6 +239,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .query_row("SELECT value FROM cleanup_probe", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             1
@@ -186,6 +247,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
                 .unwrap(),
             "wal"
@@ -201,12 +263,14 @@ mod tests {
         let db = Database::open(&name, &old_key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE rekey_probe(value INTEGER); INSERT INTO rekey_probe VALUES (7)")
             .unwrap();
         db.update_key(&new_key).await.unwrap();
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
                 .unwrap(),
             "wal"
@@ -217,6 +281,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .query_row("SELECT value FROM rekey_probe", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             7
@@ -230,6 +295,7 @@ mod tests {
         let db = Database::open(&name, &DatabaseKey::generate()).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE rollback_probe(value INTEGER)")
             .unwrap();
         let tx = db.new_transaction().await.unwrap();

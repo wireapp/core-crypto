@@ -14,7 +14,7 @@ impl FetchFromDatabase for Database {
     where
         E: 'static + Entity + Clone + Send + Sync,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await?;
         let db_entity = E::get(&conn, id)?;
         Ok(db_entity.map(Arc::new))
     }
@@ -26,7 +26,7 @@ impl FetchFromDatabase for Database {
     where
         E: 'static + EntityGetBorrowed + Clone + Send + Sync,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await?;
         let db_entity = E::get_borrowed(&conn, id)?;
         Ok(db_entity.map(Arc::new))
     }
@@ -35,7 +35,7 @@ impl FetchFromDatabase for Database {
     where
         E: 'static + Entity + Clone + Send + Sync,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await?;
         E::count(&conn)
     }
 
@@ -43,7 +43,7 @@ impl FetchFromDatabase for Database {
     where
         E: 'static + Entity + Clone + Send + Sync,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await?;
         let items = E::load_all(&conn)?.into_iter().map(Arc::new).collect();
         Ok(items)
     }
@@ -53,7 +53,7 @@ impl FetchFromDatabase for Database {
         E: 'static + Entity + SearchableEntity<SearchKey> + Clone + Send + Sync,
         SearchKey: Send + Sync + ?Sized,
     {
-        let conn = self.conn().await;
+        let conn = self.conn().await?;
         let items = E::find_all_matching(&conn, search_key)?
             .into_iter()
             .map(Arc::new)

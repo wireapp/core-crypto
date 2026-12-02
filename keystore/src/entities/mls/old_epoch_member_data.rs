@@ -354,7 +354,7 @@ mod tests {
     }
 
     async fn remaining_foreign_credentials(store: &Database) -> Vec<Sha256Hash> {
-        let conn = store.conn().await;
+        let conn = store.conn().await.unwrap();
         let mut statement = conn
             .prepare("SELECT hash FROM foreign_credentials ORDER BY hash")
             .unwrap();

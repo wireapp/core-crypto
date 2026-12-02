@@ -78,7 +78,7 @@ impl Transaction {
         lock_guard: TransactionGuard,
         database: Arc<Database>,
     ) -> CryptoKeystoreResult<UniqueArc<Self>> {
-        let conn = database.raw_conn().await;
+        let conn = database.raw_conn().await?;
 
         {
             let _sqlite = crate::connection::SqliteGuard::lock();

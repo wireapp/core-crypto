@@ -7,7 +7,7 @@
 
 use std::{ops::Deref, sync::Arc};
 
-use async_lock::MutexGuard;
+use async_lock::MutexGuardArc;
 use rusqlite::Connection;
 
 use crate::{
@@ -75,14 +75,14 @@ impl Database {
     /// The returned type is deliberately `!Send` because there is an inner lock
     /// which is synchronous (for good reason, see field-level docs on `Transaction::conn`);
     /// holding that lock across an await point would wedge the database.
-    pub(crate) async fn conn<'a>(&'a self) -> impl 'a + Deref<Target = Connection> {
+    pub(crate) async fn conn<'a>(&'a self) -> CryptoKeystoreResult<impl 'a + Deref<Target = Connection>> {
         #[derive(derive_more::From)]
-        enum ConnectionGuard<'a> {
+        enum ConnectionGuard {
             Transaction(TransactionConnection),
-            Database(super::managed_connection::Guarded<MutexGuard<'a, super::ManagedConnection>>),
+            Database(super::managed_connection::Guarded<MutexGuardArc<super::ManagedConnection>>),
         }
 
-        impl<'a> Deref for ConnectionGuard<'a> {
+        impl Deref for ConnectionGuard {
             type Target = Connection;
 
             fn deref(&self) -> &Self::Target {
@@ -97,14 +97,14 @@ impl Database {
             && let Some(wrapper) = weak.upgrade_without_type_erasure().await
             && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
         {
-            ConnectionGuard::from(transaction_connection)
+            Ok(ConnectionGuard::from(transaction_connection))
         } else {
-            let inner = self.conn.lock().await;
-            super::managed_connection::Guarded {
+            let inner = self.raw_conn().await?;
+            Ok(super::managed_connection::Guarded {
                 inner,
                 _sqlite: super::SqliteGuard::lock(),
             }
-            .into()
+            .into())
         }
     }
 
