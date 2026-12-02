@@ -10,9 +10,6 @@ pub enum MlsError {
     /// <https://github.com/mozilla/uniffi-rs/issues/2409>.
     #[error("Conversation already exists")]
     ConversationAlreadyExists { conversation_id: Vec<u8> },
-    /// If this error is produced, we have likely forked our state from the state of the DS.
-    #[error("Tried to decrypt a commit created by self which is likely to have been replayed by the DS")]
-    SelfCommitIgnored,
     /// A Welcome message references a KeyPackage that has already been deleted locally.
     ///
     /// This happens when the distribution service cannot flag KeyPackages as claimed. A client
