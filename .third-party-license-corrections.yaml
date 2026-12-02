@@ -38,51 +38,51 @@ subfolders:
 
 manual_dependency_entries:
   - name: "@ubjs/core"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/wasm"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/worker"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-darwin-arm64"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-darwin-x64"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-linux-arm64-gnu"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-linux-arm64-musl"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-linux-x64-gnu"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-linux-x64-musl"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-win32-arm64-msvc"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
   - name: "@ubjs/node-win32-x64-msvc"
-    version: "0.31.0-7"
+    version: "0.31.0-8"
     license: MPL-2.0
     author: James Hugman
 
