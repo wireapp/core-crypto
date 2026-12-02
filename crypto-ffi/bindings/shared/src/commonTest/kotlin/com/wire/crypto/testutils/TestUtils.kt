@@ -148,12 +148,12 @@ suspend fun ccInit(
     options: CcInitOptions = CcInitOptions()
 ): CoreCrypto {
     val db = options.database ?: newDatabase()
-    val cc = CoreCrypto(db)
+    val cc = newCoreCrypto(db)
 
     val clientId = options.clientId ?: genClientId()
 
     if (options.withPkiEnvironment) {
-        val pkiEnvironment = PkiEnvironment.new(MockPkiEnvironmentHooks(), db)
+        val pkiEnvironment = newPkiEnvironment(MockPkiEnvironmentHooks(), db)
         cc.setPkiEnvironment(pkiEnvironment)
     }
 
@@ -187,24 +187,49 @@ suspend fun ccInit(
 private val databaseDirectories = AtomicReference(emptyList<Path>())
 
 @OptIn(ExperimentalAtomicApi::class)
-suspend fun newDatabase(): Database {
-    val root = newTempDirectory("mls")
+private val closeBeforeDeleting = AtomicReference(emptyList<() -> Unit>())
+
+@OptIn(ExperimentalAtomicApi::class)
+private fun <T> AtomicReference<List<T>>.add(element: T) {
     while (true) {
-        val directories = databaseDirectories.load()
-        if (databaseDirectories.compareAndSet(directories, directories + root)) break
+        val elements = load()
+        if (compareAndSet(elements, elements + element)) return
     }
-    val path = Path(root, "keystore-${randomIdentifier()}")
-    val key = genDatabaseKey()
-    return openDatabase(path.toString(), key)
 }
 
 /**
- * Delete the directories of all databases [newDatabase] has created so far.
+ * Run [close] in [deleteDatabases], before the databases are deleted.
+ *
+ * A database stays open until everything that refers to it is closed, and Windows can't delete it
+ * before.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+fun closeBeforeDeleting(close: () -> Unit) = closeBeforeDeleting.add(close)
+
+@OptIn(ExperimentalAtomicApi::class)
+suspend fun newDatabase(): Database {
+    val root = newTempDirectory("mls")
+    databaseDirectories.add(root)
+    val path = Path(root, "keystore-${randomIdentifier()}")
+    val key = genDatabaseKey()
+    return openDatabase(path.toString(), key).also { closeBeforeDeleting(it::close) }
+}
+
+/** A [CoreCrypto] for [database], which [deleteDatabases] closes. */
+fun newCoreCrypto(database: Database): CoreCrypto = CoreCrypto(database).also { closeBeforeDeleting(it::close) }
+
+/** A [PkiEnvironment] for [database], which [deleteDatabases] closes. */
+suspend fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): PkiEnvironment =
+    PkiEnvironment.new(hooks, database).also { closeBeforeDeleting(it::close) }
+
+/**
+ * Close what refers to the databases [newDatabase] has created so far, and delete their directories.
  *
  * Only call this once nothing uses those databases anymore.
  */
 @OptIn(ExperimentalAtomicApi::class)
 fun deleteDatabases() {
+    closeBeforeDeleting.exchange(emptyList()).asReversed().forEach { it() }
     databaseDirectories.exchange(emptyList()).forEach(::deleteRecursively)
 }
 
