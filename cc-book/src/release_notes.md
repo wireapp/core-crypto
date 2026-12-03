@@ -5,6 +5,7 @@
 ### Unreleased
 
 - `wipeConversation` now also wipes pending conversations instead of erroring if the conversation happens to be pending.
+- There exists a new top-level function `supportedCipherSuites` exposing the list of supported cipher suites.
 
 #### Bug fixes
 
