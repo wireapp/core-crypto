@@ -23,6 +23,7 @@ $dokka.location:com.wire.crypto//proteusFingerprintPrekeybundleFfi/#kotlin.ByteA
 $dokka.location:com.wire.crypto//proteusLastResortPrekeyIdFfi/#/PointingToDeclaration/-core-crypto/com.wire.crypto/proteus-last-resort-prekey-id-ffi.html
 $dokka.location:com.wire.crypto//setLogger/#com.wire.crypto.CoreCryptoLogger/PointingToDeclaration/-core-crypto/com.wire.crypto/set-logger.html
 $dokka.location:com.wire.crypto//setMaxLogLevel/#com.wire.crypto.CoreCryptoLogLevel/PointingToDeclaration/-core-crypto/com.wire.crypto/set-max-log-level.html
+$dokka.location:com.wire.crypto//supportedCipherSuites/#/PointingToDeclaration/-core-crypto/com.wire.crypto/supported-cipher-suites.html
 $dokka.location:com.wire.crypto//toAvsSecret/kotlin.ByteArray#/PointingToDeclaration/-core-crypto/com.wire.crypto/to-avs-secret.html
 $dokka.location:com.wire.crypto//toGroupInfo/kotlin.ByteArray#/PointingToDeclaration/-core-crypto/com.wire.crypto/to-group-info.html
 $dokka.location:com.wire.crypto//toMLSKeyPackage/kotlin.ByteArray#/PointingToDeclaration/-core-crypto/com.wire.crypto/to-m-l-s-key-package.html

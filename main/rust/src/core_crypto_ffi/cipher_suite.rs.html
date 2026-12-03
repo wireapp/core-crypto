@@ -4,7 +4,7 @@
 <a href=#4 id=4 data-nosnippet>4</a>//! it doesn't work on newtypes around external enums. We therefore redefine the cipher suites enum
 <a href=#5 id=5 data-nosnippet>5</a>//! here with appropriate annotations such that it gets exported to all relevant bindings.
 <a href=#6 id=6 data-nosnippet>6</a>
-<a href=#7 id=7 data-nosnippet>7</a></span><span class="kw">use </span>core_crypto::{CipherSuite <span class="kw">as </span>CryptoCipherSuite, MlsCiphersuite <span class="kw">as </span>MlsCipherSuite};
+<a href=#7 id=7 data-nosnippet>7</a></span><span class="kw">use </span>core_crypto::{CipherSuite <span class="kw">as </span>CryptoCipherSuite, MlsCiphersuite <span class="kw">as </span>MlsCipherSuite, RustCrypto};
 <a href=#8 id=8 data-nosnippet>8</a>
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use crate</span>::{CoreCryptoError, CoreCryptoResult};
 <a href=#10 id=10 data-nosnippet>10</a>
@@ -114,4 +114,15 @@
 <a href=#114 id=114 data-nosnippet>114</a></span><span class="kw">pub fn </span>cipher_suite_default() -&gt; CipherSuite {
 <a href=#115 id=115 data-nosnippet>115</a>    CipherSuite::default()
 <a href=#116 id=116 data-nosnippet>116</a>}
+<a href=#117 id=117 data-nosnippet>117</a>
+<a href=#118 id=118 data-nosnippet>118</a><span class="doccomment">/// Get the list of all cipher suites supported by CoreCrypto.
+<a href=#119 id=119 data-nosnippet>119</a></span><span class="attr">#[uniffi::export]
+<a href=#120 id=120 data-nosnippet>120</a></span><span class="kw">pub fn </span>supported_cipher_suites() -&gt; Vec&lt;CipherSuite&gt; {
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">use </span>openmls_traits::crypto::OpenMlsCrypto <span class="kw">as _</span>;
+<a href=#122 id=122 data-nosnippet>122</a>    RustCrypto::default()
+<a href=#123 id=123 data-nosnippet>123</a>        .supported_ciphersuites()
+<a href=#124 id=124 data-nosnippet>124</a>        .into_iter()
+<a href=#125 id=125 data-nosnippet>125</a>        .map(Into::into)
+<a href=#126 id=126 data-nosnippet>126</a>        .collect()
+<a href=#127 id=127 data-nosnippet>127</a>}
 </code></pre></div></section></main></body></html>
