@@ -1210,6 +1210,7 @@ dependencies = [
  "log-reload",
  "macro_rules_attribute",
  "obfuscate",
+ "openmls_traits",
  "proteus-wasm",
  "rmp-serde",
  "rstest",
