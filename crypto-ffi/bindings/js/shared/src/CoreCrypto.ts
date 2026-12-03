@@ -47,6 +47,7 @@ export {
     E2eiConversationState,
     cipherSuiteFromU16,
     cipherSuiteDefault,
+    supportedCipherSuites,
     ClientId,
     DeserializedClientId,
     DeviceId,
