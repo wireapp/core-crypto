@@ -4,7 +4,7 @@
 //! it doesn't work on newtypes around external enums. We therefore redefine the cipher suites enum
 //! here with appropriate annotations such that it gets exported to all relevant bindings.
 
-use core_crypto::{CipherSuite as CryptoCipherSuite, MlsCiphersuite as MlsCipherSuite};
+use core_crypto::{CipherSuite as CryptoCipherSuite, MlsCiphersuite as MlsCipherSuite, RustCrypto};
 
 use crate::{CoreCryptoError, CoreCryptoResult};
 
@@ -113,4 +113,15 @@ pub fn cipher_suite_from_u16(discriminant: u16) -> CoreCryptoResult<CipherSuite>
 #[uniffi::export]
 pub fn cipher_suite_default() -> CipherSuite {
     CipherSuite::default()
+}
+
+/// Get the list of all cipher suites supported by CoreCrypto.
+#[uniffi::export]
+pub fn supported_cipher_suites() -> Vec<CipherSuite> {
+    use openmls_traits::crypto::OpenMlsCrypto as _;
+    RustCrypto::default()
+        .supported_ciphersuites()
+        .into_iter()
+        .map(Into::into)
+        .collect()
 }

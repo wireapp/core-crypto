@@ -49,7 +49,7 @@ mod timestamp;
 pub use bundles::{commit::CommitBundle, group_info::GroupInfoBundle, proteus_auto_prekey::ProteusAutoPrekeyBundle};
 #[cfg(feature = "cancellable-transactions")]
 pub use cancellation::CoreCryptoCancellationToken;
-pub use cipher_suite::{CipherSuite, cipher_suite_default, cipher_suite_from_u16};
+pub use cipher_suite::{CipherSuite, cipher_suite_default, cipher_suite_from_u16, supported_cipher_suites};
 pub use client_id::{ClientId, DeserializedClientId, DeviceId, Uuid};
 #[cfg(not(target_os = "unknown"))]
 pub use core_crypto::command::transaction_helper::TransactionHelper;
