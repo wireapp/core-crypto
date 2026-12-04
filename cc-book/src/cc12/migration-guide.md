@@ -20,6 +20,7 @@ platforms:
   - `StaleProposal`
   - `MessageEpochTooOld`
   - `WrongEpoch`
+  - `SelfCommitIgnored`
 
 <!-- langtabs-start -->
 
