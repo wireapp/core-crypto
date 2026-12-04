@@ -95,12 +95,36 @@ kmp: $(KMP_LIBS) $(if $(RELEASE),$(FFI_LIBRARY)) | $(OXIKT_BINDGEN) ## Build the
 
 # The JVM libraries aren't in the deps, which CI hashes before they're built. Release builds test
 # the jar with every JVM library.
-kmp-jvm-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES)
+KMP_JVM_TEST_RESOURCES := $(shell fd --type f . crypto-ffi/bindings/kmp/src/jvmTest/resources | LC_ALL=C sort)
+kmp-jvm-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES) $(KMP_JVM_TEST_RESOURCES)
 
 $(STAMPS)/kmp-jvm-test: $(kmp-jvm-test-deps) $(if $(RELEASE),$(KMP_JVM_RELEASE_LIBS) $(FFI_LIBRARY),$(JVM_LIB)) \
 	| $(OXIKT_BINDGEN)
 	cd crypto-ffi/bindings && \
 	./gradlew core-crypto-kmp:jvmTest --rerun $(KMP_GRADLE_ARGS)
+	$(TOUCH_STAMP)
+
+# The JVM tests with the jar they run against, which kmp-jvm-bundle-test runs without Gradle.
+kmp-jvm-test-bundle-deps := $(kmp-jvm-test-deps)
+
+$(STAMPS)/kmp-jvm-test-bundle: $(kmp-jvm-test-bundle-deps) \
+	$(if $(RELEASE),$(KMP_JVM_RELEASE_LIBS) $(FFI_LIBRARY),$(JVM_LIB)) | $(OXIKT_BINDGEN)
+	cd crypto-ffi/bindings && \
+	./gradlew core-crypto-kmp:jvmTestBundle $(KMP_GRADLE_ARGS)
+	$(TOUCH_STAMP)
+
+.PHONY: kmp-jvm-test-bundle
+kmp-jvm-test-bundle: $(STAMPS)/kmp-jvm-test-bundle ## Build the KMP JVM tests with the jar they run against
+
+# Runs the tests in the bundle that kmp-jvm-test-bundle builds. It doesn't build the bundle, so that
+# it also runs where the bundle was only copied to, but runs again once the bundle is rebuilt.
+kmp-jvm-bundle-test-deps := $(kmp-jvm-test-bundle-deps)
+
+$(STAMPS)/kmp-jvm-bundle-test: $(kmp-jvm-bundle-test-deps) \
+	$(wildcard crypto-ffi/bindings/kmp/build/jvmTestBundle/lib/*.jar)
+	cd crypto-ffi/bindings/kmp/build/jvmTestBundle && \
+	java -cp "lib/*" org.junit.platform.console.ConsoleLauncher execute \
+		--scan-classpath lib/tests.jar --fail-if-no-tests --disable-banner
 	$(TOUCH_STAMP)
 
 kmp-android-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES)

@@ -90,6 +90,11 @@ kotlin {
         getByName("jvmTest") {
             // The shared tests that only run on the JVM.
             kotlin.srcDir("../shared/src/jvmTest/kotlin")
+            dependencies {
+                // Runs the tests in the jvmTestBundle. Its version comes from the JUnit BOM, which
+                // kotlin("test") pulls in.
+                runtimeOnly("org.junit.platform:junit-platform-console")
+            }
         }
 
         getByName("jvmMain") {
@@ -150,6 +155,30 @@ providers.gradleProperty("bindgen").orNull?.let { path ->
 // scripts/run-kmp-ios-tests.sh runs them inside one.
 tasks.named("iosSimulatorArm64Test") {
     enabled = false
+}
+
+// The JVM tests with everything they need to run against the jar, without Gradle: the jar, the
+// tests in a jar of their own, and their dependencies.
+val jvmTestCompilation = kotlin.jvm().compilations.getByName("test")
+
+val jvmTestJar = tasks.register<Jar>("jvmTestJar") {
+    archiveFileName.set("tests.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("jvmTestJar"))
+    from(jvmTestCompilation.output.allOutputs)
+}
+
+tasks.register<Sync>("jvmTestBundle") {
+    into(layout.buildDirectory.dir("jvmTestBundle"))
+    into("lib") {
+        from(tasks.named("jvmJar"))
+        from(jvmTestJar)
+        // Only the dependencies' jars. The directories hold this module's classes and libraries,
+        // which are in its jar.
+        from(
+            configurations.named(jvmTestCompilation.runtimeDependencyConfigurationName!!)
+                .map { classpath -> classpath.filter { it.isFile } }
+        )
+    }
 }
 
 afterEvaluate {
