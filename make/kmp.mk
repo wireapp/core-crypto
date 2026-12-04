@@ -75,12 +75,7 @@ kmp-apple-files = $(basename $(1)).a $(dir $(1))core_crypto_ffi.native-static-li
 KMP_APPLE_LIBS := $(IOS_DEVICE) $(IOS_SIMULATOR_ARM) $(JVM_DARWIN_LIB)
 $(foreach lib,$(KMP_APPLE_LIBS),$(eval $(call kmp-apple-files,$(lib)): $(lib) ;))
 
-# The simulator library is always a release build, but debug builds look for it under `debug`.
-KMP_SIMULATOR_FILES := $(subst /release/,/$(RELEASE_MODE)/,$(call kmp-apple-files,$(IOS_SIMULATOR_ARM)))
-ifneq ($(RELEASE_MODE),release)
-target/aarch64-apple-ios-sim/$(RELEASE_MODE)/%: target/aarch64-apple-ios-sim/release/%
-	mkdir -p $(@D) && ln -f $< $@
-endif
+KMP_SIMULATOR_FILES := $(call kmp-apple-files,$(IOS_SIMULATOR_ARM))
 
 KMP_JVM_RELEASE_LIBS := $(JVM_DARWIN_LIB) $(JVM_DARWIN_X86_LIB) $(JVM_LINUX_LIB) $(JVM_LINUX_ARM_LIB) $(JVM_WINDOWS_LIB)
 KMP_RELEASE_LIBS := $(KMP_JVM_RELEASE_LIBS) $(ANDROID_ARMv7) $(ANDROID_ARMv8) $(ANDROID_X86)
