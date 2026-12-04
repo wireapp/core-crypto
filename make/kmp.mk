@@ -95,7 +95,7 @@ kmp: $(KMP_LIBS) $(if $(RELEASE),$(FFI_LIBRARY)) | $(OXIKT_BINDGEN) ## Build the
 
 # The JVM libraries aren't in the deps, which CI hashes before they're built. Release builds test
 # the jar with every JVM library.
-KMP_JVM_TEST_RESOURCES := $(shell fd --type f . crypto-ffi/bindings/kmp/src/jvmTest/resources | LC_ALL=C sort)
+KMP_JVM_TEST_RESOURCES := $(shell $(FD) --type f . crypto-ffi/bindings/kmp/src/jvmTest/resources | LC_ALL=C sort)
 kmp-jvm-test-deps := $(RUST_SOURCES) $(KT_FILES) $(KT_BUILD_FILES) $(KMP_JVM_TEST_RESOURCES)
 
 $(STAMPS)/kmp-jvm-test: $(kmp-jvm-test-deps) $(if $(RELEASE),$(KMP_JVM_RELEASE_LIBS) $(FFI_LIBRARY),$(JVM_LIB)) \

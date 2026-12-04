@@ -35,7 +35,8 @@ else ifeq ($(UNAME_S),Darwin)
 JVM_LIB := $(JVM_DARWIN_LIB)
 jvm: jvm-darwin
 else
-$(error Unsupported host platform for jvm: $(UNAME_S))
+jvm:
+	$(error Unsupported host platform for jvm: $(UNAME_S))
 endif
 
 jvm-test-deps := $(JVM_LIB) $(UNIFFI_JVM_OUTPUT) $(KT_FILES) $(KT_BUILD_FILES)

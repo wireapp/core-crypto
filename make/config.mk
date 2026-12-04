@@ -39,9 +39,16 @@ ifeq ($(UNAME_S),Linux)
 else ifeq ($(UNAME_S),Darwin)
   PLATFORM_DIR       := darwin-x86_64
   LIBRARY_EXTENSION  := dylib
+else ifneq ($(filter MINGW% MSYS%,$(UNAME_S)),)
+  PLATFORM_DIR       := windows-x86_64
+  LIBRARY_EXTENSION  := dll
+  # fd separates paths with backslashes on Windows, which make doesn't take. MSYS passes `//` on as `/`.
+  FD_ARGS            := --path-separator //
 else
   $(error Unsupported host platform $(UNAME_S))
 endif
+
+FD := fd $(FD_ARGS)
 
 # Make platform-specific LLVM toolchain available to Android builds.
 export PATH := $(PATH):$(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/$(PLATFORM_DIR)/bin

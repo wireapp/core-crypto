@@ -71,7 +71,8 @@ ANDROID_TEST_ABI := arm64-v8a
 android-test-lib-deps := $(android-armv8-deps)
 android-test-lib: android-armv8
 else
-$(error Unsupported host platform for android-test-lib: $(UNAME_S))
+android-test-lib:
+	$(error Unsupported host platform for android-test-lib: $(UNAME_S))
 endif
 
 android-test-deps := $(ANDROID_TEST_LIB) $(UNIFFI_ANDROID_OUTPUT) $(KT_FILES) $(KT_BUILD_FILES)
