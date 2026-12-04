@@ -38,6 +38,7 @@ handle them; existing error-catching code should simply adjust what the handlers
 - `UnmergedPendingGroup` -> `Deferred(PendingJoin)`
 - `WrongEpoch` -> `Rejected(UnbufferedFarFutureMessage)`
 - `DuplicateMessage`, `StaleCommit`, `StaleProposal`, `MessageEpochTooOld` -> `Rejected` with the same variant name
+- `SelfCommitIgnored` -> `Rejected(OwnCommitWithoutPendingCommit)`
 
 In addition, several failures that used to surface as `MlsError.Other` are now rejections.
 
