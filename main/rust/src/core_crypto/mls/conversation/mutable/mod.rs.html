@@ -19,7 +19,7 @@
 <a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">use </span><span class="self">self</span>::tnt::TntMessageCounter;
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">use super</span>::{Error, <span class="prelude-ty">Result</span>};
 <a href=#21 id=21 data-nosnippet>21</a><span class="kw">use crate</span>::{
-<a href=#22 id=22 data-nosnippet>22</a>    CryptoProvider, GroupInfoBundle, MlsTransport, RecursiveError, Session,
+<a href=#22 id=22 data-nosnippet>22</a>    GroupInfoBundle, MlsProvider, MlsTransport, RecursiveError, Session,
 <a href=#23 id=23 data-nosnippet>23</a>    mls::{conversation::Conversation, credential::Credential},
 <a href=#24 id=24 data-nosnippet>24</a>    transaction_context::TransactionContext,
 <a href=#25 id=25 data-nosnippet>25</a>};
@@ -56,12 +56,12 @@
 <a href=#56 id=56 data-nosnippet>56</a>            .map_err(Into::into)
 <a href=#57 id=57 data-nosnippet>57</a>    }
 <a href=#58 id=58 data-nosnippet>58</a>
-<a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">async fn </span>crypto_provider(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;CryptoProvider&gt; {
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">async fn </span>mls_provider(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;MlsProvider&gt; {
 <a href=#60 id=60 data-nosnippet>60</a>        <span class="self">self</span>.tx_context
-<a href=#61 id=61 data-nosnippet>61</a>            .crypto_provider()
+<a href=#61 id=61 data-nosnippet>61</a>            .mls_provider()
 <a href=#62 id=62 data-nosnippet>62</a>            .<span class="kw">await
 <a href=#63 id=63 data-nosnippet>63</a>            </span>.map_err(RecursiveError::context(
-<a href=#64 id=64 data-nosnippet>64</a>                <span class="string">"acquiring crypto provider for conversation guard from tx context"</span>,
+<a href=#64 id=64 data-nosnippet>64</a>                <span class="string">"acquiring mls provider for conversation guard from tx context"</span>,
 <a href=#65 id=65 data-nosnippet>65</a>            ))
 <a href=#66 id=66 data-nosnippet>66</a>            .map_err(Into::into)
 <a href=#67 id=67 data-nosnippet>67</a>    }

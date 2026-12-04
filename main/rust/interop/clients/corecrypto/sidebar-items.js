@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["android","web"]};
+window.SIDEBAR_ITEMS = {"fn":["hex_init_key"],"mod":["android","web"]};

@@ -76,33 +76,31 @@
 <a href=#76 id=76 data-nosnippet>76</a>
 <a href=#77 id=77 data-nosnippet>77</a>            <span class="comment">// make sure it's valid
 <a href=#78 id=78 data-nosnippet>78</a>            </span><span class="kw">let _ </span>= KeyPackageIn::from(kp.clone())
-<a href=#79 id=79 data-nosnippet>79</a>                .standalone_validate(
-<a href=#80 id=80 data-nosnippet>80</a>                    <span class="kw-2">&amp;</span>cc.transaction.crypto_provider().<span class="kw">await</span>.unwrap(),
+<a href=#79 id=79 data-nosnippet>79</a>                .validate(
+<a href=#80 id=80 data-nosnippet>80</a>                    cc.transaction.mls_provider().<span class="kw">await</span>.unwrap().crypto(),
 <a href=#81 id=81 data-nosnippet>81</a>                    ProtocolVersion::Mls10,
-<a href=#82 id=82 data-nosnippet>82</a>                    <span class="bool-val">true</span>,
-<a href=#83 id=83 data-nosnippet>83</a>                )
-<a href=#84 id=84 data-nosnippet>84</a>                .<span class="kw">await
-<a href=#85 id=85 data-nosnippet>85</a>                </span>.unwrap();
-<a href=#86 id=86 data-nosnippet>86</a>
-<a href=#87 id=87 data-nosnippet>87</a>            <span class="comment">// see https://www.rfc-editor.org/rfc/rfc9420.html#section-10-10
-<a href=#88 id=88 data-nosnippet>88</a>            </span><span class="macro">assert!</span>(kp.extensions().is_empty());
-<a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a>            <span class="macro">assert_eq!</span>(kp.leaf_node().capabilities().versions(), <span class="kw-2">&amp;</span>[ProtocolVersion::Mls10]);
-<a href=#91 id=91 data-nosnippet>91</a>            <span class="macro">assert_eq!</span>(
-<a href=#92 id=92 data-nosnippet>92</a>                kp.leaf_node().capabilities().ciphersuites().to_vec(),
-<a href=#93 id=93 data-nosnippet>93</a>                ConversationConfiguration::DEFAULT_SUPPORTED_CIPHERSUITES
-<a href=#94 id=94 data-nosnippet>94</a>                    .iter()
-<a href=#95 id=95 data-nosnippet>95</a>                    .map(|c| VerifiableCiphersuite::from(<span class="kw-2">*</span>c))
-<a href=#96 id=96 data-nosnippet>96</a>                    .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
-<a href=#97 id=97 data-nosnippet>97</a>            );
-<a href=#98 id=98 data-nosnippet>98</a>            <span class="macro">assert!</span>(kp.leaf_node().capabilities().proposals().is_empty());
-<a href=#99 id=99 data-nosnippet>99</a>            <span class="macro">assert!</span>(kp.leaf_node().capabilities().extensions().is_empty());
-<a href=#100 id=100 data-nosnippet>100</a>            <span class="macro">assert_eq!</span>(
-<a href=#101 id=101 data-nosnippet>101</a>                kp.leaf_node().capabilities().credentials(),
-<a href=#102 id=102 data-nosnippet>102</a>                ConversationConfiguration::DEFAULT_SUPPORTED_CREDENTIALS
-<a href=#103 id=103 data-nosnippet>103</a>            );
-<a href=#104 id=104 data-nosnippet>104</a>        })
-<a href=#105 id=105 data-nosnippet>105</a>        .<span class="kw">await
-<a href=#106 id=106 data-nosnippet>106</a>    </span>}
-<a href=#107 id=107 data-nosnippet>107</a>}
+<a href=#82 id=82 data-nosnippet>82</a>                )
+<a href=#83 id=83 data-nosnippet>83</a>                .unwrap();
+<a href=#84 id=84 data-nosnippet>84</a>
+<a href=#85 id=85 data-nosnippet>85</a>            <span class="comment">// see https://www.rfc-editor.org/rfc/rfc9420.html#section-10-10
+<a href=#86 id=86 data-nosnippet>86</a>            </span><span class="macro">assert_eq!</span>(kp.extensions().iter().count(), <span class="number">0</span>);
+<a href=#87 id=87 data-nosnippet>87</a>
+<a href=#88 id=88 data-nosnippet>88</a>            <span class="macro">assert_eq!</span>(kp.leaf_node().capabilities().versions(), <span class="kw-2">&amp;</span>[ProtocolVersion::Mls10]);
+<a href=#89 id=89 data-nosnippet>89</a>            <span class="macro">assert_eq!</span>(
+<a href=#90 id=90 data-nosnippet>90</a>                kp.leaf_node().capabilities().ciphersuites().to_vec(),
+<a href=#91 id=91 data-nosnippet>91</a>                ConversationConfiguration::DEFAULT_SUPPORTED_CIPHERSUITES
+<a href=#92 id=92 data-nosnippet>92</a>                    .iter()
+<a href=#93 id=93 data-nosnippet>93</a>                    .map(|c| VerifiableCiphersuite::from(<span class="kw-2">*</span>c))
+<a href=#94 id=94 data-nosnippet>94</a>                    .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
+<a href=#95 id=95 data-nosnippet>95</a>            );
+<a href=#96 id=96 data-nosnippet>96</a>            <span class="macro">assert!</span>(kp.leaf_node().capabilities().proposals().is_empty());
+<a href=#97 id=97 data-nosnippet>97</a>            <span class="macro">assert!</span>(kp.leaf_node().capabilities().extensions().is_empty());
+<a href=#98 id=98 data-nosnippet>98</a>            <span class="macro">assert_eq!</span>(
+<a href=#99 id=99 data-nosnippet>99</a>                kp.leaf_node().capabilities().credentials(),
+<a href=#100 id=100 data-nosnippet>100</a>                ConversationConfiguration::DEFAULT_SUPPORTED_CREDENTIALS
+<a href=#101 id=101 data-nosnippet>101</a>            );
+<a href=#102 id=102 data-nosnippet>102</a>        })
+<a href=#103 id=103 data-nosnippet>103</a>        .<span class="kw">await
+<a href=#104 id=104 data-nosnippet>104</a>    </span>}
+<a href=#105 id=105 data-nosnippet>105</a>}
 </code></pre></div></section></main></body></html>

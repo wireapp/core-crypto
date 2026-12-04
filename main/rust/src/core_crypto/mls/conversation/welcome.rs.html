@@ -38,8 +38,8 @@
 <a href=#38 id=38 data-nosnippet>38</a><span class="kw">impl </span>WelcomeMessage {
 <a href=#39 id=39 data-nosnippet>39</a>    <span class="doccomment">/// Serialize this message per the TLS encoding in the spec
 <a href=#40 id=40 data-nosnippet>40</a>    </span><span class="kw">pub fn </span>serialize(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;u8&gt;&gt; {
-<a href=#41 id=41 data-nosnippet>41</a>        MlsMessageOut::from(<span class="self">self</span>.<span class="number">0</span>.clone())
-<a href=#42 id=42 data-nosnippet>42</a>            .tls_serialize_detached()
+<a href=#41 id=41 data-nosnippet>41</a>        <span class="self">self</span>.<span class="number">0
+<a href=#42 id=42 data-nosnippet>42</a>            </span>.tls_serialize_detached()
 <a href=#43 id=43 data-nosnippet>43</a>            .map_err(TlsCodecError::serialize(<span class="string">"welcome message as MlsMessageOut"</span>))
 <a href=#44 id=44 data-nosnippet>44</a>            .map_err(Into::into)
 <a href=#45 id=45 data-nosnippet>45</a>    }

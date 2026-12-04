@@ -118,56 +118,58 @@
 <a href=#118 id=118 data-nosnippet>118</a>    </span>IncompatibleWireFormat,
 <a href=#119 id=119 data-nosnippet>119</a>    <span class="doccomment">/// This message's signature doesn't match its sender's signature key.
 <a href=#120 id=120 data-nosnippet>120</a>    </span>InvalidSignature,
-<a href=#121 id=121 data-nosnippet>121</a>    <span class="doccomment">/// The sender's X509 certificate chain could not be parsed.
-<a href=#122 id=122 data-nosnippet>122</a>    </span>MalformedCredential(openmls::prelude::CredentialError),
-<a href=#123 id=123 data-nosnippet>123</a>    <span class="doccomment">/// The sender's X509 certificate chain is not correctly signed.
-<a href=#124 id=124 data-nosnippet>124</a>    </span>UntrustedCredential(openmls_traits::types::CryptoError),
-<a href=#125 id=125 data-nosnippet>125</a>    <span class="doccomment">/// This message belongs to a different conversation.
-<a href=#126 id=126 data-nosnippet>126</a>    </span>WrongGroupId,
-<a href=#127 id=127 data-nosnippet>127</a>    <span class="doccomment">/// This message's sender is not a member of the conversation in the message's epoch.
-<a href=#128 id=128 data-nosnippet>128</a>    </span>UnknownMember,
-<a href=#129 id=129 data-nosnippet>129</a>    <span class="doccomment">/// This targeted message is addressed to a different member of the conversation.
-<a href=#130 id=130 data-nosnippet>130</a>    </span>WrongRecipient,
-<a href=#131 id=131 data-nosnippet>131</a>    <span class="doccomment">/// This public message's membership tag is missing or invalid.
-<a href=#132 id=132 data-nosnippet>132</a>    </span>InvalidMembershipTag,
-<a href=#133 id=133 data-nosnippet>133</a>    <span class="doccomment">/// This message comes from an external sender not authorized in this conversation.
-<a href=#134 id=134 data-nosnippet>134</a>    </span>UnauthorizedExternalSender,
-<a href=#135 id=135 data-nosnippet>135</a>    <span class="doccomment">/// This external proposal is of a type which external senders may not send.
-<a href=#136 id=136 data-nosnippet>136</a>    </span>UnsupportedProposalType,
-<a href=#137 id=137 data-nosnippet>137</a>    <span class="doccomment">/// This commit's confirmation tag doesn't match the one we computed.
-<a href=#138 id=138 data-nosnippet>138</a>    ///
-<a href=#139 id=139 data-nosnippet>139</a>    /// Either the commit is invalid, or our view of the conversation has diverged from the sender's.
-<a href=#140 id=140 data-nosnippet>140</a>    </span>ConfirmationTagMismatch,
-<a href=#141 id=141 data-nosnippet>141</a>}
-<a href=#142 id=142 data-nosnippet>142</a>
-<a href=#143 id=143 data-nosnippet>143</a><span class="doccomment">/// Outcome of attempting to decrypt a message.
-<a href=#144 id=144 data-nosnippet>144</a></span><span class="attr">#[derive(Debug, derive_more::From, derive_more::IsVariant)]
-<a href=#145 id=145 data-nosnippet>145</a></span><span class="kw">pub enum </span>DecryptionOutcome {
-<a href=#146 id=146 data-nosnippet>146</a>    <span class="doccomment">/// The message was successfully decrypted.
-<a href=#147 id=147 data-nosnippet>147</a>    </span>Decrypted(DecryptedMessage),
-<a href=#148 id=148 data-nosnippet>148</a>    <span class="doccomment">/// The message could not be processed yet, but is expected to be processable in the future.
-<a href=#149 id=149 data-nosnippet>149</a>    </span>Deferred(DeferralReason),
-<a href=#150 id=150 data-nosnippet>150</a>    <span class="doccomment">/// The message could not be processed.
-<a href=#151 id=151 data-nosnippet>151</a>    ///
-<a href=#152 id=152 data-nosnippet>152</a>    /// This is a stable condition; reattempts will produce the same rejection in the future.
-<a href=#153 id=153 data-nosnippet>153</a>    /// Even so, this message's rejection doesn't indicate a fundamental error and is no reason
-<a href=#154 id=154 data-nosnippet>154</a>    /// to abort the transaction.
-<a href=#155 id=155 data-nosnippet>155</a>    </span>Rejected(RejectionReason),
-<a href=#156 id=156 data-nosnippet>156</a>}
-<a href=#157 id=157 data-nosnippet>157</a>
-<a href=#158 id=158 data-nosnippet>158</a><span class="doccomment">/// A change in state due to this message being processed
-<a href=#159 id=159 data-nosnippet>159</a></span><span class="attr">#[derive(Clone, Copy, PartialEq, Eq)]
-<a href=#160 id=160 data-nosnippet>160</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">enum </span>Effect {
-<a href=#161 id=161 data-nosnippet>161</a>    <span class="doccomment">/// The message was just a message.
-<a href=#162 id=162 data-nosnippet>162</a>    </span><span class="prelude-val">None</span>,
-<a href=#163 id=163 data-nosnippet>163</a>    <span class="doccomment">/// The message was a proposal, which was stored.
-<a href=#164 id=164 data-nosnippet>164</a>    </span>ProposalStored,
-<a href=#165 id=165 data-nosnippet>165</a>    <span class="doccomment">/// The message was a commit, which advanced the epoch.
-<a href=#166 id=166 data-nosnippet>166</a>    </span>EpochAdvanced {
-<a href=#167 id=167 data-nosnippet>167</a>        <span class="doccomment">/// the new epoch value
-<a href=#168 id=168 data-nosnippet>168</a>        </span>new_epoch: u64,
-<a href=#169 id=169 data-nosnippet>169</a>        <span class="doccomment">/// whether we are still a member of this conversation after this commit
-<a href=#170 id=170 data-nosnippet>170</a>        </span>is_active: bool,
-<a href=#171 id=171 data-nosnippet>171</a>    },
-<a href=#172 id=172 data-nosnippet>172</a>}
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="doccomment">/// A credential this message brings into the conversation could not be read.
+<a href=#122 id=122 data-nosnippet>122</a>    </span><span class="attr">#[from(skip)]
+<a href=#123 id=123 data-nosnippet>123</a>    </span>MalformedCredential(<span class="kw">crate</span>::mls::credential::Error),
+<a href=#124 id=124 data-nosnippet>124</a>    <span class="doccomment">/// The authentication service doesn't accept a credential this message brings into the conversation.
+<a href=#125 id=125 data-nosnippet>125</a>    </span><span class="attr">#[from(skip)]
+<a href=#126 id=126 data-nosnippet>126</a>    </span>UntrustedCredential(<span class="kw">crate</span>::mls::credential::Error),
+<a href=#127 id=127 data-nosnippet>127</a>    <span class="doccomment">/// This message belongs to a different conversation.
+<a href=#128 id=128 data-nosnippet>128</a>    </span>WrongGroupId,
+<a href=#129 id=129 data-nosnippet>129</a>    <span class="doccomment">/// This message's sender is not a member of the conversation in the message's epoch.
+<a href=#130 id=130 data-nosnippet>130</a>    </span>UnknownMember,
+<a href=#131 id=131 data-nosnippet>131</a>    <span class="doccomment">/// This targeted message is addressed to a different member of the conversation.
+<a href=#132 id=132 data-nosnippet>132</a>    </span>WrongRecipient,
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="doccomment">/// This public message's membership tag is missing or invalid.
+<a href=#134 id=134 data-nosnippet>134</a>    </span>InvalidMembershipTag,
+<a href=#135 id=135 data-nosnippet>135</a>    <span class="doccomment">/// This message comes from an external sender not authorized in this conversation.
+<a href=#136 id=136 data-nosnippet>136</a>    </span>UnauthorizedExternalSender,
+<a href=#137 id=137 data-nosnippet>137</a>    <span class="doccomment">/// This external proposal is of a type which external senders may not send.
+<a href=#138 id=138 data-nosnippet>138</a>    </span>UnsupportedProposalType,
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="doccomment">/// This commit's confirmation tag doesn't match the one we computed.
+<a href=#140 id=140 data-nosnippet>140</a>    ///
+<a href=#141 id=141 data-nosnippet>141</a>    /// Either the commit is invalid, or our view of the conversation has diverged from the sender's.
+<a href=#142 id=142 data-nosnippet>142</a>    </span>ConfirmationTagMismatch,
+<a href=#143 id=143 data-nosnippet>143</a>}
+<a href=#144 id=144 data-nosnippet>144</a>
+<a href=#145 id=145 data-nosnippet>145</a><span class="doccomment">/// Outcome of attempting to decrypt a message.
+<a href=#146 id=146 data-nosnippet>146</a></span><span class="attr">#[derive(Debug, derive_more::From, derive_more::IsVariant)]
+<a href=#147 id=147 data-nosnippet>147</a></span><span class="kw">pub enum </span>DecryptionOutcome {
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="doccomment">/// The message was successfully decrypted.
+<a href=#149 id=149 data-nosnippet>149</a>    </span>Decrypted(DecryptedMessage),
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="doccomment">/// The message could not be processed yet, but is expected to be processable in the future.
+<a href=#151 id=151 data-nosnippet>151</a>    </span>Deferred(DeferralReason),
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="doccomment">/// The message could not be processed.
+<a href=#153 id=153 data-nosnippet>153</a>    ///
+<a href=#154 id=154 data-nosnippet>154</a>    /// This is a stable condition; reattempts will produce the same rejection in the future.
+<a href=#155 id=155 data-nosnippet>155</a>    /// Even so, this message's rejection doesn't indicate a fundamental error and is no reason
+<a href=#156 id=156 data-nosnippet>156</a>    /// to abort the transaction.
+<a href=#157 id=157 data-nosnippet>157</a>    </span>Rejected(RejectionReason),
+<a href=#158 id=158 data-nosnippet>158</a>}
+<a href=#159 id=159 data-nosnippet>159</a>
+<a href=#160 id=160 data-nosnippet>160</a><span class="doccomment">/// A change in state due to this message being processed
+<a href=#161 id=161 data-nosnippet>161</a></span><span class="attr">#[derive(Clone, Copy, PartialEq, Eq)]
+<a href=#162 id=162 data-nosnippet>162</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">enum </span>Effect {
+<a href=#163 id=163 data-nosnippet>163</a>    <span class="doccomment">/// The message was just a message.
+<a href=#164 id=164 data-nosnippet>164</a>    </span><span class="prelude-val">None</span>,
+<a href=#165 id=165 data-nosnippet>165</a>    <span class="doccomment">/// The message was a proposal, which was stored.
+<a href=#166 id=166 data-nosnippet>166</a>    </span>ProposalStored,
+<a href=#167 id=167 data-nosnippet>167</a>    <span class="doccomment">/// The message was a commit, which advanced the epoch.
+<a href=#168 id=168 data-nosnippet>168</a>    </span>EpochAdvanced {
+<a href=#169 id=169 data-nosnippet>169</a>        <span class="doccomment">/// the new epoch value
+<a href=#170 id=170 data-nosnippet>170</a>        </span>new_epoch: u64,
+<a href=#171 id=171 data-nosnippet>171</a>        <span class="doccomment">/// whether we are still a member of this conversation after this commit
+<a href=#172 id=172 data-nosnippet>172</a>        </span>is_active: bool,
+<a href=#173 id=173 data-nosnippet>173</a>    },
+<a href=#174 id=174 data-nosnippet>174</a>}
 </code></pre></div></section></main></body></html>

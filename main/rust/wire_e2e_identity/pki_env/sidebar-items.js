@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Error"],"mod":["hooks"],"struct":["NewCrlDistributionPoints","PkiEnvironment"],"type":["Result"]};
+window.SIDEBAR_ITEMS = {"enum":["CredentialAuthenticationStatus","CredentialRef","Error"],"mod":["hooks"],"struct":["NewCrlDistributionPoints","PkiEnvironment"],"type":["Result"]};
