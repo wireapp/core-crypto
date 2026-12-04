@@ -79,11 +79,16 @@ pub enum DeferralReason {
 pub enum RejectionReason {
     /// This message has already been processed, or replays a message which has.
     DuplicateMessage,
+    /// This message self-identified as sent by our own leaf; OpenMLS skipped content decryption and signature
+    /// verification.
+    OwnPrivateMessage,
     /// This commit is for an epoch which this conversation has already moved past.
     StaleCommit,
     /// This proposal is for an epoch which this conversation has already moved past.
     StaleProposal,
-    /// This message is from an epoch whose secrets are no longer available.
+    /// Either this message is from an epoch whose secrets are no longer available,
+    /// or the current epoch but the sender generation has fallen out of the receive window
+    /// due to out-of-order delivery.
     ///
     /// This includes transient messages from any epoch older than the current one.
     #[from(skip)]
@@ -93,7 +98,8 @@ pub enum RejectionReason {
         /// Epoch of the group
         group_epoch: u64,
     },
-    /// This message is from an epoch too far in the future to buffer.
+    /// Either this message is from an epoch too far in the future to buffer,
+    /// or the current epoch but the sender generation exceeds the ratchet's forward limit.
     #[from(skip)]
     UnbufferedFarFutureMessage {
         /// Epoch of the message
@@ -114,7 +120,8 @@ pub enum RejectionReason {
     InappropriateMessageBodyType,
     /// This message uses a protocol version we don't support.
     UnsupportedProtocolVersion,
-    /// This message uses a wire format which the conversation's wire format policy doesn't allow.
+    /// This message uses a wire format which the conversation's wire format policy doesn't allow,
+    /// or an unencrypted application message.
     IncompatibleWireFormat,
     /// This message's signature doesn't match its sender's signature key.
     InvalidSignature,
@@ -142,7 +149,8 @@ pub enum RejectionReason {
     ConfirmationTagMismatch,
     /// An incoming commit from this client requires local pending commit state that is missing.
     ///
-    /// This can happen if the pending commit was cleared or lost before the delivery service sent it back.
+    /// This can happen, for example, if the pending commit was cleared or lost before the delivery service sent it
+    /// back.
     OwnCommitWithoutPendingCommit,
     /// The incoming commit was authored by this client, but a different commit is still pending locally.
     ///

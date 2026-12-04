@@ -275,9 +275,7 @@ impl ConversationMut {
                 return handle::staged_commit(self, *staged_commit, identity).await;
             }
             ProcessedMessageContent::OwnPendingCommit | ProcessedMessageContent::OwnPrivateMessage => {
-                return Err(Error::MlsMessageInvalidState(
-                    "process_message turns messages of our own into other outcomes",
-                ));
+                unreachable!("these states were previously handled by `process_message`");
             }
         };
 

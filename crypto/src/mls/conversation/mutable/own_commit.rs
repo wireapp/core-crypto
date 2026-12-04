@@ -53,7 +53,7 @@ mod tests {
     }
 
     #[apply(all_cred_cipher)]
-    pub async fn should_reject_own_commit_with_mismatched_confirmation_tag(case: TestContext) {
+    pub async fn should_reject_own_commit_when_a_different_commit_is_pending(case: TestContext) {
         let [alice] = case.sessions().await;
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
@@ -81,7 +81,7 @@ mod tests {
                 .await;
             assert!(matches!(
                 decrypt.unwrap().into_single_rejected(),
-                RejectionReason::ConfirmationTagMismatch
+                RejectionReason::OwnCommitDoesNotMatchPending
             ));
         })
         .await
@@ -166,7 +166,7 @@ mod tests {
 
         assert!(matches!(
             decrypt.unwrap().into_single_rejected(),
-            RejectionReason::ConfirmationTagMismatch
+            RejectionReason::OwnCommitDoesNotMatchPending
         ));
         assert!(conversation.has_pending_commit().await);
     }
