@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0721cce8.js";
+            window.path_to_searchindex_js = "searchindex-9e656abe.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -1343,6 +1343,47 @@ instead of Gobley’s runtime.</p>
 <li>
 <p>The JVM jar now contains the native library for aarch64 and x86_64 macOS, aarch64 and x86_64 Linux, and x86_64
 Windows. Before, it only contained aarch64 macOS and x86_64 Linux.</p>
+</li>
+</ul>
+<h4 id="mls-1"><a class="header" href="#mls-1">MLS</a></h4>
+<ul>
+<li>
+<p>CoreCrypto’s openmls fork is now rebased onto upstream openmls. The database is migrated the first time it’s opened.
+Conversations, credentials and key packages carry over, with these exceptions:</p>
+<ul>
+<li>A pending external join is dropped. Call <code>joinByExternalCommit</code> again.</li>
+<li>A commit that was sent but not yet merged is dropped. Decrypting it is handled as for any other commit the client
+cleared, described below.</li>
+<li>A conversation that can’t be converted is deleted, and a warning is logged. Rejoin it with <code>joinByExternalCommit</code>.</li>
+<li>A key package that can’t be converted is deleted, and a warning is logged. Check <code>getKeyPackages</code> after the upgrade
+and upload new key packages if needed.</li>
+</ul>
+</li>
+<li>
+<p>History secrets are encoded differently. <code>coreCryptoHistoryClient</code> in CoreCrypto 12 can’t read secrets made by
+CoreCrypto 11, and vice versa.</p>
+</li>
+<li>
+<p>A welcome or external join with a rejected credential now fails with “Rejected credential”, instead of an openmls
+validation error. A message that brings in such a credential is rejected with <code>UntrustedCredential</code>.</p>
+</li>
+<li>
+<p>Adding a member, or processing a welcome or external join, now fails with “client presented an invalid identity” if a
+credential has no identity CoreCrypto can read, such as an X509 certificate without a <code>wireapp://</code> client ID. A
+message that brings in such a credential is rejected with <code>MalformedCredential</code>. The old openmls fork rejected these
+credentials too, with an openmls error. A <code>wireapp://</code> client ID whose device ID isn’t hexadecimal, or doesn’t fit in
+64 bits, is now also unreadable. The old fork accepted it.</p>
+</li>
+<li>
+<p>Decrypting a commit the client sent itself, but cleared or lost, now merges it if it has no update path and no other
+commit is pending, instead of failing with <code>SelfCommitIgnored</code>. A commit that only adds members has no update path.
+Commits with an update path still fail with <code>SelfCommitIgnored</code>.</p>
+</li>
+<li>
+<p>A message that arrives too far behind its sender’s later messages to be decrypted is now rejected with
+<code>MessageEpochTooOld</code>, not <code>DuplicateMessage</code>, even when it’s from the current epoch. Then <code>messageEpoch</code> equals
+<code>groupEpoch</code>. CoreCrypto can’t tell whether it was decrypted before, so treat it as a message that couldn’t be
+decrypted rather than dropping it silently.</p>
 </li>
 </ul>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
