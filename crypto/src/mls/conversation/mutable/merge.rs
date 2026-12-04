@@ -25,8 +25,7 @@
 //! | 0 pend. Proposal  | ❌              | ✅              |
 //! | 1+ pend. Proposal | ❌              | ✅              |
 
-use openmls::prelude::LeafNode;
-use openmls_traits::{OpenMlsProvider as _, storage::StorageProvider as _};
+use openmls_traits::OpenMlsProvider as _;
 
 use super::{ConversationMut, Result};
 use crate::{KeystoreError, OpenMlsError, PendingStatus, RecursiveError, mls::conversation::Error};
@@ -38,22 +37,9 @@ impl ConversationMut {
             .mutate_group(async |provider, group, _| {
                 let was_pending = std::mem::replace(&mut group.pending_status, PendingStatus::Operational).is_pending();
 
-                // openmls keeps the leaf nodes of our own update proposals, and the encryption keypairs they use.
-                // Merging drops the leaf nodes but not their keypairs, so we delete those ourselves afterwards.
-                let storage = provider.storage();
-                let previous_own_leaf_nodes = storage
-                    .own_leaf_nodes::<_, LeafNode>(group.group_id())
-                    .map_err(KeystoreError::wrap("loading our own leaf nodes"))?;
-
                 group
                     .merge_pending_commit(provider)
                     .map_err(OpenMlsError::wrap("merging pending commit"))?;
-
-                for leaf_node in &previous_own_leaf_nodes {
-                    storage
-                        .delete_encryption_key_pair(leaf_node.encryption_key())
-                        .map_err(KeystoreError::wrap("deleting stored encryption keypair"))?;
-                }
 
                 Ok(was_pending)
             })
