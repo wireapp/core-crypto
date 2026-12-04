@@ -1,34 +1,5 @@
-use super::{ConversationMut, Error, Result};
-use crate::DecryptedMessage;
-
-impl ConversationMut {
-    /// Handle a commit of ours which the delivery service fanned back out to us.
-    ///
-    /// openmls compares it with our pending commit and tells us whether it matches.
-    pub(crate) async fn handle_own_commit(&mut self, matches_pending_commit: bool) -> Result<DecryptedMessage> {
-        if !matches_pending_commit {
-            return Err(if self.group().await.pending_commit().is_none() {
-                // This either means the DS replayed one of our commit OR we cleared a commit accepted by the DS
-                // In both cases, CoreCrypto cannot be of any help since it cannot decrypt self commits
-                // => deflect this case and let the caller handle it
-                Error::SelfCommitIgnored
-            } else {
-                // this would mean we created a commit that got accepted by the DS but we cleared it locally
-                // then somehow retried and created another commit. This is a manifest client error
-                // and should be identified as such
-                Error::ClearingPendingCommitError
-            });
-        }
-
-        // incoming is from ourselves and it's the same as the local pending commit
-        // => merge the pending commit & continue
-        self.merge_commit().await
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::super::error::Error;
     use crate::{CredentialRef, RejectionReason, test_utils::*};
 
     // If there’s a pending commit & it matches the incoming commit: mark pending commit as accepted
@@ -81,9 +52,8 @@ mod tests {
         .await
     }
 
-    // If there’s a pending commit & it does not match the self incoming commit: fail with dedicated error
     #[apply(all_cred_cipher)]
-    pub async fn should_succeed_when_incoming_commit_mismatches_pending_commit(case: TestContext) {
+    pub async fn should_reject_own_commit_when_a_different_commit_is_pending(case: TestContext) {
         let [alice] = case.sessions().await;
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
@@ -109,15 +79,16 @@ mod tests {
                 .await
                 .decrypt_message(&unmerged_commit.to_bytes().unwrap())
                 .await;
-            assert!(matches!(decrypt.unwrap_err(), Error::ClearingPendingCommitError));
+            assert!(matches!(
+                decrypt.unwrap().into_single_rejected(),
+                RejectionReason::OwnCommitDoesNotMatchPending
+            ));
         })
         .await
     }
 
-    // if there’s no pending commit & and the incoming commit originates from self: succeed by ignoring the incoming
-    // commit
     #[apply(all_cred_cipher)]
-    pub async fn should_ignore_self_incoming_commit_when_no_pending_commit(case: TestContext) {
+    pub async fn should_reject_own_commit_when_pending_commit_was_cleared(case: TestContext) {
         let [alice] = case.sessions().await;
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
@@ -134,8 +105,10 @@ mod tests {
             assert!(!conversation.has_pending_commit().await);
 
             let (_, decrypt_self) = commit_guard.notify_member_fallible(&alice).await;
-            // this means DS replayed the commit. In that case just ignore, we have already merged the commit anyway
-            assert!(matches!(decrypt_self.unwrap_err(), Error::SelfCommitIgnored));
+            assert!(matches!(
+                decrypt_self.unwrap().into_single_rejected(),
+                RejectionReason::OwnCommitWithoutPendingCommit
+            ));
         })
         .await
     }
@@ -173,7 +146,7 @@ mod tests {
         assert_eq!(conversation.members_counted_by(&alice).await, 2);
     }
 
-    // Like `should_succeed_when_incoming_commit_mismatches_pending_commit`, for a commit without an update path
+    // OpenMLS can stage a cleared commit without an update path even when a different commit is pending.
     #[apply(all_cred_cipher)]
     async fn a_cleared_own_commit_without_an_update_path_does_not_replace_the_pending_one(case: TestContext) {
         let [alice, bob, charlie] = case.sessions().await;
@@ -191,7 +164,10 @@ mod tests {
 
         let decrypt = conversation.guard().await.decrypt_message(&commit).await;
 
-        assert!(matches!(decrypt.unwrap_err(), Error::ClearingPendingCommitError));
+        assert!(matches!(
+            decrypt.unwrap().into_single_rejected(),
+            RejectionReason::OwnCommitDoesNotMatchPending
+        ));
         assert!(conversation.has_pending_commit().await);
     }
 
@@ -247,7 +223,7 @@ mod tests {
     }
 
     #[apply(all_cred_cipher)]
-    async fn should_succeed_when_incoming_commit_is_self_commit_but_was_lost(case: TestContext) {
+    async fn should_reject_own_commit_when_pending_commit_was_lost_in_a_crash(case: TestContext) {
         Box::pin(async move {
             let [mut alice, bob] = case.sessions().await;
             let conversation = case.create_conversation([&alice, &bob]).await;
@@ -269,26 +245,19 @@ mod tests {
             // Crash happens here; changes since the transaction commit are not persisted.
             alice.pretend_crash().await;
 
-            // ok, alice is back, and look: here's that commit that she made
-            alice
+            // Alice receives her own commit after restarting. See WPB-17464 for recovery without a pending commit.
+            let outcome = alice
                 .transaction
                 .conversation(&conversation_id)
                 .await
                 .unwrap()
                 .decrypt_message(&unmerged_commit)
                 .await
-                .unwrap_err();
-            //  .unwrap();
-            //
-            // We _want_ this case to work, and spent some effort attempting to make it work, but ultimately
-            // couldn't figure out how to make it work given the OpenMLS primitives available. Ref: [WPB-17464].
-            return;
-
-            #[expect(unreachable_code)]
-            {
-                // mls is still healthy and Alice and Bob can still chat
-                assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
-            }
+                .unwrap();
+            assert!(matches!(
+                outcome.into_single_rejected(),
+                RejectionReason::OwnCommitWithoutPendingCommit
+            ));
         })
         .await
     }

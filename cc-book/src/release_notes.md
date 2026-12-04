@@ -83,7 +83,7 @@
 
 - Decrypting a commit the client sent itself, but cleared or lost, now merges it if it has no update path and no other
   commit is pending, instead of failing with `SelfCommitIgnored`. A commit that only adds members has no update path.
-  Commits with an update path still fail with `SelfCommitIgnored`.
+  Commits with an update path will still be rejected.
 
 - A message that arrives too far behind its sender's later messages to be decrypted is now rejected with
   `MessageEpochTooOld`, not `DuplicateMessage`, even when it's from the current epoch. Then `messageEpoch` equals

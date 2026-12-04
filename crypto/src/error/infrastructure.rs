@@ -37,8 +37,6 @@ impl Infrastructural for crate::mls::conversation::Error {
             | Self::MissingExternalSenderExtension
             | Self::MissingGroupInfo
             | Self::PendingCommitNotFound
-            | Self::ClearingPendingCommitError
-            | Self::SelfCommitIgnored
             | Self::CallerError(_)
             | Self::OrphanWelcome
             | Self::DuplicateSignature { .. }

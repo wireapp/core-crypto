@@ -20,11 +20,7 @@ use crate::{
 pub(super) enum ProcessedMessage {
     Content(MlsProcessedMessage),
     /// A commit we sent ourselves, which the delivery service fanned back out to us.
-    #[from(skip)]
-    OwnCommit {
-        /// Whether it is the commit we have pending.
-        matches_pending_commit: bool,
-    },
+    OwnCommit,
     Deferred(DeferralReason),
     Rejected(RejectionReason),
 }
@@ -51,13 +47,11 @@ pub(super) async fn process_message(
                     Ok(_) if is_duplicate => Ok(RejectionReason::DuplicateMessage.into()),
                     // a private message of ours, which we can't decrypt: we have it already
                     Ok(processed) if matches!(processed.content(), ProcessedMessageContent::OwnPrivateMessage) => {
-                        Ok(RejectionReason::DuplicateMessage.into())
+                        Ok(RejectionReason::OwnPrivateMessage.into())
                     }
                     // openmls recognized our own pending commit
                     Ok(processed) if matches!(processed.content(), ProcessedMessageContent::OwnPendingCommit) => {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: true,
-                        })
+                        Ok(ProcessedMessage::OwnCommit)
                     }
                     // A commit of ours, while we have a different one pending. openmls only refuses such a commit
                     // when it has an update path, which it can't decrypt. Without one, it stages the commit as if
@@ -68,26 +62,35 @@ pub(super) async fn process_message(
                             && matches!(processed.content(), ProcessedMessageContent::StagedCommitMessage(_))
                             && matches!(processed.sender(), Sender::Member(sender) if *sender == own_leaf_index) =>
                     {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: false,
-                        })
+                        Ok(RejectionReason::OwnCommitDoesNotMatchPending.into())
                     }
                     // processing message went well
                     Ok(processed) => Ok(processed.into()),
 
                     // Attempt to unpack whether a message was too old, too new, or duplicate.
-                    // OpenMLS makes this surprisingly challenging!
-                    Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
-                        MessageDecryptionError::GenerationOutOfBound,
-                    ))) => {
-                        // This is an annoyance, but not wrong: OpenMLS knows whether the message was too old, too new,
-                        // or an actual duplicate. It emits a log line and flattens all three variants into this single
-                        // `GenerationOutOfBound` variant, so we can't tell what situation we're in at this level.
-                        // `DuplicateMessage` is more likely than the other two, so that's what we unpack here.
-                        Ok(RejectionReason::DuplicateMessage.into())
+
+                    // openmls says this both when it no longer has the secrets of the message's epoch, and when the
+                    // message is from the current epoch but too far behind the others from its sender. In the latter
+                    // case openmls no longer knows whether it decrypted the message, so we can't call it a duplicate:
+                    // that would hide a message which was lost.
+                    Err(ProcessMessageError::ValidationError(
+                        ValidationError::UnableToDecrypt(MessageDecryptionError::SecretTreeError(
+                            SecretTreeError::TooDistantInThePast,
+                        ))
+                        | ValidationError::NoPastEpochData,
+                    )) => Ok(RejectionReason::MessageEpochTooOld {
+                        message_epoch,
+                        group_epoch,
                     }
-                    // openmls deletes a message's secret once it has decrypted the message, so a secret it can't find
-                    // again means we have decrypted this message before.
+                    .into()),
+
+                    Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
+                        MessageDecryptionError::SecretTreeError(SecretTreeError::TooDistantInTheFuture),
+                    ))) => Ok(RejectionReason::UnbufferedFarFutureMessage {
+                        message_epoch,
+                        group_epoch,
+                    }
+                    .into()),
                     Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
                         MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
                     ))) => Ok(RejectionReason::DuplicateMessage.into()),
@@ -130,30 +133,17 @@ pub(super) async fn process_message(
                         }
                         .into())
                     }
-                    // openmls says this both when it no longer has the secrets of the message's epoch, and when the
-                    // message is from the current epoch but too far behind the others from its sender. In the latter
-                    // case openmls no longer knows whether it decrypted the message, so we can't call it a duplicate:
-                    // that would hide a message which was lost.
-                    Err(ProcessMessageError::ValidationError(
-                        ValidationError::UnableToDecrypt(MessageDecryptionError::SecretTreeError(
-                            SecretTreeError::TooDistantInThePast,
-                        ))
-                        | ValidationError::NoPastEpochData,
-                    )) => Ok(RejectionReason::MessageEpochTooOld {
-                        message_epoch,
-                        group_epoch,
-                    }
-                    .into()),
 
                     // other errors we care to unpack
                     Err(ProcessMessageError::InvalidCommit(StageCommitError::MissingProposal)) => {
                         Ok(ProcessedMessage::Deferred(DeferralReason::MissingProposal))
                     }
-                    // a commit of ours that isn't the one we have pending
                     Err(ProcessMessageError::InvalidCommit(StageCommitError::OwnCommitMismatch)) => {
-                        Ok(ProcessedMessage::OwnCommit {
-                            matches_pending_commit: false,
-                        })
+                        if has_pending_commit {
+                            Ok(RejectionReason::OwnCommitDoesNotMatchPending.into())
+                        } else {
+                            Ok(RejectionReason::OwnCommitWithoutPendingCommit.into())
+                        }
                     }
                     Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
                         MessageDecryptionError::AeadError,

@@ -11,7 +11,7 @@ pub enum RejectionReason {
     StaleCommit,
     /// This proposal is for an epoch which this conversation has already moved past.
     StaleProposal,
-    /// This message is from an epoch whose secrets are no longer available.
+    /// The message's epoch secrets are unavailable, or its sender generation fell out of the receive window.
     ///
     /// This includes transient messages from any epoch older than the current one.
     MessageEpochTooOld {
@@ -20,7 +20,7 @@ pub enum RejectionReason {
         /// Epoch of the group
         group_epoch: u64,
     },
-    /// This message is from an epoch too far in the future to buffer.
+    /// The message's epoch is too far ahead to buffer, or its sender generation exceeds the ratchet's forward limit.
     UnbufferedFarFutureMessage {
         /// Epoch of the message
         message_epoch: u64,
@@ -43,7 +43,7 @@ pub enum RejectionReason {
     InappropriateMessageBodyType,
     /// This message uses a protocol version we don't support.
     UnsupportedProtocolVersion,
-    /// This message uses a wire format which the conversation's wire format policy doesn't allow.
+    /// This message uses a wire format the conversation disallows or is an unencrypted application message.
     IncompatibleWireFormat,
     /// This message's signature doesn't match its sender's signature key.
     InvalidSignature,
@@ -73,6 +73,14 @@ pub enum RejectionReason {
     ///
     /// Either the commit is invalid, or our view of the conversation has diverged from the sender's.
     ConfirmationTagMismatch,
+    /// An incoming commit from this client requires local pending commit state that is missing.
+    OwnCommitWithoutPendingCommit,
+    /// The incoming private message identifies this client's leaf as the sender.
+    ///
+    /// OpenMLS skipped content decryption and signature verification.
+    OwnPrivateMessage,
+    /// The incoming commit was authored by this client, but a different commit is still pending locally.
+    OwnCommitDoesNotMatchPending,
 }
 
 impl From<CcRejectionReason> for RejectionReason {
@@ -120,6 +128,9 @@ impl From<CcRejectionReason> for RejectionReason {
             CcRejectionReason::UnauthorizedExternalSender => Self::UnauthorizedExternalSender,
             CcRejectionReason::UnsupportedProposalType => Self::UnsupportedProposalType,
             CcRejectionReason::ConfirmationTagMismatch => Self::ConfirmationTagMismatch,
+            CcRejectionReason::OwnCommitWithoutPendingCommit => Self::OwnCommitWithoutPendingCommit,
+            CcRejectionReason::OwnPrivateMessage => Self::OwnPrivateMessage,
+            CcRejectionReason::OwnCommitDoesNotMatchPending => Self::OwnCommitDoesNotMatchPending,
         }
     }
 }
