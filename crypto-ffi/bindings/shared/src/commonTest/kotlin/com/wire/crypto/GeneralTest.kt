@@ -3,13 +3,10 @@
 package com.wire.crypto
 
 import kotlinx.coroutines.test.runTest
-import kotlinx.io.files.Path
-import kotlinx.io.files.SystemFileSystem
 import testutils.MockMlsTransportSuccessProvider
-import testutils.deleteRecursively
+import testutils.databaseLocations
 import testutils.genClientId
 import testutils.genDatabaseKey
-import testutils.newTempDirectory
 import kotlin.test.*
 import kotlin.uuid.Uuid as KotlinUuid
 
@@ -38,24 +35,23 @@ class GeneralTest {
 }
 
 class DatabaseTest {
-    suspend fun <T> withDatabase(block: suspend (Path, DatabaseKey) -> T): T {
-        val tmpdir = newTempDirectory("cc-test-")
-        val path = Path(tmpdir, "keystore")
+    suspend fun <T> withDatabase(block: suspend (String, DatabaseKey) -> T): T {
+        val location = databaseLocations.new("cc-test-")
         val key = genDatabaseKey()
         return try {
-            block(path, key)
+            block(location.path, key)
         } finally {
-            deleteRecursively(tmpdir)
+            location.delete()
         }
     }
 
     @Test
     fun givenDatabase_getLocation_shouldSucceed() = runTest {
         withDatabase { path, key ->
-            val db = Database.open(path.toString(), key)
+            val db = Database.open(path, key)
             val location = db.getLocation()
             assertNotNull(location)
-            assertEquals(SystemFileSystem.resolve(path), SystemFileSystem.resolve(Path(location)))
+            assertTrue(databaseLocations.same(path, location), "expected $path, got $location")
             db.close()
         }
     }
@@ -63,20 +59,20 @@ class DatabaseTest {
     @Test
     fun givenDatabase_whenUsingSameNameAndKey_thenOpenShouldSucceed() = runTest {
         withDatabase { path, key ->
-            val db = Database.open(path.toString(), key)
+            val db = Database.open(path, key)
             db.close()
 
-            openDatabase(path.toString(), key).close()
+            openDatabase(path, key).close()
         }
     }
 
     @Test
     fun givenDatabase_whenUsingWrongKey_thenOpenShouldFail() = runTest {
         withDatabase { path, key ->
-            val db = Database.open(path.toString(), key)
+            val db = Database.open(path, key)
 
             val key2 = genDatabaseKey()
-            val exception = assertFailsWith<CoreCryptoException.Other> { Database.open(path.toString(), key2) }
+            val exception = assertFailsWith<CoreCryptoException.Other> { Database.open(path, key2) }
             // On iOS, the start of the file is left unencrypted, and while another connection has
             // the database open, a wrong key only shows when the database is written to.
             val messages = setOf("msg=file is not a database", "msg=attempt to write a readonly database")
@@ -95,11 +91,10 @@ class DatabaseKeyTest {
 
     @Test
     fun update_database_key_works() = runTest {
-        val tmpdir = newTempDirectory("cc-test-")
-        val path = Path(tmpdir, "keystore")
+        val location = databaseLocations.new("cc-test-")
         val oldKey = genDatabaseKey()
         val clientId = genClientId()
-        val db = openDatabase(path.toString(), oldKey)
+        val db = openDatabase(location.path, oldKey)
         var cc = CoreCrypto(db)
         val transport = MockMlsTransportSuccessProvider()
         cc.transaction { ctx ->
@@ -122,6 +117,6 @@ class DatabaseKeyTest {
         assertContentEquals(credentialRef1.publicKeyHash(), credentialRef2.publicKeyHash())
 
         db.close()
-        deleteRecursively(tmpdir)
+        location.delete()
     }
 }

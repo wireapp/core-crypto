@@ -5,7 +5,6 @@ package testutils
 import com.wire.crypto.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.io.files.Path
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.random.Random
@@ -183,7 +182,7 @@ suspend fun ccInit(
 
 // The benchmarks create databases from several threads.
 @OptIn(ExperimentalAtomicApi::class)
-private val databaseDirectories = AtomicReference(emptyList<Path>())
+private val databaseDeletions = AtomicReference(emptyList<() -> Unit>())
 
 @OptIn(ExperimentalAtomicApi::class)
 private val closeBeforeDeleting = AtomicReference(emptyList<() -> Unit>())
@@ -215,11 +214,10 @@ fun closeBeforeDeleting(close: () -> Unit) = closeBeforeDeleting.add(close)
 
 @OptIn(ExperimentalAtomicApi::class)
 suspend fun newDatabase(): Database {
-    val root = newTempDirectory("mls")
-    databaseDirectories.add(root)
-    val path = Path(root, "keystore-${randomIdentifier()}")
+    val location = databaseLocations.new("mls")
+    databaseDeletions.add(location.delete)
     val key = genDatabaseKey()
-    return openDatabase(path.toString(), key).also { closeBeforeDeleting(it::close) }
+    return openDatabase(location.path, key).also { closeBeforeDeleting(it::close) }
 }
 
 /** A [CoreCrypto] for [database], which [deleteDatabases] closes. */
@@ -230,22 +228,21 @@ suspend fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): P
     PkiEnvironment.new(hooks, database).also { closeBeforeDeleting(it::close) }
 
 /** The databases that exist at one point, so that [deleteDatabases] can keep them. */
-class DatabasesMark internal constructor(internal val closes: Int, internal val directories: Int)
+class DatabasesMark internal constructor(internal val closes: Int, internal val deletions: Int)
 
 /** Mark the databases that exist now. */
 @OptIn(ExperimentalAtomicApi::class)
-fun markDatabases() = DatabasesMark(closeBeforeDeleting.load().size, databaseDirectories.load().size)
+fun markDatabases() = DatabasesMark(closeBeforeDeleting.load().size, databaseDeletions.load().size)
 
 /**
- * Close what refers to the databases [newDatabase] has created since [since], and delete their
- * directories.
+ * Close what refers to the databases [newDatabase] has created since [since], and delete them.
  *
  * Only call this once nothing uses those databases anymore.
  */
 @OptIn(ExperimentalAtomicApi::class)
 fun deleteDatabases(since: DatabasesMark = DatabasesMark(0, 0)) {
     closeBeforeDeleting.removeFrom(since.closes).asReversed().forEach { it() }
-    databaseDirectories.removeFrom(since.directories).forEach(::deleteRecursively)
+    databaseDeletions.removeFrom(since.deletions).forEach { it() }
 }
 
 suspend fun createConversation(cc: CoreCrypto): ConversationId {
