@@ -116,8 +116,15 @@ fn settle(promise: Promise, code: VfsErrorCode) -> VfsResult<JsValue> {
     let deadline = Promise::new(&mut |_resolve, reject| {
         timer = set_timeout(&reject.bind1(&JsValue::NULL, &timeout).into(), WORKER_TIMEOUT_MS);
     });
+    log::debug!("suspending on OPFS worker request ({code:?})");
+    let started = web_time::Instant::now();
     let result = jspi_block_on_promise(&Promise::race(&Array::of2(&promise, &deadline)));
+    let elapsed = started.elapsed();
     clear_timeout(&timer);
+    log::debug!(
+        "resumed after OPFS worker request ({code:?}) in {elapsed:?}: {}",
+        if result.is_ok() { "ok" } else { "error" }
+    );
     result.map_err(|value| {
         if value == timeout {
             // Let the next request through.
