@@ -51,7 +51,7 @@ extern "C" {
 }
 
 /// How long a VFS callback waits for the worker before failing with an I/O error.
-const WORKER_TIMEOUT_MS: i32 = 2_000;
+const WORKER_TIMEOUT_MS: i32 = 5_000;
 
 static SQLITE: Mutex<()> = Mutex::new(());
 
