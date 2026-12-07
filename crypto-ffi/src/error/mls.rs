@@ -20,6 +20,13 @@ pub enum MlsError {
         "Although this Welcome seems valid, the local KeyPackage it references has already been deleted locally. Join this group with an external commit"
     )]
     OrphanWelcome,
+    /// A Welcome message is for the successor of a conversation, but the commit reinitializing that conversation
+    /// hasn't been processed yet.
+    ///
+    /// The byte vector is the raw ID of the conversation being reinitialized. Decrypt its pending messages, then
+    /// process the Welcome again.
+    #[error("The welcome is for the successor of a conversation which hasn't been reinitialized yet")]
+    PredecessorNotReinitialized { predecessor_id: Vec<u8> },
     #[error("Message rejected by the delivery service. Reason: {reason}")]
     MessageRejected { reason: String },
     #[error("One or several of your own credentials are invalid/revoked")]
