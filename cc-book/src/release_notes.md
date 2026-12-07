@@ -2,7 +2,7 @@
 
 ## CoreCrypto 11
 
-### v11.0.3 - 2026-12-02
+### v11.0.4 - 2026-12-02
 
 - Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
   unreadable values exists in the database.
