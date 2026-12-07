@@ -59,6 +59,7 @@ impl Infrastructural for crate::transaction_context::Error {
             | Self::ConversationAlreadyExists(_)
             | Self::ConversationNotFound(_)
             | Self::PendingConversation(_)
+            | Self::PredecessorNotReinitialized(_)
             | Self::CredentialStillInUse
             | Self::WrongCredential
             | Self::InvalidCredentials(_)

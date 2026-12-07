@@ -4,8 +4,8 @@ use core_crypto_keystore::{
     traits::EntityDatabaseMutation as _,
 };
 use openmls::{
-    group::{JoinBuilder, MlsGroup, ProcessedWelcome},
-    prelude::{Welcome, WelcomeError},
+    group::{JoinBuilder, MlsGroup, PendingResumingWelcome, StagedWelcome},
+    prelude::{ResumptionPskUsage, Welcome, WelcomeError},
 };
 
 use crate::{
@@ -118,14 +118,82 @@ impl TransactionContext {
         let inner = self.inner()?;
         let provider = mls_provider.with_transaction(inner.transaction());
 
-        let processed_welcome =
-            ProcessedWelcome::new_from_welcome(&provider, &join_config, welcome).map_err(welcome_error)?;
-        self.join_by_welcome(
-            &mls_provider,
-            JoinBuilder::new(&provider, processed_welcome),
-            configuration,
-        )
-        .await
+        let pending_welcome =
+            StagedWelcome::process_resuming_welcome(&provider, &join_config, welcome).map_err(welcome_error)?;
+        match pending_welcome.required_resumption_secret() {
+            Some(psk) if psk.usage() == ResumptionPskUsage::Reinit => {
+                let predecessor_id = ConversationId::from(psk.psk_group_id().as_slice());
+                self.join_successor(
+                    &mls_provider,
+                    &provider,
+                    pending_welcome,
+                    &predecessor_id,
+                    configuration,
+                )
+                .await
+            }
+            _ => {
+                let processed_welcome = pending_welcome.build(&provider).map_err(welcome_error)?;
+                self.join_by_welcome(
+                    &mls_provider,
+                    JoinBuilder::new(&provider, processed_welcome),
+                    configuration,
+                )
+                .await
+            }
+        }
+    }
+
+    /// Join the successor of a reinitialized conversation, then delete its predecessor.
+    ///
+    /// The successor mixes in a secret from its predecessor, which we have to supply. Its members may have new
+    /// credentials, e.g. to switch cipher suites, so we don't check that they match the predecessor's.
+    ///
+    /// The commit reinitializing the predecessor has to be processed first. Until then, this returns
+    /// [`Error::PredecessorNotReinitialized`], and the welcome can be processed again later.
+    async fn join_successor(
+        &self,
+        mls_provider: &MlsProvider,
+        provider: &MlsProviderRef<'_>,
+        pending_welcome: PendingResumingWelcome,
+        predecessor_id: &ConversationIdRef,
+        configuration: ConversationConfiguration,
+    ) -> Result<ConversationMut> {
+        let mut predecessor = self.conversation(predecessor_id).await?;
+        let proposal = predecessor
+            .reinit_proposal()
+            .await
+            .map_err(RecursiveError::context(
+                "loading the reinit proposal of the predecessor",
+            ))?
+            .ok_or_else(|| Error::PredecessorNotReinitialized(predecessor_id.to_owned()))?;
+        let reinit_info = predecessor
+            .group()
+            .await
+            .reinit_info(proposal)
+            .ok_or(ConversationError::MlsGroupInvalidState(
+                "a conversation which committed to a reinit must be suspended",
+            ))
+            .map_err(RecursiveError::context("exporting the reinit info of the predecessor"))?;
+        let join_builder = pending_welcome
+            .build_from_reinit(provider, reinit_info)
+            .map_err(welcome_error)?
+            .check_members(false);
+
+        // Join and delete in one savepoint, so if deleting the predecessor fails, we don't keep the successor either.
+        self.inner()?
+            .with_savepoint(
+                "join_successor",
+                async || {
+                    let conversation = self.join_by_welcome(mls_provider, join_builder, configuration).await?;
+                    predecessor.wipe().await.map_err(RecursiveError::context(
+                        "deleting the predecessor of a reinitialized conversation",
+                    ))?;
+                    Ok(conversation)
+                },
+                Error::savepoint,
+            )
+            .await
     }
 
     /// Join the group a welcome is for.
