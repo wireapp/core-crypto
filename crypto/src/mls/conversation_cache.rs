@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use core_crypto_keystore::{
     Transaction,
-    entities::PersistedMlsGroup,
+    entities::{PersistedMlsGroup, StoredReInitProposal},
     traits::{EntityDeleteBorrowed, FetchFromDatabase},
 };
 use schnellru::{ByLength, LruMap};
@@ -19,7 +19,7 @@ use crate::{
 ///
 /// On a cache miss, [`Self::get_or_fetch`] loads the persisted MLS group state
 /// from the keystore and deserialises it. Persisted-but-inactive groups are
-/// treated as missing.
+/// treated as missing, unless a reinit suspended them.
 ///
 /// **Rollback invariant:** because the cache outlives any single transaction,
 /// [`Self::clear`] must be called when a transaction is rolled back. Otherwise,
@@ -63,7 +63,16 @@ impl ConversationCache {
             return Ok(None);
         };
 
-        if !conversation.group().await.is_active() {
+        // A group suspended by a reinit is inactive too, but it's still needed to create or join its successor.
+        if !conversation.group().await.is_active()
+            && transaction
+                .get_borrowed::<StoredReInitProposal>(id.keystore())
+                .await
+                .map_err(KeystoreError::wrap(
+                    "finding the reinit proposal of an inactive conversation",
+                ))?
+                .is_none()
+        {
             PersistedMlsGroup::delete_borrowed(transaction, id.keystore())
                 .map_err(KeystoreError::wrap("deleting inactive conversation from keystore"))?;
             return Ok(None);
