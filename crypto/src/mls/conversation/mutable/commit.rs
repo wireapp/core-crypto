@@ -325,9 +325,10 @@ impl ConversationMut {
 
     pub(crate) async fn commit_inline_proposals(
         &mut self,
-        proposals: Vec<openmls::prelude::Proposal>,
+        proposals: impl IntoIterator<Item = Proposal>,
     ) -> Result<Option<CommitBundle>> {
-        if proposals.is_empty() {
+        let mut proposals = proposals.into_iter().peekable();
+        if proposals.peek().is_none() {
             return Ok(None);
         }
 
