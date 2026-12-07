@@ -2,7 +2,6 @@
 
 package com.wire.crypto
 
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import testutils.deleteDatabases
 import testutils.newCoreCrypto
@@ -51,10 +50,10 @@ internal class ProteusClientTest {
     @AfterTest
     fun deleteTestDatabases() = deleteDatabases()
 
-    private fun newProteusClient(): CoreCrypto = runBlocking {
+    private suspend fun newProteusClient(): CoreCrypto {
         val cc = newCoreCrypto(newDatabase())
         cc.transaction { it.proteusInit() }
-        cc
+        return cc
     }
 
     @Test
