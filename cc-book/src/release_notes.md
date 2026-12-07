@@ -2,6 +2,10 @@
 
 ## CoreCrypto 11
 
+### v11.0.4 - 2026-12-02
+
+- Browser: fix index creation to fail during legacy idb migrations.
+
 ### v11.0.3 - 2026-12-02
 
 - Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
