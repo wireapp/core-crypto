@@ -72,5 +72,9 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
             "queueing epoch change notice handling staged commit",
         ))?;
 
-    Ok(DecryptedMessage::Commit(Commit { is_active, identity }).into())
+    let decrypted = match reinit_proposal {
+        Some(reinit_proposal) => conversation.reinit_message(&reinit_proposal, identity),
+        None => DecryptedMessage::Commit(Commit { is_active, identity }),
+    };
+    Ok(decrypted.into())
 }

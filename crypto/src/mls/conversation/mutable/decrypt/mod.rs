@@ -32,7 +32,7 @@ use openmls::{
 
 pub(in crate::mls::conversation) use self::incoming_message::{IncomingMessage, ParsedMessage};
 pub use self::outputs::{
-    Commit, DecryptedBytes, DecryptedMessage, DecryptionOutcome, DeferralReason, Proposal, RejectionReason,
+    Commit, DecryptedBytes, DecryptedMessage, DecryptionOutcome, DeferralReason, Proposal, ReInit, RejectionReason,
 };
 use self::{
     outputs::Effect,
@@ -154,6 +154,9 @@ impl ConversationMut {
                     is_active: commit.is_active,
                 },
                 DecryptionOutcome::Decrypted(DecryptedMessage::Proposal(_)) => Effect::ProposalStored,
+                // The conversation is suspended, so no message can arrive for its new epoch, and there's nothing to
+                // replay. Nor must it be wiped: the successor still needs it.
+                DecryptionOutcome::Decrypted(DecryptedMessage::ReInit(_)) => Effect::None,
                 _ => Effect::None,
             };
 

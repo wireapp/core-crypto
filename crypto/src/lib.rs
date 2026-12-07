@@ -63,7 +63,7 @@ pub use crate::{
         conversation::{
             Commit, CommitBundle, ConversationConfiguration, ConversationId, DecryptedBytes, DecryptedMessage,
             DecryptionOutcome, DeferralReason, GroupInfoBundle, GroupInfoEncryptionType, GroupInfoPayload,
-            PendingStatus, Proposal, RatchetTreeType, RejectionReason, WirePolicy,
+            PendingStatus, Proposal, RatchetTreeType, ReInit, RejectionReason, WirePolicy,
         },
         credential::{
             Credential, CredentialRef, CredentialType, FindFilters as CredentialFindFilters, x509::CertificateBundle,

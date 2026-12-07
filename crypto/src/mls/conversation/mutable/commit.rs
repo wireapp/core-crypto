@@ -39,13 +39,13 @@ impl ConversationMut {
         self.merge_commit().await.map(|_| ())
     }
 
-    /// Merge the pending commit, returning the [`Commit`] produced.
+    /// Merge the pending commit, returning the [`Commit`] or [`ReInit`][crate::ReInit] produced.
     ///
     /// This adapts [Self::commit_accepted] to return a type compatible with
     /// [crate::mls::conversation::ConversationMut::decrypt_message], and also
     /// ensures that the epoch change is propagated.
     pub(crate) async fn merge_commit(&mut self) -> Result<DecryptedMessage> {
-        self.commit_accepted().await?;
+        let reinit_proposal = self.commit_accepted().await?;
 
         self.tx_context
             .queue_epoch_changed(self.id.clone(), self.epoch().await)
@@ -69,10 +69,13 @@ impl ConversationMut {
             .await
             .map_err(RecursiveError::context("extracting identity"))?;
 
-        let decrypted_message = DecryptedMessage::Commit(Commit {
-            is_active: self.group().await.is_active(),
-            identity,
-        });
+        let decrypted_message = match reinit_proposal {
+            Some(reinit_proposal) => self.reinit_message(&reinit_proposal, identity),
+            None => DecryptedMessage::Commit(Commit {
+                is_active: group.is_active(),
+                identity,
+            }),
+        };
 
         Ok(decrypted_message)
     }

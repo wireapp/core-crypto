@@ -1,4 +1,4 @@
-use crate::{ClientId, TlsCodecError, WireIdentity};
+use crate::{CipherSuite, ClientId, ConversationId, TlsCodecError, WireIdentity};
 
 /// Decrypted Bytes
 #[derive(Debug)]
@@ -29,6 +29,22 @@ pub struct Commit {
     pub identity: WireIdentity,
 }
 
+/// The data relevant after a commit reinitializing the conversation was processed.
+///
+/// The conversation is suspended: it can't be used any more, and waits for its successor. Join the successor when its
+/// welcome arrives. If you committed the reinit, create the successor instead.
+#[derive(Debug)]
+pub struct ReInit {
+    /// The id of the conversation that committed to reinit.
+    pub old_conversation_id: ConversationId,
+    /// The id of the conversation's successor.
+    pub new_conversation_id: ConversationId,
+    /// The cipher suite of the conversation's successor.
+    pub cipher_suite: CipherSuite,
+    /// Identity claims present in the sender credential
+    pub identity: WireIdentity,
+}
+
 /// Represents the items a consumer might require after decrypting a message.
 #[derive(Debug, enum_as_inner::EnumAsInner)]
 pub enum DecryptedMessage {
@@ -36,6 +52,8 @@ pub enum DecryptedMessage {
     ApplicationMessage(DecryptedBytes),
     /// The decrypted message is a commit.
     Commit(Commit),
+    /// The decrypted message is a commit which reinitializes the conversation.
+    ReInit(ReInit),
     /// The decrypted message is a proposal.
     Proposal(Proposal),
     /// The decrypted message is a transient message.
@@ -55,6 +73,7 @@ impl DecryptedMessage {
             | DecryptedMessage::TransientTargeted(decrypted_bytes)
             | DecryptedMessage::PersistedTargeted(decrypted_bytes) => &decrypted_bytes.identity,
             DecryptedMessage::Commit(commit) => &commit.identity,
+            DecryptedMessage::ReInit(reinit) => &reinit.identity,
             DecryptedMessage::Proposal(proposal) => &proposal.identity,
         }
     }

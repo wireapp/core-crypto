@@ -8,7 +8,7 @@ use openmls::prelude::ReInitProposal;
 use tls_codec::Serialize as _;
 
 use super::{ConversationMut, Result};
-use crate::{KeystoreError, RecursiveError, TlsCodecError};
+use crate::{ConversationId, DecryptedMessage, KeystoreError, ReInit, RecursiveError, TlsCodecError, WireIdentity};
 
 impl ConversationMut {
     /// Store the ReInit proposal this conversation committed to.
@@ -27,5 +27,15 @@ impl ConversationMut {
         .save(inner.transaction())
         .map_err(KeystoreError::wrap("storing reinit proposal"))?;
         Ok(())
+    }
+
+    /// What decrypting a commit to `proposal` produces.
+    pub(super) fn reinit_message(&self, proposal: &ReInitProposal, identity: WireIdentity) -> DecryptedMessage {
+        DecryptedMessage::ReInit(ReInit {
+            old_conversation_id: self.id.clone(),
+            new_conversation_id: ConversationId::from(proposal.group_id().as_slice()),
+            cipher_suite: proposal.ciphersuite().into(),
+            identity,
+        })
     }
 }
