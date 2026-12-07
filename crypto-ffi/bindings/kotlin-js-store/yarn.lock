@@ -115,15 +115,15 @@
   dependencies:
     "@types/node" "*"
 
-"@ubjs/core@0.31.0-7":
-  version "0.31.0-7"
-  resolved "https://registry.yarnpkg.com/@ubjs/core/-/core-0.31.0-7.tgz#d1ce496c78963f656e9c8a6f917a1f34799a7dde"
-  integrity sha512-a9EqpoYlMpnjvE8H8COIvM7jBDJEi6KC/7MZQakbq9RZlX7ex8wjlCQIp51HGWIRAOuxCo9MOcmm+RQ4c8cfbw==
+"@ubjs/core@0.31.0-8":
+  version "0.31.0-8"
+  resolved "https://registry.yarnpkg.com/@ubjs/core/-/core-0.31.0-8.tgz#1405966ac036b1d6bc5969397cf7386790f5a99a"
+  integrity sha512-jkCckXuDkjX8PUlNRAHg5JzvqzKKZVx9Qxk3s+tVbeuycqdtQYXVdXQse/yJxY4mQjGQzl30+t4jNeDbiDrQ5A==
 
-"@ubjs/wasm@0.31.0-7":
-  version "0.31.0-7"
-  resolved "https://registry.yarnpkg.com/@ubjs/wasm/-/wasm-0.31.0-7.tgz#711fd4ed18bf5d18bc2a1c5bf7e1cb17006f21e5"
-  integrity sha512-woRooAeDv8h0WAZS3mkHjcs4wyOB3mKqIuegqu25ZcSyY2Qt8K7nntrYyRPM4LdblCYlwAwi0g0oRoI2yTLUwA==
+"@ubjs/wasm@0.31.0-8":
+  version "0.31.0-8"
+  resolved "https://registry.yarnpkg.com/@ubjs/wasm/-/wasm-0.31.0-8.tgz#f6601a650ce7b65eb79103976b5f1a9ab3e2a498"
+  integrity sha512-wCG3Kzm1/E00x/yRWWNw8yOItocz1KrWJAdkbIMHNKdmhO+nJs7YkPg6fE1q9zVjyU0KioX7QknJpyQo5e5r7A==
 
 "@webassemblyjs/ast@1.14.1", "@webassemblyjs/ast@^1.14.1":
   version "1.14.1"
