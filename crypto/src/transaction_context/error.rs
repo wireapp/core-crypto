@@ -21,6 +21,9 @@ pub enum Error {
     ConversationNotFound(ConversationId),
     #[error("The conversation with the specified id is pending")]
     PendingConversation(ConversationId),
+    /// A welcome is for the successor of this conversation, but we haven't processed the commit reinitializing it yet
+    #[error("The welcome is for the successor of a conversation which hasn't been reinitialized yet")]
+    PredecessorNotReinitialized(ConversationId),
     #[error("Proteus client hasn't been initialized")]
     ProteusNotInitialized,
     #[error("PKI Environment must be set before calling this function")]
