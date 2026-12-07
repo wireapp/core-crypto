@@ -421,6 +421,50 @@ class MLSTest {
     }
 
     @Test
+    fun reinitConversation_should_move_members_to_a_successor_in_the_new_cipher_suite() = runTest {
+        val newCipherSuite = CipherSuite.MLS_128_MLKEM768X25519_AES128GCM_SHA256_ED25519
+        val aliceId = genClientId()
+        val alice = ccInit(CcInitOptions(clientId = aliceId))
+        val bobId = genClientId()
+        val bob = ccInit(CcInitOptions(clientId = bobId))
+        val conversationId = createConversation(bob)
+        invite(bob, alice, conversationId)
+
+        val newConversationId = genConversationId()
+        bob.transaction { ctx -> ctx.reinitConversation(conversationId, newConversationId, newCipherSuite) }
+        val commit = MockMlsTransportSuccessProvider.getInstance().getLatestCommit()
+
+        val reinit = alice.transaction { ctx -> ctx.decryptMessage(conversationId, commit).singleDecrypted() }
+        assertIs<DecryptedMessage.ReInit>(reinit)
+        assertEquals(newConversationId, reinit.newConversationId)
+        assertEquals(newCipherSuite, reinit.cipherSuite)
+
+        val aliceKeyPackage = alice.transaction { ctx ->
+            val credentialRef = ctx.addCredential(Credential.basic(newCipherSuite, aliceId))
+            ctx.generateKeyPackage(credentialRef)
+        }
+        val successorId = bob.transaction { ctx ->
+            val credentialRef = ctx.addCredential(Credential.basic(newCipherSuite, bobId))
+            ctx.completeConversationReinit(conversationId, credentialRef, listOf(aliceKeyPackage))
+        }
+        assertEquals(newConversationId, successorId)
+
+        val welcome = MockMlsTransportSuccessProvider.getInstance().getLatestWelcome()
+        val joinedId = alice.transaction { ctx -> ctx.processWelcomeMessage(welcome) }
+        assertEquals(newConversationId, joinedId)
+
+        for (member in listOf(alice, bob)) {
+            assertFalse(member.transaction { ctx -> ctx.conversationExists(conversationId) })
+            assertEquals(newCipherSuite, member.transaction { ctx -> ctx.conversationCipherSuite(newConversationId) })
+        }
+
+        val message = "Hello successor".toByteArray()
+        val ciphertext = alice.transaction { ctx -> ctx.encryptMessage(newConversationId, message) }
+        val decrypted = bob.transaction { ctx -> ctx.decryptMessage(newConversationId, ciphertext).singleDecrypted() }
+        assertContentEquals(message, assertIs<DecryptedMessage.ApplicationMessage>(decrypted).plaintext)
+    }
+
+    @Test
     fun givenTransactionRunsSuccessfully_thenShouldBeAbleToFinishOtherTransactions() = runTest {
         val coreCrypto = ccInit(CcInitOptions(mode = CcInitOptions.Mode.WithoutBasicCredential))
         val someWork = Job()
