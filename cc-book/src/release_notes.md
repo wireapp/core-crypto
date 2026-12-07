@@ -2,6 +2,10 @@
 
 ## CoreCrypto 11
 
+### v11.0.5 - 2026-12-07
+
+- Browser: add logs when suspending on/returning from the opfs vfs worker
+
 ### v11.0.4 - 2026-12-02
 
 - Browser: fix index creation to fail during legacy idb migrations.
