@@ -690,9 +690,6 @@ $dokka.location:com.wire.crypto/MlsException.Other///PointingToDeclaration/-cor
 $dokka.location:com.wire.crypto/MlsException.Other/Other/#kotlin.String/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/-other.html
 $dokka.location:com.wire.crypto/MlsException.Other/message/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/message.html
 $dokka.location:com.wire.crypto/MlsException.Other/msg/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/msg.html
-$dokka.location:com.wire.crypto/MlsException.SelfCommitIgnored///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-self-commit-ignored/index.html
-$dokka.location:com.wire.crypto/MlsException.SelfCommitIgnored/SelfCommitIgnored/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-self-commit-ignored/-self-commit-ignored.html
-$dokka.location:com.wire.crypto/MlsException.SelfCommitIgnored/message/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-self-commit-ignored/message.html
 $dokka.location:com.wire.crypto/MlsException///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/index.html
 $dokka.location:com.wire.crypto/MlsGroupInfoEncryptionType.Companion///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-group-info-encryption-type/-companion/index.html
 $dokka.location:com.wire.crypto/MlsGroupInfoEncryptionType.JWE_ENCRYPTED///PointingToDeclaration/{"org.jetbrains.dokka.links.EnumEntryDRIExtra":{"key":"org.jetbrains.dokka.links.EnumEntryDRIExtra"}}-core-crypto/com.wire.crypto/-mls-group-info-encryption-type/-j-w-e_-e-n-c-r-y-p-t-e-d/index.html
@@ -807,6 +804,9 @@ $dokka.location:com.wire.crypto/RejectionReason.MessageEpochTooOld///PointingToD
 $dokka.location:com.wire.crypto/RejectionReason.MessageEpochTooOld/MessageEpochTooOld/#kotlin.ULong#kotlin.ULong/PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-message-epoch-too-old/-message-epoch-too-old.html
 $dokka.location:com.wire.crypto/RejectionReason.MessageEpochTooOld/groupEpoch/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-message-epoch-too-old/group-epoch.html
 $dokka.location:com.wire.crypto/RejectionReason.MessageEpochTooOld/messageEpoch/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-message-epoch-too-old/message-epoch.html
+$dokka.location:com.wire.crypto/RejectionReason.OwnCommitDoesNotMatchPending///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-own-commit-does-not-match-pending/index.html
+$dokka.location:com.wire.crypto/RejectionReason.OwnCommitWithoutPendingCommit///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-own-commit-without-pending-commit/index.html
+$dokka.location:com.wire.crypto/RejectionReason.OwnPrivateMessage///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-own-private-message/index.html
 $dokka.location:com.wire.crypto/RejectionReason.StaleCommit///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-stale-commit/index.html
 $dokka.location:com.wire.crypto/RejectionReason.StaleProposal///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-stale-proposal/index.html
 $dokka.location:com.wire.crypto/RejectionReason.UnauthorizedExternalSender///PointingToDeclaration/-core-crypto/com.wire.crypto/-rejection-reason/-unauthorized-external-sender/index.html

@@ -499,7 +499,7 @@
                     <section class="section">
                       <div class="pointer"></div>
                       <div class="abstract">
-                        <p>This message is from an epoch whose secrets are no longer available.</p>
+                        <p>The message&rsquo;s epoch secrets are unavailable, or its sender generation fell out of the receive window.</p>
 
 <p>This includes transient messages from any epoch older than the current one.</p>
 
@@ -535,7 +535,7 @@
                     <section class="section">
                       <div class="pointer"></div>
                       <div class="abstract">
-                        <p>This message is from an epoch too far in the future to buffer.</p>
+                        <p>The message&rsquo;s epoch is too far ahead to buffer, or its sender generation exceeds the ratchet&rsquo;s forward limit.</p>
 
                       </div>
                       <div class="declaration">
@@ -686,7 +686,7 @@
                     <section class="section">
                       <div class="pointer"></div>
                       <div class="abstract">
-                        <p>This message uses a wire format which the conversation&rsquo;s wire format policy doesn&rsquo;t allow.</p>
+                        <p>This message uses a wire format the conversation disallows or is an unencrypted application message.</p>
 
                       </div>
                       <div class="declaration">
@@ -974,6 +974,89 @@
                         <div class="language">
                           <p class="aside-title">Swift</p>
                           <pre class="highlight swift"><code><span class="k">case</span> <span class="n">confirmationTagMismatch</span></code></pre>
+
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </li>
+                <li class="item">
+                  <div>
+                    <code>
+                    <a name="/s:20WireCoreCryptoUniffi15RejectionReasonO023ownCommitWithoutPendingH0yA2CmF"></a>
+                    <a name="//apple_ref/swift/Element/ownCommitWithoutPendingCommit" class="dashAnchor"></a>
+                    <a class="token" href="#/s:20WireCoreCryptoUniffi15RejectionReasonO023ownCommitWithoutPendingH0yA2CmF">ownCommitWithoutPendingCommit</a>
+                    </code>
+                  </div>
+                  <div class="height-container">
+                    <div class="pointer-container"></div>
+                    <section class="section">
+                      <div class="pointer"></div>
+                      <div class="abstract">
+                        <p>An incoming commit from this client requires local pending commit state that is missing.</p>
+
+                      </div>
+                      <div class="declaration">
+                        <h4>Declaration</h4>
+                        <div class="language">
+                          <p class="aside-title">Swift</p>
+                          <pre class="highlight swift"><code><span class="k">case</span> <span class="n">ownCommitWithoutPendingCommit</span></code></pre>
+
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </li>
+                <li class="item">
+                  <div>
+                    <code>
+                    <a name="/s:20WireCoreCryptoUniffi15RejectionReasonO17ownPrivateMessageyA2CmF"></a>
+                    <a name="//apple_ref/swift/Element/ownPrivateMessage" class="dashAnchor"></a>
+                    <a class="token" href="#/s:20WireCoreCryptoUniffi15RejectionReasonO17ownPrivateMessageyA2CmF">ownPrivateMessage</a>
+                    </code>
+                  </div>
+                  <div class="height-container">
+                    <div class="pointer-container"></div>
+                    <section class="section">
+                      <div class="pointer"></div>
+                      <div class="abstract">
+                        <p>The incoming private message identifies this client&rsquo;s leaf as the sender.</p>
+
+<p>OpenMLS skipped content decryption and signature verification.</p>
+
+                      </div>
+                      <div class="declaration">
+                        <h4>Declaration</h4>
+                        <div class="language">
+                          <p class="aside-title">Swift</p>
+                          <pre class="highlight swift"><code><span class="k">case</span> <span class="n">ownPrivateMessage</span></code></pre>
+
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </li>
+                <li class="item">
+                  <div>
+                    <code>
+                    <a name="/s:20WireCoreCryptoUniffi15RejectionReasonO28ownCommitDoesNotMatchPendingyA2CmF"></a>
+                    <a name="//apple_ref/swift/Element/ownCommitDoesNotMatchPending" class="dashAnchor"></a>
+                    <a class="token" href="#/s:20WireCoreCryptoUniffi15RejectionReasonO28ownCommitDoesNotMatchPendingyA2CmF">ownCommitDoesNotMatchPending</a>
+                    </code>
+                  </div>
+                  <div class="height-container">
+                    <div class="pointer-container"></div>
+                    <section class="section">
+                      <div class="pointer"></div>
+                      <div class="abstract">
+                        <p>The incoming commit was authored by this client, but a different commit is still pending locally.</p>
+
+                      </div>
+                      <div class="declaration">
+                        <h4>Declaration</h4>
+                        <div class="language">
+                          <p class="aside-title">Swift</p>
+                          <pre class="highlight swift"><code><span class="k">case</span> <span class="n">ownCommitDoesNotMatchPending</span></code></pre>
 
                         </div>
                       </div>
