@@ -4,13 +4,16 @@ use std::{borrow::Borrow, collections::HashMap};
 
 use openmls::{
     group::CommitMessageBundle,
-    prelude::{CredentialWithKey, KeyPackage, KeyPackageIn, LeafNodeParameters, NewSignerBundle},
+    prelude::{
+        CredentialWithKey, KeyPackage, KeyPackageIn, LeafNodeParameters, NewSignerBundle, Proposal, ReInitProposal,
+    },
 };
 use openmls_traits::OpenMlsProvider as _;
 
 use super::history_sharing::HistoryClientUpdateOutcome;
 use crate::{
-    ClientId, ClientIdRef, Commit, CredentialRef, DecryptedMessage, GroupInfoBundle, OpenMlsError, RecursiveError,
+    CipherSuite, ClientId, ClientIdRef, Commit, ConversationConfiguration, ConversationId, CredentialRef,
+    DecryptedMessage, GroupInfoBundle, OpenMlsError, RecursiveError,
     mls::{
         conversation::{ConversationMut, Error, Result, commit::CommitBundle},
         credential::{
@@ -351,5 +354,50 @@ impl ConversationMut {
         })
         .await
         .map(Some)
+    }
+
+    /// Reinit the conversation. To switch cipher suites, provide a `cipher_suite` other than the current one.
+    ///
+    /// The successor keeps this conversation's external senders, so if there are any, `cipher_suite` must use the
+    /// same signature scheme as the current one.
+    pub async fn reinit(&mut self, new_id: ConversationId, cipher_suite: CipherSuite) -> Result<()> {
+        // This conversation exists too, so this also refuses its own id. Once the commit is sent, nobody could create
+        // or join a successor with an id that's taken, and the conversation would stay suspended.
+        if self
+            .tx_context
+            .conversation_exists(&new_id, None)
+            .await
+            .map_err(RecursiveError::transaction(
+                "checking whether the successor's id is taken",
+            ))?
+        {
+            return Err(Error::CallerError(
+                "the successor's id is taken by an existing conversation",
+            ));
+        }
+
+        let reinit_proposal = {
+            let group = self.group().await;
+            let extensions = group.public_group().group_context().extensions().clone();
+            // The successor keeps these extensions, so its external senders keep their keys. Those only verify in
+            // the signature scheme they were made for.
+            if extensions.external_senders().is_some_and(|senders| !senders.is_empty())
+                && cipher_suite.signature_algorithm() != group.ciphersuite().signature_algorithm()
+            {
+                return Err(Error::CallerError(
+                    "a conversation with external senders can't be reinitialized to another signature scheme",
+                ));
+            }
+
+            let version = ConversationConfiguration::DEFAULT_PROTOCOL_VERSION;
+            let group_id = openmls::group::GroupId::from_slice(new_id.as_ref().as_ref());
+            ReInitProposal::new(group_id, version, *cipher_suite, extensions)
+        };
+
+        let commit_bundle = self
+            .commit_inline_proposals([Proposal::re_init(reinit_proposal)])
+            .await?
+            .expect("we passed a proposal, so there is a commit");
+        self.send_and_merge_commit(commit_bundle).await
     }
 }
