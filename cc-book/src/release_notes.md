@@ -2,6 +2,11 @@
 
 ## CoreCrypto 11
 
+### v11.0.5 - 2026-12-07
+
+- Browser: add logs when suspending on/returning from the opfs vfs worker
+- Browser: increase the opfs vfs worker timeout from 2s to 5s
+
 ### v11.0.4 - 2026-12-02
 
 - Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
