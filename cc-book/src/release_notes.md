@@ -3,7 +3,23 @@
 ## Unreleased
 
 - `wipeConversation` now also wipes pending conversations instead of erroring if the conversation happens to be pending.
+
 - There exists a new top-level function `supportedCipherSuites` exposing the list of supported cipher suites.
+
+- `DecryptedMessage` has a new variant, `ReInit`. A commit that reinitializes a conversation, for example to switch
+  cipher suites, decrypts to it instead of `Commit`. It carries the ID and cipher suite of the conversation's successor.
+  The old conversation can't be used any more; join the successor when its welcome arrives. If you match exhaustively on
+  `DecryptedMessage`, handle the new variant.
+
+- Conversations can be reinitialized, for example to switch cipher suites. `reinitConversation` sends the reinit commit
+  and suspends the conversation. Commit that transaction, then call `completeConversationReinit` in a new one with a
+  credential and a key package for every other member in the new cipher suite. It creates the successor, sends the
+  welcome, and deletes the old conversation. The successor keeps the conversation's external senders, so a conversation
+  with external senders can only be reinitialized to a cipher suite with the same signature scheme.
+
+- `MlsError` has a new variant, `PredecessorNotReinitialized`. `processWelcomeMessage` raises it for a welcome to the
+  successor of a conversation whose reinit commit hasn't been decrypted yet. Keep the welcome, decrypt the pending
+  messages of the old conversation, then process the welcome again.
 
 ### Bug fixes
 
