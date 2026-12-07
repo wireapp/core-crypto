@@ -136,7 +136,8 @@ mod tests_impl {
         CryptoKeystoreError, Transactionlike,
         entities::{
             InboxMessage, PersistedMlsGroup, StoredCredential, StoredCredentialPk, StoredEpochEncryptionKeypair,
-            StoredHpkePrivateKey, StoredKeyPackage, TargetedMessageRxCounter, TransientMessageRxCounter,
+            StoredHpkePrivateKey, StoredKeyPackage, StoredReInitProposal, TargetedMessageRxCounter,
+            TransientMessageRxCounter,
         },
         traits::{
             Entity, EntityDatabaseMutation, EntityDeleteBorrowed, EntityGetBorrowed, FetchFromDatabase as _,
@@ -237,6 +238,9 @@ mod tests_impl {
                 Some(conversation_id.clone())
             },
             TransientMessageRxCounter { conversation_id, .. } => {
+                Some(conversation_id.clone())
+            },
+            StoredReInitProposal { conversation_id, .. } => {
                 Some(conversation_id.clone())
             },
             StoredEpochEncryptionKeypair { conversation_id, .. } => {
@@ -344,6 +348,9 @@ mod tests_impl {
                 Some(conversation_id.clone())
             },
             TransientMessageRxCounter { conversation_id, .. } => {
+                Some(conversation_id.clone())
+            },
+            StoredReInitProposal { conversation_id, .. } => {
                 Some(conversation_id.clone())
             },
             StoredEpochEncryptionKeypair { conversation_id, .. } => {
@@ -510,6 +517,9 @@ mod tests_impl {
                 TransientMessageRxCounter { conversation_id, .. } => {
                     Some(conversation_id.clone())
                 },
+                StoredReInitProposal { conversation_id, .. } => {
+                    Some(conversation_id.clone())
+                },
                 StoredEpochEncryptionKeypair { conversation_id, .. } => {
                     Some(conversation_id.clone())
                 },
@@ -562,6 +572,7 @@ mod tests {
     test_for_entity!(test_persisted_mls_group, PersistedMlsGroup);
     test_for_entity!(test_targeted_message_rx_counter, TargetedMessageRxCounter);
     test_for_entity!(test_transient_message_rx_counter, TransientMessageRxCounter);
+    test_for_entity!(test_reinit_proposal, StoredReInitProposal);
     test_for_entity!(test_inbox_message, InboxMessage ignore_update:true);
     test_for_entity!(test_mls_credential, StoredCredential ignore_update:true no_borrowed_key:true);
     test_for_entity!(test_mls_keypackage, StoredKeyPackage no_upsert:true);
@@ -625,7 +636,8 @@ pub mod utils {
         entities::{
             InboxMessage, PersistedMlsGroup, ProteusSession, StoredCredential, StoredCredentialPk,
             StoredEncryptionKeyPair, StoredEpochEncryptionKeypair, StoredHpkePrivateKey, StoredKeyPackage,
-            StoredPskBundle, TargetedMessageRxCounter, TransientMessageRxCounter, WaitingFor, X509TrustAnchor,
+            StoredPskBundle, StoredReInitProposal, TargetedMessageRxCounter, TransientMessageRxCounter, WaitingFor,
+            X509TrustAnchor,
         },
     };
     use openmls::prelude::ContentType;
@@ -757,6 +769,7 @@ pub mod utils {
     impl_entity_random_update_ext!(StoredEncryptionKeyPair, blob_fields=[pk id_like:true,sk,]);
     impl_entity_random_update_ext!(StoredPskBundle, blob_fields=[psk,psk_id id_like:true,]);
     impl_entity_random_update_ext!(TargetedMessageRxCounter, blob_fields=[], update_fields=[(count: rand::random()),], additional_fields=[(conversation_id: random_conversation_id()),(sender: rand::random()),(epoch: u64::from(rand::random::<u32>())),]);
+    impl_entity_random_update_ext!(StoredReInitProposal, blob_fields=[proposal,], additional_fields=[(conversation_id: random_conversation_id()),]);
     impl_entity_random_update_ext!(TransientMessageRxCounter, blob_fields=[], update_fields=[(count: rand::random()),], additional_fields=[(conversation_id: random_conversation_id()),(sender: rand::random()),(epoch: u64::from(rand::random::<u32>())),]);
 
     // The message is part of the primary key, and a duplicate save is a no-op, so there is nothing to update.

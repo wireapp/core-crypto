@@ -380,6 +380,7 @@ IskA0GpmFaPAdfTnoxFfKzGoH+P3RqM=
             (52, 17645429909226378086),
             (53, 15917551081878733499),
             (54, 5523949624238805016),
+            (55, 15558383916690430300),
         ];
 
         let runner = super::migrations::runner();

@@ -240,3 +240,9 @@ CREATE INDEX idx_mls_key_packages_credential_fk ON mls_key_packages (
   credential_type,
   credential_not_before
 );
+
+CREATE TABLE reinit_proposals (
+  conversation_id BLOB NOT NULL PRIMARY KEY,
+  proposal BLOB NOT NULL,
+  FOREIGN KEY (conversation_id) REFERENCES mls_groups (id) ON DELETE CASCADE
+);
