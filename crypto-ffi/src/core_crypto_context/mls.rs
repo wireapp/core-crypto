@@ -227,6 +227,9 @@ impl CoreCryptoContext {
     ///
     /// NOTE: Will retain the referenced key package in case of an error only if it was created in an earlier
     /// transaction.
+    ///
+    /// A welcome to the successor of a reinitialized conversation can only be processed after the commit which
+    /// reinitialized it. Until then, this fails with `MlsError.PredecessorNotReinitialized`.
     pub async fn process_welcome_message(&self, welcome_message: Arc<Welcome>) -> CoreCryptoResult<ConversationId> {
         let result = self
             .inner
@@ -273,6 +276,54 @@ impl CoreCryptoContext {
     pub async fn commit_pending_proposals(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
         let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
         conversation.commit_pending_proposals().await.map_err(Into::into)
+    }
+
+    /// Reinitializes the conversation, for example to switch cipher suites, sending the resulting commit via the
+    /// transport.
+    ///
+    /// This suspends the conversation: it can't be used any more, and waits for its successor, which gets the ID
+    /// `new_conversation_id` and uses `cipher_suite`. Commit this transaction, then create the successor with
+    /// `complete_conversation_reinit` in a new one.
+    ///
+    /// The successor keeps the conversation's external senders, so if there are any, `cipher_suite` must use the same
+    /// signature scheme as the current cipher suite.
+    pub async fn reinit_conversation(
+        &self,
+        conversation_id: &ConversationId,
+        new_conversation_id: &ConversationId,
+        cipher_suite: CipherSuite,
+    ) -> CoreCryptoResult<()> {
+        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        conversation
+            .reinit(new_conversation_id.0.clone(), cipher_suite.into())
+            .await
+            .map_err(Into::into)
+    }
+
+    /// Creates the successor of a conversation this client reinitialized, sending the resulting commit and welcome
+    /// via the transport.
+    ///
+    /// Call this in a new transaction, once the transaction which called `reinit_conversation` has been committed.
+    /// `credential_ref` and `key_packages` must be in the successor's cipher suite, with one key package for each
+    /// client in the conversation other than this one.
+    ///
+    /// Once the successor exists, the old conversation is deleted. If this fails, the old conversation stays
+    /// suspended, and this can be retried. Returns the successor's ID.
+    pub async fn complete_conversation_reinit(
+        &self,
+        conversation_id: &ConversationId,
+        credential_ref: &CredentialRef,
+        key_packages: Vec<Arc<KeyPackage>>,
+    ) -> CoreCryptoResult<ConversationId> {
+        let key_packages = key_packages
+            .into_iter()
+            .map(Arc::unwrap_or_clone)
+            .map(Into::into)
+            .collect();
+
+        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let new_conversation_id = conversation.complete_reinit(&credential_ref.0, key_packages).await?;
+        Ok(new_conversation_id.into())
     }
 
     /// Destroys the local state of the given conversation; it can no longer be used locally after this call.
