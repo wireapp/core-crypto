@@ -3,7 +3,7 @@
 //! Use [ConversationConfiguration] when creating a conversation.
 
 use openmls::{
-    group::{MlsGroupCreateConfig, MlsGroupJoinConfig},
+    group::{MlsGroup, MlsGroupBuilder, MlsGroupCreateConfig, MlsGroupJoinConfig},
     prelude::{
         Capabilities, CredentialType, Extension, Extensions, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY,
         PURE_PLAINTEXT_WIRE_FORMAT_POLICY, ProtocolVersion, RequiredCapabilitiesExtension, SenderRatchetConfiguration,
@@ -98,6 +98,24 @@ impl ConversationConfiguration {
             ))
             .use_ratchet_tree_extension(true)
             .build())
+    }
+
+    /// The openmls builder for the successor of a reinitialized group.
+    ///
+    /// Like [`Self::as_openmls_create_config`], but without the ciphersuite and group context extensions: the
+    /// successor takes those from the ReInit proposal.
+    pub(crate) fn as_openmls_reinit_builder() -> MlsGroupBuilder {
+        MlsGroup::builder()
+            .with_wire_format_policy(WirePolicy::Plaintext.into())
+            .max_past_epochs(MAX_PAST_EPOCHS)
+            .padding_size(Self::PADDING_SIZE)
+            .number_of_resumption_psks(Self::NUMBER_RESUMPTION_PSK)
+            .with_capabilities(Self::default_leaf_capabilities())
+            .sender_ratchet_configuration(SenderRatchetConfiguration::new(
+                OUT_OF_ORDER_TOLERANCE,
+                MAXIMUM_FORWARD_DISTANCE,
+            ))
+            .use_ratchet_tree_extension(true)
     }
 
     /// The openmls configuration for joining a group.
