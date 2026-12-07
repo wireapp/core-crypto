@@ -117,6 +117,7 @@ kotlin {
 uniffi {
     generateFromLibrary {
         packageName = "com.wire.crypto"
+        metadataNoDeps = true
     }
 }
 
