@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-cd60fbda.js";
+            window.path_to_searchindex_js = "searchindex-2ffe78fe.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -193,6 +193,8 @@ accidentally omitted in the past.</li>
 <li>The JVM, Android and KMP packages are now compiled with Kotlin 2.4. Projects using them need at least Kotlin 2.3 to
 read them.</li>
 <li>We’ve removed the <code>exportDatabaseCopy</code> function from Android/iOS as no client was using it.</li>
+<li>TypeScript: <code>transaction</code> no longer swallows errors that happen after the callback succeeded, such as a failed commit.
+It used to resolve with the callback’s result even though nothing was persisted. It now rejects with that error.</li>
 </ul>
 <h4 id="typescript"><a class="header" href="#typescript">TypeScript</a></h4>
 <ul>
