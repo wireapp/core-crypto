@@ -22,7 +22,7 @@ fun CoreCryptoFfi.lift() = CoreCrypto(this)
 class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
     companion object {
         /** Opens a core crypto client with the specified database, previously instantiated via [openDatabase].  */
-        operator fun invoke(
+        suspend operator fun invoke(
             database: Database,
         ) =
             CoreCrypto(coreCryptoNew(database))
@@ -39,7 +39,7 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
          * @returns The last resort PreKey id
          */
         @Throws(CoreCryptoException::class)
-        fun proteusLastResortPrekeyId() = proteusLastResortPrekeyIdFfi()
+        suspend fun proteusLastResortPrekeyId() = proteusLastResortPrekeyIdFfi()
 
         /**
          * Hex-encoded fingerprint of the given prekey
@@ -48,7 +48,7 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
          * @returns Hex-encoded public key string
          **/
         @Throws(CoreCryptoException::class)
-        fun proteusFingerprintPrekeybundle(
+        suspend fun proteusFingerprintPrekeybundle(
             prekey: kotlin.ByteArray
         ) = proteusFingerprintPrekeybundleFfi(prekey)
     }
@@ -64,10 +64,9 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
      * @return the return of the function passed as parameter
      */
     @Suppress("unchecked_cast")
-    suspend fun <R> transaction(block: suspend (context: CoreCryptoContext) -> R): R =
-        suspendCancellableCoroutine { continuation ->
-            val cancellationToken = CoreCryptoCancellationToken()
-
+    suspend fun <R> transaction(block: suspend (context: CoreCryptoContext) -> R): R {
+        val cancellationToken = CoreCryptoCancellationToken()
+        return suspendCancellableCoroutine { continuation ->
             // This coroutine must not be canceled, otherwise the uniffi async driver stops progressing, and the
             // transaction may never release its lock. The transaction must only be canceled via the cancellation token
             // and be allowed to run until its completion.
@@ -106,9 +105,13 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
             }
 
             continuation.invokeOnCancellation {
-                cancellationToken.cancel()
+                // Cancelling the token may suspend, and this coroutine is cancelled already.
+                CoroutineScope(continuation.context + NonCancellable).launch {
+                    cancellationToken.cancel()
+                }
             }
         }
+    }
 
     @Deprecated("Use transaction(block) instead", level = DeprecationLevel.HIDDEN)
     override suspend fun transactionFfi(command: CoreCryptoCommand) = cc.transactionFfi(command)

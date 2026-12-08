@@ -10,16 +10,16 @@ val CIPHERSUITES_DEFAULT: List<CipherSuite> = listOf(CIPHERSUITE_DEFAULT)
 val CREDENTIAL_TYPE_DEFAULT = CredentialType.BASIC
 
 /** Construct a Welcome */
-fun ByteArray.toWelcome() = Welcome(this)
+suspend fun ByteArray.toWelcome() = Welcome(this)
 
 /** Construct a KeyPackage from bytes */
-fun ByteArray.toMLSKeyPackage() = KeyPackage(this)
+suspend fun ByteArray.toMLSKeyPackage() = KeyPackage(this)
 
 /** Construct an AVS secret */
-fun ByteArray.toAvsSecret() = SecretKey(this)
+suspend fun ByteArray.toAvsSecret() = SecretKey(this)
 
 /** Construct a GroupInfo from bytes */
-fun ByteArray.toGroupInfo() = GroupInfo(this)
+suspend fun ByteArray.toGroupInfo() = GroupInfo(this)
 
 /** Initialise or open a Database */
 suspend fun Database.Companion.open(
