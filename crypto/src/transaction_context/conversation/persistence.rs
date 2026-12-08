@@ -1,18 +1,20 @@
 use core_crypto_keystore::{
+    CryptoKeystoreError,
     entities::{PersistedMlsGroup, StoredCredentialPk},
     traits::EntityDatabaseMutation as _,
 };
 use openmls::{
-    group::{MlsGroup, ProcessedWelcome},
-    prelude::Welcome,
+    group::{JoinBuilder, MlsGroup, ProcessedWelcome},
+    prelude::{Welcome, WelcomeError},
 };
 
 use crate::{
-    ConversationConfiguration, ConversationId, KeystoreError, OpenMlsError, PendingStatus, RecursiveError,
+    ConversationConfiguration, ConversationId, KeystoreError, MlsProvider, OpenMlsError, PendingStatus, RecursiveError,
     mls::{
         conversation::{Conversation, ConversationIdRef, ConversationMut, Error as ConversationError, MlsGroupState},
         credential::validation::validate_credentials,
     },
+    mls_provider::MlsProviderRef,
     transaction_context::{Error, Result, TransactionContext},
 };
 
@@ -116,30 +118,44 @@ impl TransactionContext {
         let inner = self.inner()?;
         let provider = mls_provider.with_transaction(inner.transaction());
 
-        let processed_welcome = ProcessedWelcome::new_from_welcome(&provider, &join_config, welcome)
-            .map_err(|err| {
-                use openmls::prelude::WelcomeError;
-                if matches!(
-                    err,
-                    WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
-                ) {
-                    ConversationError::OrphanWelcome
-                } else {
-                    OpenMlsError::wrap("group could not be created from welcome")(err).into()
-                }
-            })
-            .map_err(RecursiveError::context("creating mls group from welcome message"))?;
+        let processed_welcome =
+            ProcessedWelcome::new_from_welcome(&provider, &join_config, welcome).map_err(welcome_error)?;
+        self.join_by_welcome(
+            &mls_provider,
+            JoinBuilder::new(&provider, processed_welcome),
+            configuration,
+        )
+        .await
+    }
+
+    /// Join the group a welcome is for.
+    ///
+    /// Returns [`Error::ConversationAlreadyExists`] if we already have it.
+    async fn join_by_welcome(
+        &self,
+        mls_provider: &MlsProvider,
+        join_builder: JoinBuilder<'_, MlsProviderRef<'_>>,
+        configuration: ConversationConfiguration,
+    ) -> Result<ConversationMut> {
+        let inner = self.inner()?;
+        let provider = mls_provider.with_transaction(inner.transaction());
 
         // openmls refuses to stage a welcome to a group it already has, without telling us which group. So we check
         // first, with the group id from the welcome's group info. That isn't verified yet, but staging only goes ahead
         // for the group this names.
-        let id = ConversationId::from(processed_welcome.unverified_group_info().group_id().as_slice());
+        let id = ConversationId::from(
+            join_builder
+                .processed_welcome()
+                .unverified_group_info()
+                .group_id()
+                .as_slice(),
+        );
         if self.conversation_exists(&id, None).await? {
             return Err(Error::ConversationAlreadyExists(id));
         }
 
-        let staged_welcome = processed_welcome
-            .into_staged_welcome(&provider, None)
+        let staged_welcome = join_builder
+            .build()
             .map_err(OpenMlsError::wrap("staging the welcome"))
             .map_err(ConversationError::from)
             .map_err(RecursiveError::context("creating mls group from welcome message"))?;
@@ -183,4 +199,16 @@ impl TransactionContext {
             )
             .await
     }
+}
+
+fn welcome_error(err: WelcomeError<CryptoKeystoreError>) -> Error {
+    let err = if matches!(
+        err,
+        WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
+    ) {
+        ConversationError::OrphanWelcome
+    } else {
+        OpenMlsError::wrap("group could not be created from welcome")(err).into()
+    };
+    RecursiveError::context("creating mls group from welcome message")(err).into()
 }
