@@ -15,6 +15,7 @@ use x509_cert::{
 
 mod cache;
 mod crl_store;
+pub mod government_id;
 mod misc;
 
 use cache::RevocationCache;

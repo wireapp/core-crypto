@@ -136,9 +136,13 @@ impl CrlSource for CrlStore {
         let mut crl_infos = self.crl_info.lock().expect("not poisoned");
 
         // see if we already have a matching CRL
-        let pos = crl_infos
-            .iter()
-            .position(|ci| ci.type_info == info.type_info && ci.idp_name == info.idp_name && ci.uri == info.uri);
+        let pos = crl_infos.iter().position(|ci| {
+            ci.issuer_name == info.issuer_name
+                && ci.skid == info.skid
+                && ci.type_info == info.type_info
+                && ci.idp_name == info.idp_name
+                && ci.uri == info.uri
+        });
 
         match pos {
             Some(idx) => {

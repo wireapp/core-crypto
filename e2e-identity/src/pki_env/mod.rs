@@ -282,6 +282,17 @@ impl PkiEnvironment {
         validate_cert(&*self.env.lock().await, cert, true)
     }
 
+    /// Evaluate government ID evidence using locally available trust and revocation material.
+    pub async fn check_government_id(
+        &self,
+        chain: &[Certificate],
+        domain: &str,
+        policy: &validation::government_id::GovernmentIdPolicy,
+        now: u64,
+    ) -> std::result::Result<Option<u64>, validation::government_id::GovernmentIdError> {
+        validation::government_id::evaluate(&*self.env.lock().await, chain, domain, policy, now)
+    }
+
     /// Validate an X509 credential.
     ///
     /// # Panics
