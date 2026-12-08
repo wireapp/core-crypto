@@ -150,9 +150,35 @@ mod tests {
         .unwrap();
         assert!(!ordinary.government_id);
 
+        use der::DecodePem as _;
+
+        use crate::validation::government_id::GovernmentIdPolicy;
+        let marked =
+            x509_cert::Certificate::from_pem(include_str!("../../tests/fixtures/government-id/leaf.pem")).unwrap();
+        let unmarked =
+            x509_cert::Certificate::from_pem(include_str!("../../tests/fixtures/government-id/issuer.pem")).unwrap();
+        let policy = GovernmentIdPolicy {
+            marker_oid: "1.2.3.4".parse().unwrap(),
+            domain: "wire.example".into(),
+            issuer_spki_sha256: [0; 32],
+            max_check_age_seconds: 600,
+            max_crl_age_seconds: 600,
+        };
+        use crate::acquisition::error::CertificateError;
+        assert!(matches!(
+            ordinary.verify_government_id_intent(&[marked], Some(&policy)).await,
+            Err(CertificateError::UnexpectedGovernmentIdMarker)
+        ));
+
         let mut acquisition = acquisition;
         acquisition.government_id = true;
         acquisition.data.government_id_order_url = Some("https://acme.example/order/1".parse().unwrap());
+        assert!(matches!(
+            acquisition
+                .verify_government_id_intent(&[unmarked], Some(&policy))
+                .await,
+            Err(CertificateError::MissingGovernmentIdMarker)
+        ));
         let serialized = serde_json::to_vec(&acquisition).unwrap();
         let deserialized =
             X509CredentialAcquisition::<states::DpopChallengeCompleted>::deserialize(pki_env, &serialized).unwrap();

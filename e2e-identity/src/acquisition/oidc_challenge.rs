@@ -20,6 +20,19 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
     /// The first certificate in the chain is the end-entity certificate,
     /// i.e. the one certifying the public portion of the signing keypair.
     pub async fn complete_oidc_challenge(self) -> Result<(Pem, Vec<Certificate>)> {
+        self.complete_oidc_challenge_with_policy(None).await
+    }
+
+    /// Finalize enrollment with the trusted government ID policy for this order.
+    ///
+    /// The caller supplies the policy again on resume from trusted configuration.
+    pub async fn complete_oidc_challenge_with_policy(
+        self,
+        policy: Option<&crate::validation::government_id::GovernmentIdPolicy>,
+    ) -> Result<(Pem, Vec<Certificate>)> {
+        if self.government_id && policy.is_none() {
+            return Err(CertificateError::GovernmentIdPolicyRequired.into());
+        }
         let hooks = self.pki_env.hooks();
 
         // Complete the OIDC challenge.
@@ -113,6 +126,7 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
         );
 
         self.verify_cert_chain(&certificates).await?;
+        self.verify_government_id_intent(&certificates, policy).await?;
         log::info!(
             "acquisition({:?}): certificate verified successfully",
             Obfuscated::from(&self.sign_kp),

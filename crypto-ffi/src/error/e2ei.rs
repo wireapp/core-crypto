@@ -172,6 +172,10 @@ impl From<&CertificateError> for E2eiError {
             | CertificateError::AlgorithmMismatch
             | CertificateError::KeyMismatch
             | CertificateError::InvalidSigningKeypair
+            | CertificateError::GovernmentIdPolicyRequired
+            | CertificateError::MissingGovernmentIdMarker
+            | CertificateError::UnexpectedGovernmentIdMarker
+            | CertificateError::GovernmentId(_)
             | CertificateError::UnsupportedPublicKey => Self::InvalidCertificate { msg: value.to_string() },
             CertificateError::Validation(err) => err.into(),
             CertificateError::Acme(err) => err.into(),

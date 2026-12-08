@@ -31,6 +31,14 @@ pub enum Error {
 /// Given x509 certificate is invalid and does not follow Wire's format
 #[derive(Debug, thiserror::Error)]
 pub enum CertificateError {
+    #[error("government ID enrollment requires a trusted policy")]
+    GovernmentIdPolicyRequired,
+    #[error("the CA did not return the requested government ID marker")]
+    MissingGovernmentIdMarker,
+    #[error("the CA returned a government ID marker without opt-in")]
+    UnexpectedGovernmentIdMarker,
+    #[error(transparent)]
+    GovernmentId(#[from] crate::validation::government_id::GovernmentIdError),
     /// Client ID is not in a valid format
     #[error("Client ID is not in a valid format")]
     InvalidClientId,

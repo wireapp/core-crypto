@@ -30,6 +30,40 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
         Ok(())
     }
 
+    pub(super) async fn verify_government_id_intent(
+        &self,
+        chain: &[Certificate],
+        policy: Option<&crate::validation::government_id::GovernmentIdPolicy>,
+    ) -> Result<(), CertificateError> {
+        let Some(policy) = policy else {
+            return if self.government_id {
+                Err(CertificateError::GovernmentIdPolicyRequired)
+            } else {
+                Ok(())
+            };
+        };
+        if !self.government_id {
+            let leaf = chain.first().ok_or(CertificateError::InvalidFormat)?;
+            let has_marker = leaf
+                .tbs_certificate()
+                .extensions()
+                .iter()
+                .flat_map(|extensions| extensions.iter())
+                .any(|extension| extension.extn_id == policy.marker_oid);
+            return if has_marker {
+                Err(CertificateError::UnexpectedGovernmentIdMarker)
+            } else {
+                Ok(())
+            };
+        }
+        let deadline = self
+            .pki_env
+            .check_government_id(chain, &self.config.domain, policy, crate::validation::now()?)
+            .await?;
+        deadline.ok_or(CertificateError::MissingGovernmentIdMarker)?;
+        Ok(())
+    }
+
     /// Ensure that the generated certificate matches our expectations, i.e. that the fields in the
     /// certificate match configuration values.
     async fn verify_leaf_certificate(
