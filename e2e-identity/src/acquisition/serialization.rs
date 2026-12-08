@@ -28,6 +28,8 @@ struct X509CredentialAcquisitionSerialisationHelper<T: std::fmt::Debug> {
     sign_kp: Pem,
     acme_kp: Pem,
     acme_jwk: Jwk,
+    #[serde(default)]
+    government_id: bool,
     data: T,
 }
 
@@ -48,6 +50,7 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
             sign_kp: helper.sign_kp,
             acme_kp: helper.acme_kp,
             acme_jwk: helper.acme_jwk,
+            government_id: helper.government_id,
             data: helper.data,
         })
     }
@@ -127,14 +130,29 @@ mod tests {
             sign_kp: initialized.sign_kp,
             acme_kp: initialized.acme_kp,
             acme_jwk: initialized.acme_jwk,
+            government_id: initialized.government_id,
             data: states::DpopChallengeCompleted {
                 nonce: "acme-nonce".into(),
                 acme_account: AcmeAccount::default(),
                 order: AcmeOrder::default(),
                 oidc_challenge: AcmeChallenge::new_user(),
+                government_id_order_url: None,
             },
         };
 
+        let ordinary = serde_json::to_value(&acquisition).unwrap();
+        assert!(ordinary.get("government_id").is_none());
+        assert!(ordinary["data"].get("government_id_order_url").is_none());
+        let ordinary = X509CredentialAcquisition::<states::DpopChallengeCompleted>::deserialize(
+            pki_env.clone(),
+            &serde_json::to_vec(&ordinary).unwrap(),
+        )
+        .unwrap();
+        assert!(!ordinary.government_id);
+
+        let mut acquisition = acquisition;
+        acquisition.government_id = true;
+        acquisition.data.government_id_order_url = Some("https://acme.example/order/1".parse().unwrap());
         let serialized = serde_json::to_vec(&acquisition).unwrap();
         let deserialized =
             X509CredentialAcquisition::<states::DpopChallengeCompleted>::deserialize(pki_env, &serialized).unwrap();

@@ -115,8 +115,13 @@ impl X509CredentialAcquisition<states::Initialized> {
             &self.acme_kp,
             nonce,
         )?;
-        let (nonce, response) = self.acme_request(&directory.new_order, &order_request).await?;
-        let order = acme::new_order_response(response)?;
+        let response = self.post_acme(&directory.new_order, &order_request).await?;
+        let nonce = get_header(&response, "replay-nonce")?;
+        let government_id_order_url = self
+            .government_id
+            .then(|| -> Result<_> { Ok(directory.new_order.join(&get_header(&response, "location")?)?) })
+            .transpose()?;
+        let order = acme::new_order_response(response.json()?)?;
         log::debug!(
             "acquisition({:?}): created a new ACME order",
             Obfuscated::from(&self.sign_kp),
@@ -187,11 +192,13 @@ impl X509CredentialAcquisition<states::Initialized> {
             sign_kp: self.sign_kp,
             acme_kp: self.acme_kp,
             acme_jwk: self.acme_jwk,
+            government_id: self.government_id,
             data: states::DpopChallengeCompleted {
                 nonce,
                 acme_account,
                 order,
                 oidc_challenge,
+                government_id_order_url,
             },
         })
     }

@@ -13,6 +13,10 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("HTTP response is missing header '{0}'")]
     MissingHeader(&'static str),
+    #[error("invalid ACME order URL")]
+    OrderUrl(#[from] url::ParseError),
+    #[error("failed to encode the MLS public key")]
+    MlsPublicKey(#[from] spki::Error),
     #[error(transparent)]
     Acme(#[from] crate::acme::Error),
     #[error(transparent)]

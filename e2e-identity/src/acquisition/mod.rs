@@ -77,6 +77,17 @@ impl SignatureSchemeExt for SignatureScheme {
     }
 }
 
+/// Public values identifying an opt-in government ID enrollment.
+#[derive(Debug)]
+pub struct GovernmentIdEnrollment {
+    pub provider: String,
+    pub order_url: url::Url,
+    pub challenge_url: url::Url,
+    pub key_authorization: String,
+    pub client_id: rusty_jwt_tools::prelude::ClientId,
+    pub mls_spki_sha256: String,
+}
+
 pub mod states {
     use crate::acme::{AcmeAccount, AcmeChallenge, AcmeOrder};
 
@@ -89,6 +100,8 @@ pub mod states {
         pub acme_account: AcmeAccount,
         pub order: AcmeOrder,
         pub oidc_challenge: AcmeChallenge,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub government_id_order_url: Option<url::Url>,
     }
 }
 
@@ -149,6 +162,8 @@ pub struct X509CredentialAcquisition<T: std::fmt::Debug = states::Initialized> {
     acme_kp: Pem,
     /// Public part of the `acme_kp` keypair, in JSON Web Key form.
     acme_jwk: Jwk,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    government_id: bool,
     /// State-specific data.
     data: T,
 }
@@ -175,6 +190,12 @@ impl<T: std::fmt::Debug> X509CredentialAcquisition<T> {
     /// pair (nonce, deserialized JSON response). The nonce is returned so it can be
     /// used by the caller to construct the body of the next ACME request.
     async fn acme_request(&self, url: &Url, body: &AcmeJws) -> Result<(String, serde_json::Value)> {
+        let response = self.post_acme(url, body).await?;
+        let nonce = get_header(&response, "replay-nonce")?;
+        Ok((nonce, response.json()?))
+    }
+
+    async fn post_acme(&self, url: &Url, body: &AcmeJws) -> Result<HttpResponse> {
         let headers = vec![HttpHeader {
             name: "content-type".into(),
             value: "application/jose+json".into(),
@@ -186,7 +207,6 @@ impl<T: std::fmt::Debug> X509CredentialAcquisition<T> {
             .http_request(HttpMethod::Post, url.to_string(), headers, body)
             .await?;
 
-        let nonce = get_header(&response, "replay-nonce")?;
-        Ok((nonce, response.json()?))
+        Ok(response)
     }
 }

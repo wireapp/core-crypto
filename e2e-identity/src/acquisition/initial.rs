@@ -37,8 +37,15 @@ impl X509CredentialAcquisition<states::Initialized> {
             sign_kp,
             acme_kp,
             acme_jwk,
+            government_id: false,
             data: states::Initialized,
         })
+    }
+
+    /// Select government ID verification for this acquisition.
+    pub fn with_government_id(mut self) -> Self {
+        self.government_id = true;
+        self
     }
 
     /// Create the acquisition object using an existing sign keypair.
@@ -71,6 +78,7 @@ impl X509CredentialAcquisition<states::Initialized> {
             sign_kp,
             acme_kp,
             acme_jwk,
+            government_id: false,
             data: states::Initialized,
         })
     }

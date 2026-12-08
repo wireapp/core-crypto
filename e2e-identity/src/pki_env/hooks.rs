@@ -140,6 +140,19 @@ pub trait PkiEnvironmentHooks: std::fmt::Debug + Send + Sync {
         acquisition_snapshot: Vec<u8>,
     ) -> Result<String, PkiEnvironmentHooksError>;
 
+    /// Authenticate an opt-in government ID enrollment using the public enrollment context.
+    ///
+    /// The snapshot contains private keys and is only for local resume.
+    async fn authenticate_government_id(
+        &self,
+        _enrollment: crate::acquisition::GovernmentIdEnrollment,
+        _acquisition_snapshot: Vec<u8>,
+    ) -> Result<String, PkiEnvironmentHooksError> {
+        Err(PkiEnvironmentHooksError {
+            reason: "government ID enrollment is unsupported by this authentication hook".into(),
+        })
+    }
+
     /// Get a nonce from the backend
     async fn get_backend_nonce(&self) -> Result<String, PkiEnvironmentHooksError>;
 

@@ -1,8 +1,13 @@
+use base64::Engine as _;
 use obfuscate::Obfuscated;
 use rusty_jwt_tools::{jsonwebtoken::jwk::ThumbprintHash, prelude::Pem};
 use x509_cert::Certificate;
 
-use super::{Result, X509CredentialAcquisition, states};
+use super::{
+    GovernmentIdEnrollment, Result, X509CredentialAcquisition,
+    error::{CertificateError, Error},
+    states,
+};
 use crate::{
     acme,
     pki_env::hooks::{HttpHeader, HttpMethod},
@@ -26,7 +31,30 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
 
         let url = &self.data.oidc_challenge.url;
         let target = self.data.oidc_challenge.target.to_string();
-        let id_token = hooks.authenticate(target, key_auth, url.to_string(), snapshot).await?;
+        let id_token = if self.government_id {
+            let order_url = self
+                .data
+                .government_id_order_url
+                .clone()
+                .ok_or(Error::MissingHeader("location"))?;
+            let public_key = crate::utils::public_key_bytes(self.sign_alg, &self.sign_kp)
+                .map_err(|_| CertificateError::InvalidSigningKeypair)?;
+            let spki = spki::SubjectPublicKeyInfoOwned {
+                algorithm: crate::utils::jws_alg_to_x509_identifier(self.sign_alg),
+                subject_public_key: der::asn1::BitString::from_bytes(&public_key).map_err(CertificateError::from)?,
+            };
+            let enrollment = GovernmentIdEnrollment {
+                provider: target,
+                order_url,
+                challenge_url: url.clone(),
+                key_authorization: key_auth,
+                client_id: self.config.client_id.clone(),
+                mls_spki_sha256: base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(spki.fingerprint_bytes()?),
+            };
+            hooks.authenticate_government_id(enrollment, snapshot).await?
+        } else {
+            hooks.authenticate(target, key_auth, url.to_string(), snapshot).await?
+        };
         log::debug!(
             "acquisition({:?}): got the ID token from the OIDC server",
             Obfuscated::from(&self.sign_kp),
