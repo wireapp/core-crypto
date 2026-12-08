@@ -81,6 +81,24 @@ class DatabaseTest {
             db.close()
         }
     }
+
+    @Test
+    fun givenDataSetInATransaction_whenTheDatabaseIsReopened_thenTheDataIsStillThere() = runTest {
+        withDatabase { path, key ->
+            val data = "persisted".encodeToByteArray()
+            val db = openDatabase(path, key)
+            val cc = CoreCrypto(db)
+            cc.transaction { ctx -> ctx.setData(data) }
+            cc.close()
+            db.close()
+
+            val reopened = openDatabase(path, key)
+            val reopenedCc = CoreCrypto(reopened)
+            assertContentEquals(data, reopenedCc.transaction { ctx -> ctx.getData() })
+            reopenedCc.close()
+            reopened.close()
+        }
+    }
 }
 
 class DatabaseKeyTest {
