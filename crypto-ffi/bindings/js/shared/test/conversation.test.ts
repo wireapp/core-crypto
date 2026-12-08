@@ -161,4 +161,118 @@ describe("conversation", () => {
 
         expect(results.plaintext).to.equal(results.message);
     });
+
+    it("should move members to a successor in the new cipher suite on reinit", async () => {
+        const messageText = "Hello successor";
+        const results = await runOnPlatform(async (messageText) => {
+            const newCipherSuite =
+                ccModule.CipherSuite.Mls128Mlkem768x25519Aes128gcmSha256Ed25519;
+            const aliceId = await helpers.newClientId();
+            const alice = await helpers.ccInit({ clientId: aliceId });
+            const bobId = await helpers.newClientId();
+            const bob = await helpers.ccInit({ clientId: bobId });
+            const conversationId = await helpers.createConversation(bob);
+            await helpers.invite(bob, alice, conversationId);
+
+            const newConversationId = await helpers.newConversationId();
+            await bob.transaction((ctx) =>
+                ctx.reinitConversation(
+                    conversationId,
+                    newConversationId,
+                    newCipherSuite,
+                ),
+            );
+            const { commit } = await deliveryService.getLatestCommitBundle();
+
+            const [reinit] = await alice.transaction((ctx) =>
+                ctx.decryptMessage(conversationId, commit),
+            );
+            const reinitMessage =
+                ccModule.DecryptionOutcome.Decrypted.instanceOf(reinit) &&
+                ccModule.DecryptedMessage.ReInit.instanceOf(
+                    reinit.inner.decryptedMessage,
+                )
+                    ? reinit.inner.decryptedMessage.inner
+                    : undefined;
+
+            const aliceKeyPackage = await alice.transaction(async (ctx) => {
+                const credentialRef = await ctx.addCredential(
+                    await ccModule.Credential.basic(newCipherSuite, aliceId),
+                );
+                return await ctx.generateKeyPackage(credentialRef);
+            });
+            const successorId = await bob.transaction(async (ctx) => {
+                const credentialRef = await ctx.addCredential(
+                    await ccModule.Credential.basic(newCipherSuite, bobId),
+                );
+                return await ctx.completeConversationReinit(
+                    conversationId,
+                    credentialRef,
+                    [aliceKeyPackage],
+                );
+            });
+
+            const { welcome } = await deliveryService.getLatestCommitBundle();
+            const joinedId = await alice.transaction((ctx) =>
+                ctx.processWelcomeMessage(welcome!),
+            );
+
+            const members = [];
+            for (const member of [alice, bob]) {
+                members.push({
+                    oldConversationExists: await member.transaction((ctx) =>
+                        ctx.conversationExists(conversationId),
+                    ),
+                    successorCipherSuite: await member.transaction((ctx) =>
+                        ctx.conversationCipherSuite(newConversationId),
+                    ),
+                });
+            }
+
+            const message = new TextEncoder().encode(messageText);
+            const ciphertext = await alice.transaction((ctx) =>
+                ctx.encryptMessage(newConversationId, message),
+            );
+            const [decrypted] = await bob.transaction((ctx) =>
+                ctx.decryptMessage(newConversationId, ciphertext),
+            );
+
+            return {
+                newCipherSuite,
+                reinitIsReInit: reinitMessage !== undefined,
+                reinitNewConversationIdMatches:
+                    await reinitMessage?.newConversationId.equals(
+                        newConversationId,
+                    ),
+                reinitCipherSuite: reinitMessage?.cipherSuite,
+                successorIdMatches: await successorId.equals(newConversationId),
+                joinedIdMatches: await joinedId.equals(newConversationId),
+                members,
+                plaintext:
+                    ccModule.DecryptionOutcome.Decrypted.instanceOf(
+                        decrypted,
+                    ) &&
+                    ccModule.DecryptedMessage.ApplicationMessage.instanceOf(
+                        decrypted.inner.decryptedMessage,
+                    )
+                        ? new TextDecoder().decode(
+                              decrypted.inner.decryptedMessage.inner.plaintext,
+                          )
+                        : "wrong decryption outcome",
+            };
+        }, messageText);
+
+        expect(results.reinitIsReInit).to.equal(true);
+        expect(results.reinitNewConversationIdMatches).to.equal(true);
+        expect(results.reinitCipherSuite).to.equal(results.newCipherSuite);
+        expect(results.successorIdMatches).to.equal(true);
+        expect(results.joinedIdMatches).to.equal(true);
+        for (const member of results.members) {
+            expect(member.oldConversationExists).to.equal(false);
+            expect(member.successorCipherSuite).to.equal(
+                results.newCipherSuite,
+            );
+        }
+        expect(results.plaintext).to.equal(messageText);
+    });
 });
