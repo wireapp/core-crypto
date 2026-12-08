@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "unknown"))]
+use std::sync::mpsc;
 use std::{
     collections::BTreeMap,
     ops::Deref as _,
@@ -60,32 +62,106 @@ pub enum LoggingError {
 }
 
 /// A callback interface for forwarding CoreCrypto log messages to the platform's logging system.
-#[cfg(not(target_os = "unknown"))]
-#[uniffi::export(with_foreign)]
-pub trait CoreCryptoLogger: std::fmt::Debug + Send + Sync {
-    /// CoreCrypto will call this method whenever it needs to log a message.
-    ///
-    /// This function catches panics and other unexpected errors. In those cases, it writes to `stderr`.
-    fn log(&self, level: CoreCryptoLogLevel, message: String, context: Option<String>) -> Result<(), LoggingError>;
-}
-
-/// A callback interface for forwarding CoreCrypto log messages to the platform's logging system.
 //
-// Async on Wasm because CoreCrypto runs in a worker there, so every call into the logger is a message to the page.
-// Calls are not awaited by the code that logs; see `LogShim::log`.
-#[cfg(target_os = "unknown")]
+// Async because the Kotlin/JS and TypeScript bindings run CoreCrypto in a worker, where every call into the logger is
+// a message to the page, and the Kotlin bindings share one API across their targets. Calls are not awaited by the
+// code that logs; see `LogShim::log`.
 #[uniffi::export(with_foreign)]
-#[async_trait::async_trait(?Send)]
+#[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
+#[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 pub trait CoreCryptoLogger: std::fmt::Debug + Send + Sync {
     /// CoreCrypto will call this method whenever it needs to log a message.
     ///
-    /// This function catches panics and other unexpected errors. In those cases, it writes to the console.
+    /// CoreCrypto doesn't wait for this call, so a message can arrive after the CoreCrypto call that logged it has
+    /// returned. This function catches panics and other unexpected errors. In those cases, it writes to `stderr`, or
+    /// to the console on Wasm.
     async fn log(
         &self,
         level: CoreCryptoLogLevel,
         message: String,
         context: Option<String>,
     ) -> Result<(), LoggingError>;
+}
+
+/// A message on its way to the foreign logger.
+struct LogCall {
+    logger: Arc<dyn CoreCryptoLogger>,
+    level: CoreCryptoLogLevel,
+    message: String,
+    context: Option<String>,
+}
+
+impl LogCall {
+    async fn forward(self) {
+        if let Err(LoggingError::Ffi(meta_err @ uniffi::UnexpectedUniFFICallbackError { .. })) =
+            self.logger.log(self.level, self.message.clone(), self.context).await
+        {
+            let report = format!("{meta_err} while attempting to produce {}", self.message);
+            #[cfg(not(target_os = "unknown"))]
+            eprintln!("{report}");
+            #[cfg(target_os = "unknown")]
+            web_sys::console::error_1(&JsValue::from(report));
+        }
+    }
+
+    /// Forwards this message without waiting for the logger.
+    ///
+    /// `log::Log::log` is synchronous, so the call to the foreign logger can't be awaited there. Messages still reach
+    /// the logger in the order they were logged, but they can arrive after their caller has returned.
+    #[cfg(target_os = "unknown")]
+    fn send(self) {
+        // Tasks start in the order they were spawned.
+        wasm_bindgen_futures::spawn_local(self.forward());
+    }
+
+    /// Forwards this message without waiting for the logger.
+    ///
+    /// `log::Log::log` is synchronous, so the call to the foreign logger can't be awaited there. Messages still reach
+    /// the logger in the order they were logged, but they can arrive after their caller has returned.
+    #[cfg(not(target_os = "unknown"))]
+    fn send(self) {
+        // One thread forwards every message, one after the other. Blocking the thread that logs instead could
+        // deadlock: the foreign logger may need that very thread to run.
+        static CALLS: LazyLock<mpsc::Sender<LogCall>> = LazyLock::new(|| {
+            let (sender, receiver) = mpsc::channel::<LogCall>();
+            std::thread::Builder::new()
+                .name("core-crypto-logger".to_owned())
+                .spawn(move || {
+                    for call in receiver {
+                        block_on(call.forward());
+                    }
+                })
+                .expect("the logger thread can be spawned");
+            sender
+        });
+        // The receiving thread never stops, so sending can't fail.
+        let _ = CALLS.send(self);
+    }
+}
+
+/// Runs `future` to completion on the current thread.
+#[cfg(not(target_os = "unknown"))]
+fn block_on<F: Future>(future: F) -> F::Output {
+    use std::task::{Context, Poll, Wake, Waker};
+
+    struct Unpark(std::thread::Thread);
+
+    impl Wake for Unpark {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+    let mut context = Context::from_waker(&waker);
+    let mut future = std::pin::pin!(future);
+    loop {
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+        // A spurious wakeup only polls once more.
+        std::thread::park();
+    }
 }
 
 /// The uniffi log shim is a simple wrapper around the foreign implementer of the trait
@@ -141,29 +217,13 @@ impl log::Log for LogShim {
         // adjust the loglevel for sqlite migrations
         let loglevel = CoreCryptoLogLevel::from(self.adjusted_log_level(record.metadata()));
 
-        #[cfg(not(target_os = "unknown"))]
-        if let Err(LoggingError::Ffi(meta_err @ uniffi::UnexpectedUniFFICallbackError { .. })) =
-            logger.log(loglevel, message.clone(), context)
-        {
-            eprintln!("{meta_err} while attempting to produce {message}");
+        LogCall {
+            logger: logger.clone(),
+            level: loglevel,
+            message,
+            context,
         }
-
-        // `log::Log::log` is synchronous, so the call to the foreign logger can't be awaited here. Tasks start in the
-        // order they were spawned, so messages still reach the logger in order but they can arrive after their caller
-        // has returned.
-        #[cfg(target_os = "unknown")]
-        {
-            let logger = logger.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                if let Err(LoggingError::Ffi(meta_err @ uniffi::UnexpectedUniFFICallbackError { .. })) =
-                    logger.log(loglevel, message.clone(), context).await
-                {
-                    web_sys::console::error_1(&JsValue::from(format!(
-                        "{meta_err} while attempting to produce {message}"
-                    )));
-                }
-            });
-        }
+        .send();
     }
 
     fn flush(&self) {}
