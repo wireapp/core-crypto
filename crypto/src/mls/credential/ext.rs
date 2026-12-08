@@ -21,7 +21,6 @@ pub(crate) trait CredentialExt {
     fn is_basic(&self) -> bool;
 }
 
-#[allow(dead_code, reason = "consumed by the conversation badge query")]
 pub(crate) trait GovernmentIdCredentialExt {
     async fn government_id_status(
         &self,
