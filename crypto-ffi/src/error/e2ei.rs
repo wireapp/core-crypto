@@ -79,9 +79,11 @@ impl From<&AcquisitionError> for E2eiError {
             },
             AcquisitionError::Acme(err) => err.into(),
             AcquisitionError::InvalidCertificate(err) => err.into(),
-            AcquisitionError::Json(_) | AcquisitionError::RustyJwtError(_) | AcquisitionError::JsonWebToken(_) => {
-                Self::other(value)
-            }
+            AcquisitionError::Json(_)
+            | AcquisitionError::RustyJwtError(_)
+            | AcquisitionError::JsonWebToken(_)
+            | AcquisitionError::OrderUrl(_)
+            | AcquisitionError::MlsPublicKey(_) => Self::other(value),
         }
     }
 }
