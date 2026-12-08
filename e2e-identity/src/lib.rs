@@ -128,6 +128,7 @@ mod acme;
 
 pub mod acquisition;
 mod error;
+pub mod government_id;
 
 pub mod pki_env;
 pub mod utils;
