@@ -1,3 +1,7 @@
+# OxiKT reads its options from the top level. Every call into Rust suspends, so the Kotlin/JS bindings can reach
+# CoreCrypto in a worker.
+async_delivery = true
+
 [bindings.kotlin]
 package_name = "com.wire.crypto"
 cdylib_name = "core_crypto_ffi"
