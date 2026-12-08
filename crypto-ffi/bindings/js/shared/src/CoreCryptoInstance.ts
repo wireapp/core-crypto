@@ -112,7 +112,6 @@ export class CoreCrypto extends CoreCryptoFfiBase {
     ): Promise<R> {
         let result!: R;
         let error: CoreCryptoError | Error | null = null;
-        let needOuterRethrow = false;
         try {
             await super.transactionFfi({
                 execute: async (ctx) => {
@@ -120,11 +119,9 @@ export class CoreCrypto extends CoreCryptoFfiBase {
                         result = await callback(ctx);
                     } catch (e) {
                         // We want to catch the error before it gets wrapped by core crypto.
+                        // Anything that isn't an `Error` is left for core crypto to wrap.
                         if (Error.isError(e)) {
                             error = e;
-                        } else {
-                            // Something unexpected was thrown
-                            needOuterRethrow = true;
                         }
                         // This is to tell core crypto that there was an error inside the transaction.
                         // Uniffi can't handle `null` or `undefined` (the transaction would never settle),
@@ -135,13 +132,7 @@ export class CoreCrypto extends CoreCryptoFfiBase {
             });
         } catch (e) {
             // We prefer the closure error if it's available since the transaction will just wrap and re-throw it.
-            // If we caught an object of an unexpected type, we're rethrowing it as a wrapped `CoreCryptoError`.
-            if (needOuterRethrow) {
-                throw e;
-            }
-        }
-        if (error !== null) {
-            throw error;
+            throw error ?? e;
         }
         return result;
     }
