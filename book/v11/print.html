@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-070a3134.js";
+            window.path_to_searchindex_js = "searchindex-66597f74.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e64f8d46.js"></script>
@@ -1119,6 +1119,11 @@ both changes at once.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
+<h3 id="v1106---2026-12-08"><a class="header" href="#v1106---2026-12-08">v11.0.6 - 2026-12-08</a></h3>
+<ul>
+<li>TypeScript: <code>transaction</code> no longer swallows errors that happen after the callback succeeded, such as a failed commit.
+It used to resolve with the callback’s result even though nothing was persisted. It now rejects with that error.</li>
+</ul>
 <h3 id="v1105---2026-12-07"><a class="header" href="#v1105---2026-12-07">v11.0.5 - 2026-12-07</a></h3>
 <ul>
 <li>Browser: add logs when suspending on/returning from the opfs vfs worker</li>
