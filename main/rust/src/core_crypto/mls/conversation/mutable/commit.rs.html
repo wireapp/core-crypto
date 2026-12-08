@@ -110,7 +110,7 @@
 <a href=#110 id=110 data-nosnippet>110</a>                ))<span class="question-mark">?</span>;
 <a href=#111 id=111 data-nosnippet>111</a>
 <a href=#112 id=112 data-nosnippet>112</a>        <span class="self">self</span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
-<a href=#113 id=113 data-nosnippet>113</a>            <span class="kw">let </span>signer = credential.signature_key();
+<a href=#113 id=113 data-nosnippet>113</a>            <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signer();
 <a href=#114 id=114 data-nosnippet>114</a>            <span class="kw">let </span>(commit, welcome, group_info) = group.add_members(provider, signer, <span class="kw-2">&amp;</span>key_packages).map_err(|err| {
 <a href=#115 id=115 data-nosnippet>115</a>                <span class="kw">if </span><span class="self">Self</span>::err_is_duplicate_signature_key(<span class="kw-2">&amp;</span>err) {
 <a href=#116 id=116 data-nosnippet>116</a>                    <span class="self">Self</span>::clients_with_duplicate_signature_keys(<span class="kw-2">&amp;</span>key_packages)
@@ -181,7 +181,7 @@
 <a href=#181 id=181 data-nosnippet>181</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
 <a href=#182 id=182 data-nosnippet>182</a>        <span class="self">self</span>.ensure_no_pending_commit().<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span>credential = <span class="self">self</span>.credential().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span>signer = credential.signature_key();
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signer();
 <a href=#185 id=185 data-nosnippet>185</a>        <span class="kw">let </span>(commit, welcome, group_info) = <span class="self">self
 <a href=#186 id=186 data-nosnippet>186</a>            </span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
 <a href=#187 id=187 data-nosnippet>187</a>                <span class="kw">let </span>members = group
@@ -251,106 +251,102 @@
 <a href=#251 id=251 data-nosnippet>251</a>            // its own signature key: the commit is signed with the key we have now, and our new leaf node with the
 <a href=#252 id=252 data-nosnippet>252</a>            // new one.
 <a href=#253 id=253 data-nosnippet>253</a>            </span><span class="kw">let </span>bundle = <span class="kw">if </span>credential_unchanged {
-<a href=#254 id=254 data-nosnippet>254</a>                group.self_update(
-<a href=#255 id=255 data-nosnippet>255</a>                    provider,
-<a href=#256 id=256 data-nosnippet>256</a>                    <span class="kw-2">&amp;</span>current_credential.signature_key_pair,
-<a href=#257 id=257 data-nosnippet>257</a>                    LeafNodeParameters::default(),
-<a href=#258 id=258 data-nosnippet>258</a>                )
-<a href=#259 id=259 data-nosnippet>259</a>            } <span class="kw">else </span>{
-<a href=#260 id=260 data-nosnippet>260</a>                group.self_update_with_new_signer(
-<a href=#261 id=261 data-nosnippet>261</a>                    provider,
-<a href=#262 id=262 data-nosnippet>262</a>                    <span class="kw-2">&amp;</span>current_credential.signature_key_pair,
-<a href=#263 id=263 data-nosnippet>263</a>                    NewSignerBundle {
-<a href=#264 id=264 data-nosnippet>264</a>                        signer: <span class="kw-2">&amp;</span>new_credential.signature_key_pair,
-<a href=#265 id=265 data-nosnippet>265</a>                        credential_with_key: new_credential_with_key,
-<a href=#266 id=266 data-nosnippet>266</a>                    },
-<a href=#267 id=267 data-nosnippet>267</a>                    LeafNodeParameters::default(),
-<a href=#268 id=268 data-nosnippet>268</a>                )
-<a href=#269 id=269 data-nosnippet>269</a>            }
-<a href=#270 id=270 data-nosnippet>270</a>            .map_err(OpenMlsError::wrap(<span class="string">"group self update"</span>))<span class="question-mark">?</span>;
-<a href=#271 id=271 data-nosnippet>271</a>
-<a href=#272 id=272 data-nosnippet>272</a>            <span class="self">Self</span>::commit_bundle(bundle)
-<a href=#273 id=273 data-nosnippet>273</a>        })
-<a href=#274 id=274 data-nosnippet>274</a>        .<span class="kw">await
-<a href=#275 id=275 data-nosnippet>275</a>    </span>}
-<a href=#276 id=276 data-nosnippet>276</a>
-<a href=#277 id=277 data-nosnippet>277</a>    <span class="doccomment">/// Our [CommitBundle] for a commit openmls has staged.
-<a href=#278 id=278 data-nosnippet>278</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>commit_bundle(bundle: CommitMessageBundle) -&gt; <span class="prelude-ty">Result</span>&lt;CommitBundle&gt; {
-<a href=#279 id=279 data-nosnippet>279</a>        <span class="kw">let </span>welcome = bundle.to_welcome_msg();
-<a href=#280 id=280 data-nosnippet>280</a>        <span class="kw">let </span>(commit, <span class="kw">_</span>, group_info) = bundle.into_contents();
-<a href=#281 id=281 data-nosnippet>281</a>        <span class="prelude-val">Ok</span>(CommitBundle {
-<a href=#282 id=282 data-nosnippet>282</a>            welcome,
-<a href=#283 id=283 data-nosnippet>283</a>            commit,
-<a href=#284 id=284 data-nosnippet>284</a>            group_info: <span class="self">Self</span>::group_info(group_info)<span class="question-mark">?</span>,
-<a href=#285 id=285 data-nosnippet>285</a>            encrypted_message: <span class="prelude-val">None</span>,
-<a href=#286 id=286 data-nosnippet>286</a>        })
-<a href=#287 id=287 data-nosnippet>287</a>    }
-<a href=#288 id=288 data-nosnippet>288</a>
-<a href=#289 id=289 data-nosnippet>289</a>    <span class="doccomment">/// Commits all pending proposals of the group
-<a href=#290 id=290 data-nosnippet>290</a>    </span><span class="kw">pub async fn </span>commit_pending_proposals(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
-<a href=#291 id=291 data-nosnippet>291</a>        <span class="self">self</span>.ensure_no_pending_commit().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#292 id=292 data-nosnippet>292</a>        <span class="kw">let </span>commit = <span class="self">self</span>.commit_pending_proposals_inner().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#293 id=293 data-nosnippet>293</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(commit) = commit <span class="kw">else </span>{
-<a href=#294 id=294 data-nosnippet>294</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#295 id=295 data-nosnippet>295</a>        };
-<a href=#296 id=296 data-nosnippet>296</a>        <span class="self">self</span>.send_and_merge_commit(commit).<span class="kw">await
-<a href=#297 id=297 data-nosnippet>297</a>    </span>}
-<a href=#298 id=298 data-nosnippet>298</a>
-<a href=#299 id=299 data-nosnippet>299</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">async fn </span>commit_pending_proposals_inner(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;CommitBundle&gt;&gt; {
-<a href=#300 id=300 data-nosnippet>300</a>        <span class="kw">if </span><span class="self">self</span>.group().<span class="kw">await</span>.pending_proposals().next().is_none() {
-<a href=#301 id=301 data-nosnippet>301</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#302 id=302 data-nosnippet>302</a>        }
-<a href=#303 id=303 data-nosnippet>303</a>
-<a href=#304 id=304 data-nosnippet>304</a>        <span class="kw">let </span>credential = <span class="self">self</span>.credential().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#305 id=305 data-nosnippet>305</a>
-<a href=#306 id=306 data-nosnippet>306</a>        <span class="kw">let </span>(commit, welcome, openmls_group_info) = <span class="self">self
-<a href=#307 id=307 data-nosnippet>307</a>            </span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
-<a href=#308 id=308 data-nosnippet>308</a>                <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signature_key_pair;
-<a href=#309 id=309 data-nosnippet>309</a>                group
-<a href=#310 id=310 data-nosnippet>310</a>                    .commit_to_pending_proposals(provider, signer)
-<a href=#311 id=311 data-nosnippet>311</a>                    .map_err(OpenMlsError::wrap(<span class="string">"group commit to pending proposals"</span>))
-<a href=#312 id=312 data-nosnippet>312</a>                    .map_err(Into::into)
-<a href=#313 id=313 data-nosnippet>313</a>            })
-<a href=#314 id=314 data-nosnippet>314</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#315 id=315 data-nosnippet>315</a>        <span class="kw">let </span>group_info = GroupInfoBundle::try_new_full_plaintext(
-<a href=#316 id=316 data-nosnippet>316</a>            openmls_group_info.expect(<span class="string">"creating a commit always produces a group info"</span>),
-<a href=#317 id=317 data-nosnippet>317</a>        )<span class="question-mark">?</span>;
-<a href=#318 id=318 data-nosnippet>318</a>
-<a href=#319 id=319 data-nosnippet>319</a>        <span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(CommitBundle {
-<a href=#320 id=320 data-nosnippet>320</a>            welcome,
-<a href=#321 id=321 data-nosnippet>321</a>            commit,
-<a href=#322 id=322 data-nosnippet>322</a>            group_info,
-<a href=#323 id=323 data-nosnippet>323</a>            encrypted_message: <span class="prelude-val">None</span>,
-<a href=#324 id=324 data-nosnippet>324</a>        }))
-<a href=#325 id=325 data-nosnippet>325</a>    }
-<a href=#326 id=326 data-nosnippet>326</a>
-<a href=#327 id=327 data-nosnippet>327</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">async fn </span>commit_inline_proposals(
-<a href=#328 id=328 data-nosnippet>328</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#329 id=329 data-nosnippet>329</a>        proposals: Vec&lt;openmls::prelude::Proposal&gt;,
-<a href=#330 id=330 data-nosnippet>330</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;CommitBundle&gt;&gt; {
-<a href=#331 id=331 data-nosnippet>331</a>        <span class="kw">if </span>proposals.is_empty() {
-<a href=#332 id=332 data-nosnippet>332</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#333 id=333 data-nosnippet>333</a>        }
-<a href=#334 id=334 data-nosnippet>334</a>
-<a href=#335 id=335 data-nosnippet>335</a>        <span class="kw">let </span>credential = <span class="self">self</span>.credential().<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#336 id=336 data-nosnippet>336</a>
-<a href=#337 id=337 data-nosnippet>337</a>        <span class="self">self</span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
-<a href=#338 id=338 data-nosnippet>338</a>            <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signature_key_pair;
-<a href=#339 id=339 data-nosnippet>339</a>            <span class="comment">// Commit only these proposals; any pending ones stay pending.
-<a href=#340 id=340 data-nosnippet>340</a>            </span><span class="kw">let </span>bundle = group
-<a href=#341 id=341 data-nosnippet>341</a>                .commit_builder()
-<a href=#342 id=342 data-nosnippet>342</a>                .consume_proposal_store(<span class="bool-val">false</span>)
-<a href=#343 id=343 data-nosnippet>343</a>                .add_proposals(proposals)
-<a href=#344 id=344 data-nosnippet>344</a>                .load_psks(provider.storage())
-<a href=#345 id=345 data-nosnippet>345</a>                .map_err(OpenMlsError::wrap(<span class="string">"loading psks for commit to inline proposals"</span>))<span class="question-mark">?
-<a href=#346 id=346 data-nosnippet>346</a>                </span>.build(provider.rand(), provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)
-<a href=#347 id=347 data-nosnippet>347</a>                .map_err(OpenMlsError::wrap(<span class="string">"building commit to inline proposals"</span>))<span class="question-mark">?
-<a href=#348 id=348 data-nosnippet>348</a>                </span>.stage_commit(provider)
-<a href=#349 id=349 data-nosnippet>349</a>                .map_err(OpenMlsError::wrap(<span class="string">"staging commit to inline proposals"</span>))<span class="question-mark">?</span>;
-<a href=#350 id=350 data-nosnippet>350</a>            <span class="self">Self</span>::commit_bundle(bundle)
-<a href=#351 id=351 data-nosnippet>351</a>        })
-<a href=#352 id=352 data-nosnippet>352</a>        .<span class="kw">await
-<a href=#353 id=353 data-nosnippet>353</a>        </span>.map(<span class="prelude-val">Some</span>)
-<a href=#354 id=354 data-nosnippet>354</a>    }
-<a href=#355 id=355 data-nosnippet>355</a>}
+<a href=#254 id=254 data-nosnippet>254</a>                group.self_update(provider, <span class="kw-2">&amp;</span>current_credential.signer(), LeafNodeParameters::default())
+<a href=#255 id=255 data-nosnippet>255</a>            } <span class="kw">else </span>{
+<a href=#256 id=256 data-nosnippet>256</a>                group.self_update_with_new_signer(
+<a href=#257 id=257 data-nosnippet>257</a>                    provider,
+<a href=#258 id=258 data-nosnippet>258</a>                    <span class="kw-2">&amp;</span>current_credential.signer(),
+<a href=#259 id=259 data-nosnippet>259</a>                    NewSignerBundle {
+<a href=#260 id=260 data-nosnippet>260</a>                        signer: <span class="kw-2">&amp;</span>new_credential.signer(),
+<a href=#261 id=261 data-nosnippet>261</a>                        credential_with_key: new_credential_with_key,
+<a href=#262 id=262 data-nosnippet>262</a>                    },
+<a href=#263 id=263 data-nosnippet>263</a>                    LeafNodeParameters::default(),
+<a href=#264 id=264 data-nosnippet>264</a>                )
+<a href=#265 id=265 data-nosnippet>265</a>            }
+<a href=#266 id=266 data-nosnippet>266</a>            .map_err(OpenMlsError::wrap(<span class="string">"group self update"</span>))<span class="question-mark">?</span>;
+<a href=#267 id=267 data-nosnippet>267</a>
+<a href=#268 id=268 data-nosnippet>268</a>            <span class="self">Self</span>::commit_bundle(bundle)
+<a href=#269 id=269 data-nosnippet>269</a>        })
+<a href=#270 id=270 data-nosnippet>270</a>        .<span class="kw">await
+<a href=#271 id=271 data-nosnippet>271</a>    </span>}
+<a href=#272 id=272 data-nosnippet>272</a>
+<a href=#273 id=273 data-nosnippet>273</a>    <span class="doccomment">/// Our [CommitBundle] for a commit openmls has staged.
+<a href=#274 id=274 data-nosnippet>274</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>commit_bundle(bundle: CommitMessageBundle) -&gt; <span class="prelude-ty">Result</span>&lt;CommitBundle&gt; {
+<a href=#275 id=275 data-nosnippet>275</a>        <span class="kw">let </span>welcome = bundle.to_welcome_msg();
+<a href=#276 id=276 data-nosnippet>276</a>        <span class="kw">let </span>(commit, <span class="kw">_</span>, group_info) = bundle.into_contents();
+<a href=#277 id=277 data-nosnippet>277</a>        <span class="prelude-val">Ok</span>(CommitBundle {
+<a href=#278 id=278 data-nosnippet>278</a>            welcome,
+<a href=#279 id=279 data-nosnippet>279</a>            commit,
+<a href=#280 id=280 data-nosnippet>280</a>            group_info: <span class="self">Self</span>::group_info(group_info)<span class="question-mark">?</span>,
+<a href=#281 id=281 data-nosnippet>281</a>            encrypted_message: <span class="prelude-val">None</span>,
+<a href=#282 id=282 data-nosnippet>282</a>        })
+<a href=#283 id=283 data-nosnippet>283</a>    }
+<a href=#284 id=284 data-nosnippet>284</a>
+<a href=#285 id=285 data-nosnippet>285</a>    <span class="doccomment">/// Commits all pending proposals of the group
+<a href=#286 id=286 data-nosnippet>286</a>    </span><span class="kw">pub async fn </span>commit_pending_proposals(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#287 id=287 data-nosnippet>287</a>        <span class="self">self</span>.ensure_no_pending_commit().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#288 id=288 data-nosnippet>288</a>        <span class="kw">let </span>commit = <span class="self">self</span>.commit_pending_proposals_inner().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#289 id=289 data-nosnippet>289</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(commit) = commit <span class="kw">else </span>{
+<a href=#290 id=290 data-nosnippet>290</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#291 id=291 data-nosnippet>291</a>        };
+<a href=#292 id=292 data-nosnippet>292</a>        <span class="self">self</span>.send_and_merge_commit(commit).<span class="kw">await
+<a href=#293 id=293 data-nosnippet>293</a>    </span>}
+<a href=#294 id=294 data-nosnippet>294</a>
+<a href=#295 id=295 data-nosnippet>295</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">async fn </span>commit_pending_proposals_inner(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;CommitBundle&gt;&gt; {
+<a href=#296 id=296 data-nosnippet>296</a>        <span class="kw">if </span><span class="self">self</span>.group().<span class="kw">await</span>.pending_proposals().next().is_none() {
+<a href=#297 id=297 data-nosnippet>297</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#298 id=298 data-nosnippet>298</a>        }
+<a href=#299 id=299 data-nosnippet>299</a>
+<a href=#300 id=300 data-nosnippet>300</a>        <span class="kw">let </span>credential = <span class="self">self</span>.credential().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#301 id=301 data-nosnippet>301</a>
+<a href=#302 id=302 data-nosnippet>302</a>        <span class="kw">let </span>(commit, welcome, openmls_group_info) = <span class="self">self
+<a href=#303 id=303 data-nosnippet>303</a>            </span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
+<a href=#304 id=304 data-nosnippet>304</a>                <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signer();
+<a href=#305 id=305 data-nosnippet>305</a>                group
+<a href=#306 id=306 data-nosnippet>306</a>                    .commit_to_pending_proposals(provider, signer)
+<a href=#307 id=307 data-nosnippet>307</a>                    .map_err(OpenMlsError::wrap(<span class="string">"group commit to pending proposals"</span>))
+<a href=#308 id=308 data-nosnippet>308</a>                    .map_err(Into::into)
+<a href=#309 id=309 data-nosnippet>309</a>            })
+<a href=#310 id=310 data-nosnippet>310</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#311 id=311 data-nosnippet>311</a>        <span class="kw">let </span>group_info = GroupInfoBundle::try_new_full_plaintext(
+<a href=#312 id=312 data-nosnippet>312</a>            openmls_group_info.expect(<span class="string">"creating a commit always produces a group info"</span>),
+<a href=#313 id=313 data-nosnippet>313</a>        )<span class="question-mark">?</span>;
+<a href=#314 id=314 data-nosnippet>314</a>
+<a href=#315 id=315 data-nosnippet>315</a>        <span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(CommitBundle {
+<a href=#316 id=316 data-nosnippet>316</a>            welcome,
+<a href=#317 id=317 data-nosnippet>317</a>            commit,
+<a href=#318 id=318 data-nosnippet>318</a>            group_info,
+<a href=#319 id=319 data-nosnippet>319</a>            encrypted_message: <span class="prelude-val">None</span>,
+<a href=#320 id=320 data-nosnippet>320</a>        }))
+<a href=#321 id=321 data-nosnippet>321</a>    }
+<a href=#322 id=322 data-nosnippet>322</a>
+<a href=#323 id=323 data-nosnippet>323</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">async fn </span>commit_inline_proposals(
+<a href=#324 id=324 data-nosnippet>324</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#325 id=325 data-nosnippet>325</a>        proposals: Vec&lt;openmls::prelude::Proposal&gt;,
+<a href=#326 id=326 data-nosnippet>326</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;CommitBundle&gt;&gt; {
+<a href=#327 id=327 data-nosnippet>327</a>        <span class="kw">if </span>proposals.is_empty() {
+<a href=#328 id=328 data-nosnippet>328</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#329 id=329 data-nosnippet>329</a>        }
+<a href=#330 id=330 data-nosnippet>330</a>
+<a href=#331 id=331 data-nosnippet>331</a>        <span class="kw">let </span>credential = <span class="self">self</span>.credential().<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#332 id=332 data-nosnippet>332</a>
+<a href=#333 id=333 data-nosnippet>333</a>        <span class="self">self</span>.mutate_group(<span class="kw">async </span>|provider, group, <span class="kw">_</span>| {
+<a href=#334 id=334 data-nosnippet>334</a>            <span class="kw">let </span>signer = <span class="kw-2">&amp;</span>credential.signer();
+<a href=#335 id=335 data-nosnippet>335</a>            <span class="comment">// Commit only these proposals; any pending ones stay pending.
+<a href=#336 id=336 data-nosnippet>336</a>            </span><span class="kw">let </span>bundle = group
+<a href=#337 id=337 data-nosnippet>337</a>                .commit_builder()
+<a href=#338 id=338 data-nosnippet>338</a>                .consume_proposal_store(<span class="bool-val">false</span>)
+<a href=#339 id=339 data-nosnippet>339</a>                .add_proposals(proposals)
+<a href=#340 id=340 data-nosnippet>340</a>                .load_psks(provider.storage())
+<a href=#341 id=341 data-nosnippet>341</a>                .map_err(OpenMlsError::wrap(<span class="string">"loading psks for commit to inline proposals"</span>))<span class="question-mark">?
+<a href=#342 id=342 data-nosnippet>342</a>                </span>.build(provider.rand(), provider.crypto(), signer, |<span class="kw">_</span>| <span class="bool-val">true</span>)
+<a href=#343 id=343 data-nosnippet>343</a>                .map_err(OpenMlsError::wrap(<span class="string">"building commit to inline proposals"</span>))<span class="question-mark">?
+<a href=#344 id=344 data-nosnippet>344</a>                </span>.stage_commit(provider)
+<a href=#345 id=345 data-nosnippet>345</a>                .map_err(OpenMlsError::wrap(<span class="string">"staging commit to inline proposals"</span>))<span class="question-mark">?</span>;
+<a href=#346 id=346 data-nosnippet>346</a>            <span class="self">Self</span>::commit_bundle(bundle)
+<a href=#347 id=347 data-nosnippet>347</a>        })
+<a href=#348 id=348 data-nosnippet>348</a>        .<span class="kw">await
+<a href=#349 id=349 data-nosnippet>349</a>        </span>.map(<span class="prelude-val">Some</span>)
+<a href=#350 id=350 data-nosnippet>350</a>    }
+<a href=#351 id=351 data-nosnippet>351</a>}
 </code></pre></div></section></main></body></html>

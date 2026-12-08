@@ -161,7 +161,7 @@
 <a href=#161 id=161 data-nosnippet>161</a>        targeted.epoch = GroupEpoch::from(epoch);
 <a href=#162 id=162 data-nosnippet>162</a>
 <a href=#163 id=163 data-nosnippet>163</a>        <span class="kw">let </span>credential = signer.find_current_credential().<span class="kw">await</span>.unwrap();
-<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">let </span>resigned: TntMessage = content.sign(credential.signature_key()).unwrap();
+<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">let </span>resigned: TntMessage = content.sign(<span class="kw-2">&amp;</span>credential.signer()).unwrap();
 <a href=#165 id=165 data-nosnippet>165</a>        resigned.tls_serialize_detached().unwrap()
 <a href=#166 id=166 data-nosnippet>166</a>    }
 <a href=#167 id=167 data-nosnippet>167</a>
@@ -178,7 +178,7 @@
 <a href=#178 id=178 data-nosnippet>178</a>        targeted.payload.ciphertext = ciphertext.into();
 <a href=#179 id=179 data-nosnippet>179</a>
 <a href=#180 id=180 data-nosnippet>180</a>        <span class="kw">let </span>credential = signer.find_current_credential().<span class="kw">await</span>.unwrap();
-<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span>resigned: TntMessage = content.sign(credential.signature_key()).unwrap();
+<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span>resigned: TntMessage = content.sign(<span class="kw-2">&amp;</span>credential.signer()).unwrap();
 <a href=#182 id=182 data-nosnippet>182</a>        resigned.tls_serialize_detached().unwrap()
 <a href=#183 id=183 data-nosnippet>183</a>    }
 <a href=#184 id=184 data-nosnippet>184</a>
