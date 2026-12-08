@@ -73,3 +73,36 @@ impl<'a> TryFrom<(wire_e2e_identity::WireIdentity, &'a [u8])> for WireIdentity {
         })
     }
 }
+
+/// The government ID evidence for one device's current MLS leaf.
+#[derive(Debug)]
+pub enum GovernmentIdDeviceStatus {
+    /// The leaf has no recognized government ID evidence.
+    Absent,
+    /// The evidence covers this device and its MLS signing key.
+    Verified {
+        /// The identity certified by the issuing CA.
+        identity: X509Identity,
+        /// Unix timestamp when the result must be evaluated again.
+        recheck_at: u64,
+    },
+    /// The evidence could not be verified.
+    Unverified(GovernmentIdDeviceError),
+}
+
+/// Why a device's government ID evidence could not be verified.
+#[derive(Debug, thiserror::Error)]
+pub enum GovernmentIdDeviceError {
+    /// Invalid certificate chain or qualified identity.
+    #[error("the MLS leaf does not contain a valid Wire identity and certificate chain")]
+    Identity,
+    /// The certified and observed keys differ.
+    #[error("the certified signing key does not match the MLS leaf")]
+    SigningKey,
+    /// Required policy or trust data is unavailable.
+    #[error("no government ID policy or PKI environment for the device")]
+    TrustUnavailable,
+    /// Certificate evidence failed strict validation.
+    #[error(transparent)]
+    Certificate(#[from] wire_e2e_identity::validation::government_id::GovernmentIdError),
+}

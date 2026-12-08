@@ -46,6 +46,7 @@ pub use openmls::{
     },
 };
 use wire_e2e_identity::pki_env::PkiEnvironment;
+pub use wire_e2e_identity::validation::government_id::GovernmentIdPolicy;
 
 pub use crate::{
     build_metadata::{BUILD_METADATA, BuildMetadata},
@@ -54,7 +55,7 @@ pub use crate::{
         Error, InnermostErrorMessage, KeystoreError, OpenMlsError, OpenMlsErrorKind, ProteusError, ProteusErrorKind,
         RecursiveError, Result, TlsCodecError, ToRecursiveError,
     },
-    identity::{WireIdentity, X509Identity},
+    identity::{GovernmentIdDeviceError, GovernmentIdDeviceStatus, WireIdentity, X509Identity},
     mls::{
         ExternalSender, UnknownCipherSuite,
         cipher_suite::CipherSuite,

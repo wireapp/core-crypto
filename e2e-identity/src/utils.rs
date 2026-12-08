@@ -22,6 +22,20 @@ pub(crate) fn public_key_bytes(alg: JwsAlgorithm, keypair: &Pem) -> E2eIdentityR
     Ok(DecodingKey::from_jwk(&jwk)?.try_get_as_bytes()?.to_vec())
 }
 
+/// Compare the certified algorithm and public key with the MLS leaf signing key.
+pub fn matches_mls_signing_key(
+    cert: &x509_cert::Certificate,
+    scheme: openmls_traits::types::SignatureScheme,
+    key: &[u8],
+) -> bool {
+    use crate::SignatureSchemeExt as _;
+
+    let spki = cert.tbs_certificate().subject_public_key_info();
+    scheme.jws_algorithm().is_some_and(|algorithm| {
+        spki.algorithm == jws_alg_to_x509_identifier(algorithm) && spki.subject_public_key.as_bytes() == Some(key)
+    })
+}
+
 pub(crate) fn jws_alg_to_x509_identifier(alg: JwsAlgorithm) -> AlgorithmIdentifierOwned {
     match alg {
         JwsAlgorithm::EdDSA => AlgorithmIdentifierOwned {
