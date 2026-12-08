@@ -493,8 +493,41 @@ impl OpenMlsCrypto for RustCrypto {
         }
     }
 
-    fn sign(&self, _alg: SignatureScheme, _data: &[u8], _key: &[u8]) -> Result<Vec<u8>, CryptoError> {
-        unimplemented!("This is never used by openmls, so we don't make the effort of implementing it.");
+    /// Sign `data` with the private key `key`.
+    ///
+    /// ECDSA signatures are deterministic (RFC 6979) and DER-encoded, and Ed25519 accepts both a
+    /// 32-byte seed and the legacy 64-byte `seed || public key` encoding.
+    fn sign(&self, alg: SignatureScheme, data: &[u8], key: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        use signature::Signer as _;
+        match alg {
+            SignatureScheme::ECDSA_SECP256R1_SHA256 => {
+                let k = p256::ecdsa::SigningKey::from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
+                let signature: p256::ecdsa::Signature =
+                    k.try_sign(data).map_err(|_| CryptoError::CryptoLibraryError)?;
+                Ok(signature.to_der().to_bytes().into())
+            }
+            SignatureScheme::ECDSA_SECP384R1_SHA384 => {
+                let k = p384::ecdsa::SigningKey::from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
+                let signature: p384::ecdsa::Signature =
+                    k.try_sign(data).map_err(|_| CryptoError::CryptoLibraryError)?;
+                Ok(signature.to_der().to_bytes().into())
+            }
+            SignatureScheme::ECDSA_SECP521R1_SHA512 => {
+                let k = p521::ecdsa::SigningKey::from_slice(key).map_err(|_| CryptoError::CryptoLibraryError)?;
+                let signature: p521::ecdsa::Signature =
+                    k.try_sign(data).map_err(|_| CryptoError::CryptoLibraryError)?;
+                Ok(signature.to_der().to_bytes().into())
+            }
+            SignatureScheme::ED25519 => {
+                let k = ed25519_signing_key(key)?;
+                let signature = k.try_sign(data).map_err(|_| CryptoError::CryptoLibraryError)?;
+                Ok(signature.to_bytes().into())
+            }
+            SignatureScheme::MLDSA44 => mldsa::sign::<MlDsa44>(data, key),
+            SignatureScheme::MLDSA65 => mldsa::sign::<MlDsa65>(data, key),
+            SignatureScheme::MLDSA87 => mldsa::sign::<MlDsa87>(data, key),
+            _ => Err(CryptoError::UnsupportedSignatureScheme),
+        }
     }
 
     fn hpke_seal(
@@ -581,6 +614,24 @@ impl OpenMlsCrypto for RustCrypto {
     }
 }
 
+/// Load an Ed25519 signing key from either a 32-byte seed or the legacy 64-byte
+/// `seed || public key` encoding, which the old openmls fork also accepted.
+fn ed25519_signing_key(key: &[u8]) -> Result<ed25519_dalek::SigningKey, CryptoError> {
+    match key.len() {
+        ed25519_dalek::KEYPAIR_LENGTH => {
+            let mut keypair = zeroize::Zeroizing::new([0u8; ed25519_dalek::KEYPAIR_LENGTH]);
+            keypair.copy_from_slice(key);
+            ed25519_dalek::SigningKey::from_keypair_bytes(&keypair).map_err(|_| CryptoError::CryptoLibraryError)
+        }
+        ed25519_dalek::SECRET_KEY_LENGTH => {
+            let mut seed = zeroize::Zeroizing::new([0u8; ed25519_dalek::SECRET_KEY_LENGTH]);
+            seed.copy_from_slice(key);
+            Ok(ed25519_dalek::SigningKey::from_bytes(&seed))
+        }
+        _ => Err(CryptoError::InvalidLength),
+    }
+}
+
 /// ML-DSA key generation, signing and verification.
 ///
 /// openmls's traits crate used to provide these. Upstream keeps them private to its own crypto provider.
@@ -596,6 +647,17 @@ mod mldsa {
         let private = signing_key.as_seed().to_vec();
         let public = signing_key.expanded_key().verifying_key().encode().to_vec();
         Ok((private, public))
+    }
+
+    /// Sign with an empty context string. The private key is the 32-byte seed.
+    pub(super) fn sign<P: MlDsaParams>(payload: &[u8], seed: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        use ml_dsa::Signer as _;
+        let seed: &ml_dsa::Seed = seed.try_into().map_err(|_| CryptoError::InvalidLength)?;
+        let signing_key = SigningKey::<P>::from_seed(seed);
+        let signature = signing_key
+            .try_sign(payload)
+            .map_err(|_| CryptoError::CryptoLibraryError)?;
+        Ok(signature.encode().to_vec())
     }
 
     /// Verify a signature made with an empty context string.
