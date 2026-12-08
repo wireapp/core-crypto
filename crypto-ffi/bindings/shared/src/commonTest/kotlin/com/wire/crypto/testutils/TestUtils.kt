@@ -12,11 +12,11 @@ import kotlin.random.nextULong
 import kotlin.test.*
 import kotlin.uuid.Uuid as KotlinUuid
 
-fun genDatabaseKey(): DatabaseKey = DatabaseKey(Random.nextBytes(32))
+suspend fun genDatabaseKey(): DatabaseKey = DatabaseKey(Random.nextBytes(32))
 
 private fun uuidBytes(): ByteArray = KotlinUuid.random().toByteArray()
 
-fun genClientId(): ClientId {
+suspend fun genClientId(): ClientId {
     return ClientId(
         userId = Uuid(KotlinUuid.random().toString()),
         deviceId = DeviceId(Random.nextULong()),
@@ -24,9 +24,18 @@ fun genClientId(): ClientId {
     )
 }
 
-fun genConversationId(): ConversationId {
+suspend fun genConversationId(): ConversationId {
     return ConversationId(uuidBytes())
 }
+
+// Comparing the bytes works with either Kotlin bindings: with OxiKT's `async_delivery`, `equals` is
+// Kotlin's default, and comparing by value takes a suspending `asyncEquals`.
+
+/** Whether this is the same conversation ID as [other]. */
+suspend fun ConversationId.sameAs(other: ConversationId): Boolean = copyBytes().contentEquals(other.copyBytes())
+
+/** Whether this is the same external sender as [other]. */
+suspend fun ExternalSender.sameAs(other: ExternalSender): Boolean = serialize().contentEquals(other.serialize())
 
 /** Take the only decrypted message, failing unless there is exactly one outcome and it is a decryption. */
 fun List<DecryptionOutcome>.singleDecrypted(): DecryptedMessage =
@@ -221,7 +230,7 @@ suspend fun newDatabase(): Database {
 }
 
 /** A [CoreCrypto] for [database], which [deleteDatabases] closes. */
-fun newCoreCrypto(database: Database): CoreCrypto = CoreCrypto(database).also { closeBeforeDeleting(it::close) }
+suspend fun newCoreCrypto(database: Database): CoreCrypto = CoreCrypto(database).also { closeBeforeDeleting(it::close) }
 
 /** A [PkiEnvironment] for [database], which [deleteDatabases] closes. */
 suspend fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): PkiEnvironment =

@@ -263,7 +263,7 @@ class MLSTest {
         val conversationId = createConversation(bob)
         val groupId = invite(bob, alice, conversationId)
 
-        assertEquals(conversationId, groupId)
+        assertTrue(conversationId.sameAs(groupId))
     }
 
     @Test
@@ -377,7 +377,8 @@ class MLSTest {
         assertIs<DecryptedMessage.Commit>(decrypted)
 
         val members = alice.transaction { ctx -> ctx.getClientIds(conversationId) }
-        assertTrue(members.containsAll(listOf(aliceId, bobId, carolId)))
+        val memberBytes = members.map { it.copyBytes().toList() }
+        assertTrue(memberBytes.containsAll(listOf(aliceId, bobId, carolId).map { it.copyBytes().toList() }))
     }
 
     @Test
@@ -388,7 +389,7 @@ class MLSTest {
         val id = createConversation(bob)
 
         val groupId = invite(bob, alice, id)
-        assertEquals(id, groupId)
+        assertTrue(id.sameAs(groupId))
     }
 
     @Test
@@ -523,11 +524,11 @@ class MLSTest {
             )
 
             assertTrue(
-                bobObserver.observedEvents.all { ctx -> ctx.conversationId == conversationId },
+                bobObserver.observedEvents.all { ctx -> ctx.conversationId.sameAs(conversationId) },
                 "the events observed by bob must be for this conversation"
             )
             assertTrue(
-                aliceObserver.observedEvents.all { ctx -> ctx.conversationId == conversationId },
+                aliceObserver.observedEvents.all { ctx -> ctx.conversationId.sameAs(conversationId) },
                 "the event observed by alice must be for this conversation"
             )
         }
@@ -639,7 +640,7 @@ class MLSTest {
             )
             val expected = conversationId
             assertTrue(
-                bobObserver.observedEvents.all { ctx -> ctx.conversationId == expected },
+                bobObserver.observedEvents.all { ctx -> ctx.conversationId.sameAs(expected) },
                 "the events observed by bob must be for this conversation"
             )
         }

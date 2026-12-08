@@ -5,6 +5,7 @@ package com.wire.crypto
 import kotlinx.coroutines.test.runTest
 import testutils.MockMlsTransportSuccessProvider
 import testutils.databaseLocations
+import testutils.displayed
 import testutils.genClientId
 import testutils.genDatabaseKey
 import kotlin.test.*
@@ -16,7 +17,7 @@ class GeneralTest {
         val rawUuid = KotlinUuid.random().toString()
         val uuid = Uuid(rawUuid)
 
-        assertEquals(rawUuid, uuid.toString())
+        assertEquals(rawUuid, uuid.displayed())
     }
 
     @Test
