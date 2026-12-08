@@ -2,6 +2,11 @@
 
 ## CoreCrypto 11
 
+### Unreleased
+
+- Experimental Rust APIs let clients request a government ID certificate and evaluate the conversation badge with
+  configured issuer policy and fresh revocation lists.
+
 ### v11.0.5 - 2026-12-07
 
 - Browser: add logs when suspending on/returning from the opfs vfs worker

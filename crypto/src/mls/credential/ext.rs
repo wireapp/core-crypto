@@ -317,12 +317,9 @@ mod government_id_tests {
         }
     }
 
-    #[macro_rules_attribute::apply(smol_macros::test)]
-    async fn government_id_evidence_belongs_to_the_observed_leaf_key() {
+    async fn viewer_trust() -> (PkiEnvironment, [GovernmentIdPolicy; 1], Certificate) {
         let root = Certificate::from_pem(ROOT).unwrap();
         let issuer = Certificate::from_pem(ISSUER).unwrap();
-        let alice = Certificate::from_pem(ALICE).unwrap();
-        let ordinary = Certificate::from_pem(ORDINARY).unwrap();
         let db = Database::open_in_memory().unwrap();
         let tx = db.new_transaction().await.unwrap();
         let env = PkiEnvironment::new(std::sync::Arc::new(CrlHooks), db).await.unwrap();
@@ -343,6 +340,14 @@ mod government_id_tests {
             max_check_age_seconds: 100_000_000,
             max_crl_age_seconds: 604_800,
         }];
+        (env, policies, issuer)
+    }
+
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn government_id_evidence_belongs_to_the_observed_leaf_key() {
+        let alice = Certificate::from_pem(ALICE).unwrap();
+        let ordinary = Certificate::from_pem(ORDINARY).unwrap();
+        let (env, policies, issuer) = viewer_trust().await;
         let key = alice
             .tbs_certificate()
             .subject_public_key_info()
@@ -378,5 +383,197 @@ mod government_id_tests {
                 .await,
             GovernmentIdDeviceStatus::Absent
         ));
+    }
+
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn government_id_badge_tracks_committed_leaf_for_an_unenrolled_viewer() {
+        use std::sync::Arc;
+
+        use crate::{
+            CertificateBundle, Credential as WireCredential,
+            test_utils::{SessionContext, TestContext},
+        };
+
+        let suite = crate::MlsCiphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+        let case = TestContext::new(CredentialType::Basic, suite);
+        let alice_id = ClientId::new(
+            "647a4b64-b64c-44e7-8c5a-9e2c2652f65c".parse().unwrap(),
+            1,
+            "wire.example",
+        );
+        let alice =
+            SessionContext::new_with_credential(&case, WireCredential::basic(suite.into(), alice_id).unwrap(), true)
+                .await
+                .unwrap();
+        let [bob] = case.sessions().await;
+        let bob_id = bob.session.read().await.id().deserialize().unwrap();
+        let bob_laptop = SessionContext::new_with_credential(
+            &case,
+            WireCredential::basic(
+                suite.into(),
+                ClientId::new(bob_id.user_id, bob_id.device_id ^ 1, &bob_id.domain),
+            )
+            .unwrap(),
+            true,
+        )
+        .await
+        .unwrap();
+
+        let (trust, policies, issuer) = viewer_trust().await;
+        let trust = Arc::new(trust);
+        for client in [&alice, &bob, &bob_laptop] {
+            client
+                .session
+                .read()
+                .await
+                .crypto_provider
+                .set_pki_environment(Some(trust.clone()))
+                .await;
+        }
+        let ordinary = Certificate::from_pem(ORDINARY).unwrap();
+        let marked = Certificate::from_pem(ALICE).unwrap();
+        let now = ordinary
+            .tbs_certificate()
+            .validity()
+            .not_before
+            .to_unix_duration()
+            .as_secs()
+            + 1;
+        let fixture_credential = |leaf: &Certificate| {
+            // Ed25519 seed for the two disposable OpenSSL fixture leaves. Never used by a deployed CA.
+            let seed = hex::decode("429f74253eae58ac36a31831902664a54396c8835cd37857f5f4642b9caba56d").unwrap();
+            let bundle = CertificateBundle::from_raw(
+                vec![leaf.to_der().unwrap(), issuer.to_der().unwrap()],
+                seed,
+                SignatureScheme::ED25519,
+            );
+            WireCredential::x509(suite.into(), bundle).unwrap()
+        };
+        let marked_ref = alice.add_credential(fixture_credential(&marked)).await.unwrap();
+        let ordinary_ref = alice.add_credential(fixture_credential(&ordinary)).await.unwrap();
+        for (reference, expected_leaf) in [(&marked_ref, marked), (&ordinary_ref, ordinary)] {
+            let package = alice.new_keypackage_from_ref(reference.clone(), None).await;
+            assert_eq!(
+                package.leaf_node().credential().parse_leaf_cert().unwrap(),
+                Some(expected_leaf)
+            );
+        }
+
+        let conversation = case.create_conversation([&alice, &bob, &bob_laptop]).await;
+        assert_eq!(
+            conversation
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None
+        );
+        let conversation = conversation.enable_history_sharing_notify().await;
+        for member in conversation.members() {
+            member
+                .session
+                .read()
+                .await
+                .crypto_provider
+                .set_pki_environment(Some(trust.clone()))
+                .await;
+        }
+        let rotation = conversation.set_credential_by_ref(&marked_ref).await;
+        assert_eq!(
+            rotation
+                .conversation()
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None
+        );
+        let conversation = rotation.notify_members().await;
+        let deadline = conversation
+            .guard_of(&bob)
+            .await
+            .government_id_badge_at(&policies, now)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            conversation
+                .guard_of(&alice)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            conversation
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            Some(deadline)
+        );
+        assert_eq!(
+            conversation
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, deadline)
+                .await
+                .unwrap(),
+            None
+        );
+        let conversation = conversation.set_credential_by_ref_notify(&ordinary_ref).await;
+        assert_eq!(
+            conversation
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None
+        );
+        let another_domain = SessionContext::new_with_credential(
+            &case,
+            WireCredential::basic(
+                suite.into(),
+                ClientId::new(bob_id.user_id, bob_id.device_id, "other.example"),
+            )
+            .unwrap(),
+            true,
+        )
+        .await
+        .unwrap();
+        another_domain
+            .session
+            .read()
+            .await
+            .crypto_provider
+            .set_pki_environment(Some(trust.clone()))
+            .await;
+        let conversation = case.create_conversation([&alice, &bob, &another_domain]).await;
+        let conversation = conversation.set_credential_by_ref_notify(&marked_ref).await;
+        assert_eq!(
+            conversation
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None,
+            "a device with Bob's user ID in another domain is still a peer",
+        );
+        let self_only = case.create_conversation([&bob]).await;
+        assert_eq!(
+            self_only
+                .guard_of(&bob)
+                .await
+                .government_id_badge_at(&policies, now)
+                .await
+                .unwrap(),
+            None
+        );
     }
 }

@@ -79,11 +79,11 @@ pub(crate) fn evaluate(
         .map(|crl| CertificateList::from_der(crl))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| Error::Pki)?;
-    let mut env = super::prepare_environment(&anchors, &intermediates, &crls).map_err(|_| Error::Pki)?;
+    let toi = TimeOfInterest::from_unix_secs(now).map_err(|_| Error::Pki)?;
+    let mut env = super::prepare_environment_at(&anchors, &intermediates, &crls, toi).map_err(|_| Error::Pki)?;
     // The badge needs the CRL actually used for each certificate so it can schedule a recheck.
     env.clear_revocation_cache();
 
-    let toi = TimeOfInterest::from_unix_secs(now).map_err(|_| Error::Pki)?;
     let mut settings = CertificationPathSettings::new();
     settings.set_time_of_interest(toi);
     settings.set_require_ta_store(true);

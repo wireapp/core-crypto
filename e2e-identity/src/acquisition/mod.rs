@@ -18,8 +18,10 @@ use crate::{
 mod checks;
 mod dpop_challenge;
 mod error;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod government_id_tests;
 mod initial;
-mod oidc_challenge;
+pub(crate) mod oidc_challenge;
 mod serialization;
 
 pub mod identity;

@@ -50,19 +50,13 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
                 .government_id_order_url
                 .clone()
                 .ok_or(Error::MissingHeader("location"))?;
-            let public_key = crate::utils::public_key_bytes(self.sign_alg, &self.sign_kp)
-                .map_err(|_| CertificateError::InvalidSigningKeypair)?;
-            let spki = spki::SubjectPublicKeyInfoOwned {
-                algorithm: crate::utils::jws_alg_to_x509_identifier(self.sign_alg),
-                subject_public_key: der::asn1::BitString::from_bytes(&public_key).map_err(CertificateError::from)?,
-            };
             let enrollment = GovernmentIdEnrollment {
                 provider: target,
                 order_url,
                 challenge_url: url.clone(),
                 key_authorization: key_auth,
                 client_id: self.config.client_id.clone(),
-                mls_spki_sha256: base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(spki.fingerprint_bytes()?),
+                mls_spki_sha256: mls_spki_sha256(self.sign_alg, &self.sign_kp)?,
             };
             hooks.authenticate_government_id(enrollment, snapshot).await?
         } else {
@@ -134,4 +128,14 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
 
         Ok((self.sign_kp, certificates))
     }
+}
+
+pub(crate) fn mls_spki_sha256(algorithm: rusty_jwt_tools::prelude::JwsAlgorithm, key: &Pem) -> Result<String> {
+    let public_key =
+        crate::utils::public_key_bytes(algorithm, key).map_err(|_| CertificateError::InvalidSigningKeypair)?;
+    let spki = spki::SubjectPublicKeyInfoOwned {
+        algorithm: crate::utils::jws_alg_to_x509_identifier(algorithm),
+        subject_public_key: der::asn1::BitString::from_bytes(&public_key).map_err(CertificateError::from)?,
+    };
+    Ok(base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(spki.fingerprint_bytes()?))
 }

@@ -138,8 +138,20 @@ pub(crate) fn prepare_environment(
     intermediates: &[x509_cert::Certificate],
     crls: &[x509_cert::crl::CertificateList<Raw>],
 ) -> Result<certval::environment::PkiEnvironment> {
-    let toi = TimeOfInterest::from_unix_secs(now()?)?;
+    prepare_environment_at(
+        trust_roots,
+        intermediates,
+        crls,
+        TimeOfInterest::from_unix_secs(now()?)?,
+    )
+}
 
+pub(crate) fn prepare_environment_at(
+    trust_roots: &[x509_cert::anchor::TrustAnchorChoice],
+    intermediates: &[x509_cert::Certificate],
+    crls: &[x509_cert::crl::CertificateList<Raw>],
+    toi: TimeOfInterest,
+) -> Result<certval::environment::PkiEnvironment> {
     let mut cps = CertificationPathSettings::new();
     cps.set_time_of_interest(toi);
 

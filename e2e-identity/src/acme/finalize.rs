@@ -109,3 +109,39 @@ pub(crate) struct AcmeFinalize {
     #[serde(flatten)]
     pub order: AcmeOrder,
 }
+
+#[cfg(test)]
+mod tests {
+    use rusty_jwt_tools::prelude::Handle;
+    use x509_cert::der::Decode as _;
+
+    use super::*;
+    use crate::{acquisition::oidc_challenge::mls_spki_sha256, utils::generate_key};
+
+    #[test]
+    fn enrollment_digest_matches_the_spki_in_the_final_csr() {
+        let domain = "wire.example";
+        for alg in [
+            JwsAlgorithm::EdDSA,
+            JwsAlgorithm::ES256,
+            JwsAlgorithm::ES384,
+            JwsAlgorithm::ES512,
+        ] {
+            let mls_key = generate_key(alg).unwrap();
+            let account_key = generate_key(alg).unwrap();
+            let identity = CanonicalIdentifier {
+                client_id: "wireapp://ZHpLZLZMROeMWp4sJlL2XA%211@wire.example".into(),
+                handle: Handle::from("alice").try_to_qualified(domain).unwrap(),
+                display_name: "Alice Demo".into(),
+                domain: domain.into(),
+            };
+            let csr = generate_csr(alg, identity, &mls_key).unwrap();
+            let csr = base64::prelude::BASE64_URL_SAFE_NO_PAD.decode(csr).unwrap();
+            let csr = x509_cert::request::CertReq::from_der(&csr).unwrap();
+            let fingerprint =
+                base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(csr.info.public_key.fingerprint_bytes().unwrap());
+            assert_eq!(fingerprint, mls_spki_sha256(alg, &mls_key).unwrap());
+            assert_ne!(fingerprint, mls_spki_sha256(alg, &account_key).unwrap());
+        }
+    }
+}
