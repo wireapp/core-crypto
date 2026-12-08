@@ -2,6 +2,11 @@
 
 ## CoreCrypto 11
 
+### v11.0.6 - 2026-12-08
+
+- TypeScript: `transaction` no longer swallows errors that happen after the callback succeeded, such as a failed commit.
+  It used to resolve with the callback's result even though nothing was persisted. It now rejects with that error.
+
 ### v11.0.5 - 2026-12-07
 
 - Browser: add logs when suspending on/returning from the opfs vfs worker
