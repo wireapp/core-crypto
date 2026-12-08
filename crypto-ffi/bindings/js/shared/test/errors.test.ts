@@ -103,6 +103,39 @@ describe("core crypto errors", () => {
         expect(result.errorWasThrown).to.equal(true);
         expect(result.errorTypeAndReasonMatch).to.equal(true);
     });
+
+    it("should be thrown when the transaction fails after a successful callback", async () => {
+        const expectedErrorMessage = "Database commit failed";
+        const result = await runOnPlatform(async (expectedMessage) => {
+            const cc = await helpers.ccInit();
+
+            // `transaction` calls `super.transactionFfi`, so the override has to go on the FFI prototype.
+            // It runs the callback for real, then fails the way a failed commit would.
+            const ffiPrototype = Object.getPrototypeOf(
+                ccModule.CoreCrypto.prototype,
+            );
+            const originalTransactionFfi = ffiPrototype.transactionFfi;
+            ffiPrototype.transactionFfi = async function (...args: unknown[]) {
+                await originalTransactionFfi.apply(this, args);
+                throw new Error(expectedMessage);
+            };
+
+            try {
+                return await cc
+                    .transaction(async () => "successful callback result")
+                    .then(
+                        (value) => ({ resolved: value }),
+                        (err) => ({
+                            rejected: Error.isError(err) && err.message,
+                        }),
+                    );
+            } finally {
+                ffiPrototype.transactionFfi = originalTransactionFfi;
+            }
+        }, expectedErrorMessage);
+
+        expect(result).to.deep.equal({ rejected: expectedErrorMessage });
+    });
 });
 
 it("should build correctly when constructed by ubrn", async () => {
