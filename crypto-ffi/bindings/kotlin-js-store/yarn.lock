@@ -125,6 +125,11 @@
   resolved "https://registry.yarnpkg.com/@ubjs/wasm/-/wasm-0.31.0-8.tgz#f6601a650ce7b65eb79103976b5f1a9ab3e2a498"
   integrity sha512-wCG3Kzm1/E00x/yRWWNw8yOItocz1KrWJAdkbIMHNKdmhO+nJs7YkPg6fE1q9zVjyU0KioX7QknJpyQo5e5r7A==
 
+"@ubjs/worker@0.31.0-8":
+  version "0.31.0-8"
+  resolved "https://registry.yarnpkg.com/@ubjs/worker/-/worker-0.31.0-8.tgz#3de0097e1dbcf67150a745ba0b89ebb4aaf49773"
+  integrity sha512-OAEoLwtlv9p3qmc38BC0AhBd1RJm4GKZcRIbKFn92oIKzKgdufzhZkTteFWIuBQci3CHuSm99vLsK6lWmXPMDg==
+
 "@webassemblyjs/ast@1.14.1", "@webassemblyjs/ast@^1.14.1":
   version "1.14.1"
   resolved "https://registry.yarnpkg.com/@webassemblyjs/ast/-/ast-1.14.1.tgz#a9f6a07f2b03c95c8d38c4536a1fdfb521ff55b6"
