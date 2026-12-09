@@ -214,13 +214,8 @@ function workerMain() {
     // one before this side has finished. The queue keeps operations in arrival order regardless.
     let queue = Promise.resolve();
 
-    // Milliseconds since the Unix epoch. The worker's `performance.now()` counts from a different origin than the
-    // page's, so add `timeOrigin` to make the timestamps comparable across both.
-    const timestamp = () => performance.timeOrigin + performance.now();
-
     /** @param {MessageEvent<WorkerRequest>} event */
     self.onmessage = ({ data: { seq, op, args } }) => {
-        console.debug("OPFS worker received event", seq, timestamp());
         queue = queue
             .then(async () => {
                 try {
@@ -232,17 +227,14 @@ function workerMain() {
                     const method = /** @type {(...args: unknown[]) => unknown} */ (
                         files[/** @type {keyof OpfsFiles} */ (op)]
                     );
-                    console.debug("OPFS worker performing", op, seq, timestamp());
                     const value = await method.apply(files, args);
                     self.postMessage(
                         /** @satisfies {WorkerReply} */({ seq, value }),
                         value instanceof Uint8Array ? [value.buffer] : [],
                     );
-                    console.debug("OPFS worker responded", seq, timestamp());
                 } catch (error) {
                     const { name, message } = error instanceof Error ? error : new Error(String(error));
                     self.postMessage(/** @satisfies {WorkerReply} */ ({ seq, error: { name, message } }));
-                    console.debug("OPFS worker responded with error", seq, timestamp());
                 }
             })
             // A rejected queue would skip every later operation.
@@ -360,12 +352,6 @@ export async function start(directory) {
 // Gives up on the in-flight call, e.g. after a timeout. Its late reply is then ignored.
 /** @returns {void} */
 export function abandon() {
-    // Same epoch-based timestamp as the worker's logs, so the two can be lined up.
-    console.warn(
-        "OPFS worker did not reply in time, abandoning call",
-        inflight?.seq,
-        performance.timeOrigin + performance.now(),
-    );
     fail(new DOMException("OPFS worker did not reply in time", "TimeoutError"));
 }
 
