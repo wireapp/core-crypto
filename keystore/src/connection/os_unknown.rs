@@ -27,6 +27,7 @@ pub(super) async fn open(name: &str, key: &DatabaseKey) -> CryptoKeystoreResult<
 
     let sqlite = SqliteGuard::lock();
     ensure_vfs_installed(&sqlite)?;
+    super::sahpool_restore::restore(name).await?;
     let already_exists = opfs_vfs::contains(name).map_err(CryptoKeystoreError::opfs("checking database existence"))?;
     // the flags we use here are equivalent to the defaults, except we don't engage uri handling
     // https://docs.rs/rusqlite/latest/rusqlite/struct.Connection.html#method.open
