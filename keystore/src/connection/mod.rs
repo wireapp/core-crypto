@@ -16,6 +16,8 @@ mod mls;
 mod opfs_vfs;
 #[cfg(target_os = "unknown")]
 mod os_unknown;
+#[cfg(target_os = "unknown")]
+mod sahpool_restore;
 mod transaction;
 mod transaction_lock;
 
