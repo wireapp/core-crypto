@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-66597f74.js";
+            window.path_to_searchindex_js = "searchindex-a55fffba.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e64f8d46.js"></script>
@@ -1119,6 +1119,15 @@ both changes at once.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="corecrypto-11"><a class="header" href="#corecrypto-11">CoreCrypto 11</a></h2>
+<h3 id="unreleased"><a class="header" href="#unreleased">Unreleased</a></h3>
+<ul>
+<li>Browser: opening a database that CoreCrypto 12 moved into its OPFS pool moves the database back, with all changes made
+by CoreCrypto 12. This makes it possible to downgrade from CoreCrypto 12. Earlier versions open an empty database
+instead. While CoreCrypto 12 still has the pool open, e.g. in another tab, opening the database fails; it succeeds
+once that tab is closed.</li>
+<li>Browser: remove the logs around OPFS VFS worker calls added in v11.0.5. They were written for every file operation and
+flooded the logs.</li>
+</ul>
 <h3 id="v1106---2026-12-08"><a class="header" href="#v1106---2026-12-08">v11.0.6 - 2026-12-08</a></h3>
 <ul>
 <li>TypeScript: <code>transaction</code> no longer swallows errors that happen after the callback succeeded, such as a failed commit.
