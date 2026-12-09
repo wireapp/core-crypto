@@ -438,4 +438,122 @@ mod tests {
         );
         wipe(db).await;
     }
+
+    /// What CoreCrypto 11.0.7 and later do on opening a database that the pool has: copy the contents of the pool
+    /// files holding `name` to the legacy location, then remove those pool files, the database file first.
+    ///
+    /// That happens from outside the pool, so this pauses it for the duration, as if CoreCrypto 12 weren't running.
+    async fn move_back_as_core_crypto_11(name: &str) {
+        /// SQLite's data starts here in every pool file, after the name of the file it holds.
+        const HEADER_SIZE: usize = 4096;
+        const HEADER_NAME_SIZE: usize = 512;
+
+        let pool = super::super::os_unknown::pool().await.unwrap();
+        pool.pause().unwrap();
+        let pool_files = directory(&["core-crypto-sahpool", ".opaque"]).await.unwrap().unwrap();
+
+        let mut found = Vec::new();
+        let entries = pool_files.entries();
+        loop {
+            let next = JsFuture::from(entries.next().unwrap()).await.unwrap();
+            if Reflect::get(&next, &"done".into()).unwrap().is_truthy() {
+                break;
+            }
+            let entry: js_sys::Array = Reflect::get(&next, &"value".into()).unwrap().unchecked_into();
+            let opaque = entry.get(0).as_string().unwrap();
+            let contents = read(&pool_files, &opaque).await.unwrap().unwrap();
+            if contents.len() < HEADER_SIZE {
+                continue;
+            }
+            let header = &contents[..HEADER_NAME_SIZE];
+            let header = &header[..header.iter().position(|&byte| byte == 0).unwrap_or(header.len())];
+            if let Some(index) = FILE_SUFFIXES
+                .iter()
+                .position(|suffix| header == format!("{name}{suffix}").as_bytes())
+            {
+                found.push((index, opaque, contents));
+            }
+        }
+        // In the order of `FILE_SUFFIXES`, which puts the database file first.
+        found.sort();
+        assert_eq!(
+            found.first().map(|(index, ..)| *index),
+            Some(0),
+            "the pool must have the database"
+        );
+
+        for (index, _, contents) in &found {
+            write_legacy(name, FILE_SUFFIXES[*index], &contents[HEADER_SIZE..]).await;
+        }
+        for (_, opaque, _) in &found {
+            JsFuture::from(pool_files.remove_entry(opaque)).await.unwrap();
+        }
+        pool.resume().await.unwrap();
+    }
+
+    /// Add `row` to the legacy database `name` the way CoreCrypto 11 would, leaving it in the WAL.
+    async fn add_legacy_row(name: &str, key: &DatabaseKey, row: i64) {
+        let (directories, filename) = legacy_path(name);
+        let parent = directory(&directories).await.unwrap().unwrap();
+        let main = read(&parent, filename).await.unwrap().unwrap();
+        let wal = read(&parent, &format!("{filename}-wal")).await.unwrap();
+
+        // SAFETY: as in `checkpoint`.
+        let memvfs = unsafe { memvfs::install(WasmOsCallback, false) }.unwrap();
+        let staging = unique_name("legacy-change");
+        let staging_wal = format!("{staging}-wal");
+        memvfs.import_db_unchecked(&staging, &main).unwrap();
+        if let Some(wal) = wal {
+            memvfs.import_db_unchecked(&staging_wal, &wal).unwrap();
+        }
+        {
+            let mut conn = rusqlite::Connection::open_with_flags_and_vfs(
+                &staging,
+                OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                "memvfs",
+            )
+            .unwrap();
+            conn.pragma_update(None, "locking_mode", "EXCLUSIVE").unwrap();
+            crate::connection::encryption::decrypt(&mut conn, key).unwrap();
+            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+                .unwrap();
+            conn.execute("INSERT INTO legacy_probe VALUES (?1)", [row]).unwrap();
+        }
+        let main = memvfs.export_db(&staging).unwrap();
+        let wal = memvfs.export_db(&staging_wal).unwrap();
+        memvfs.remove(&staging).unwrap();
+        memvfs.remove(&staging_wal).unwrap();
+
+        write_legacy(name, "", &main).await;
+        write_legacy(name, "-wal", &wal).await;
+    }
+
+    /// Upgrading again after a downgrade to CoreCrypto 11.0.7 or later migrates the database as CoreCrypto 11 left it,
+    /// not the copy the pool had before.
+    ///
+    /// The database carries a change made by each version: CoreCrypto 12's must survive the downgrade, and CoreCrypto
+    /// 11's the upgrade.
+    #[wasm_bindgen_test]
+    async fn upgrading_again_after_a_downgrade_migrates_the_database_core_crypto_11_left() {
+        let name = unique_name("downgraded");
+        let key = DatabaseKey::generate();
+        let (main, wal) = legacy_files(&key, &[1]);
+        write_legacy(&name, "", &main).await;
+        write_legacy(&name, "-wal", &wal).await;
+        let db = Database::open(&name, &key).await.unwrap();
+        db.conn()
+            .await
+            .execute("INSERT INTO legacy_probe VALUES (2)", [])
+            .unwrap();
+        Arc::into_inner(db).unwrap().close().await.unwrap();
+
+        move_back_as_core_crypto_11(&name).await;
+        add_legacy_row(&name, &key, 3).await;
+
+        let db = Database::open(&name, &key).await.unwrap();
+        assert_eq!(legacy_probe(&db).await, [1, 2, 3]);
+        assert!(!legacy_exists(&name, "").await, "the legacy database must be deleted");
+        assert!(!legacy_exists(&name, "-wal").await, "the legacy WAL must be deleted");
+        wipe(db).await;
+    }
 }
