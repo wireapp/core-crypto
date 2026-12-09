@@ -85,6 +85,21 @@ time = { version = "0.3.5", features = ["wasm-bindgen"] }
 serde-wasm-bindgen.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
+web-sys = { version = "0.3", features = [
+  "Blob",
+  "File",
+  "FileSystemDirectoryHandle",
+  "FileSystemFileHandle",
+  "FileSystemGetDirectoryOptions",
+  "FileSystemGetFileOptions",
+  "FileSystemWritableFileStream",
+  "Navigator",
+  "StorageManager",
+  "Window",
+  "WorkerGlobalScope",
+  "WorkerNavigator",
+  "WritableStream",
+] }
 web-time.workspace = true
 
 [dev-dependencies]
