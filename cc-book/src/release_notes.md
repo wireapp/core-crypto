@@ -2,7 +2,7 @@
 
 ## CoreCrypto 11
 
-### Unreleased
+### v11.0.7 - 2026-12-09
 
 - Browser: opening a database that CoreCrypto 12 moved into its OPFS pool moves the database back, with all changes made
   by CoreCrypto 12. This makes it possible to downgrade from CoreCrypto 12. Earlier versions open an empty database
