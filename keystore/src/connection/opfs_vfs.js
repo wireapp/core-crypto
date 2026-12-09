@@ -352,6 +352,12 @@ export async function start(directory) {
 // Gives up on the in-flight call, e.g. after a timeout. Its late reply is then ignored.
 /** @returns {void} */
 export function abandon() {
+    // Same epoch-based timestamp as the worker's logs, so the two can be lined up.
+    console.warn(
+        "OPFS worker did not reply in time, abandoning call",
+        inflight?.seq,
+        performance.timeOrigin + performance.now(),
+    );
     fail(new DOMException("OPFS worker did not reply in time", "TimeoutError"));
 }
 
