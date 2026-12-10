@@ -107,6 +107,7 @@ export async function setupBrowser(protocolTimeout?: number) {
 
         await globalThis.ccModule.initWasmModule({
             path: "/core_crypto_ffi.wasm",
+            onFatal: async (error: Error) => console.error(error),
         });
     });
 }
