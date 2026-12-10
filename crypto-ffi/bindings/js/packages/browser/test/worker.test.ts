@@ -8,6 +8,7 @@ declare global {
 }
 
 interface Reported {
+    fatal: string[];
     uncaught: string[];
 }
 
@@ -16,7 +17,7 @@ describe("worker", () => {
     beforeEach(async () => {
         await getPage().reload();
         await getPage().evaluate(async () => {
-            globalThis.reported = { uncaught: [] };
+            globalThis.reported = { fatal: [], uncaught: [] };
             const record = (into: string[]) => async (error: unknown) => {
                 const e = error as Error | undefined;
                 into.push(`${e?.name}: ${e?.message}`);
@@ -25,6 +26,7 @@ describe("worker", () => {
             globalThis.ccModule = await import("/corecrypto.js");
             await globalThis.ccModule.initWasmModule({
                 path: "/core_crypto_ffi.wasm",
+                onFatal: record(globalThis.reported.fatal),
                 onUncaughtWorkerError: record(globalThis.reported.uncaught),
             });
         });
@@ -38,6 +40,7 @@ describe("worker", () => {
             globalThis.ccModule = await import("/corecrypto.js");
             await globalThis.ccModule.initWasmModule({
                 path: "/core_crypto_ffi.wasm",
+                onFatal: async (error: Error) => console.error(error),
             });
         });
     });
@@ -70,6 +73,7 @@ describe("worker", () => {
         expect(
             await reportedAfter(() => runInWorker(throwInWorker)),
         ).to.deep.equal({
+            fatal: [],
             uncaught: ["TypeError: thrown in the worker"],
         });
     });
@@ -82,8 +86,20 @@ describe("worker", () => {
                 ),
             ),
         ).to.deep.equal({
+            fatal: [],
             uncaught: ["TypeError: rejected in the worker"],
         });
+    });
+
+    it("a trap outside a call reaches onFatal", async () => {
+        const { fatal } = await reportedAfter(() =>
+            runInWorker(
+                `setTimeout(() => { throw new WebAssembly.RuntimeError("unreachable"); });`,
+            ),
+        );
+        expect(fatal).to.deep.equal([
+            "Error: core-crypto's worker stopped: RuntimeError: unreachable",
+        ]);
     });
 
     it("the worker keeps serving calls after an uncaught error", async () => {

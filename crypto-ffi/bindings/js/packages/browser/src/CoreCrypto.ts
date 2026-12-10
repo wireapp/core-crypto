@@ -39,9 +39,17 @@ export interface InitWasmModuleOptions {
     path?: string | URL;
 
     /**
+     * Called once CoreCrypto has stopped for good, after a panic.
+     *
+     * Every pending and later call rejects.
+     */
+    onFatal: (error: Error) => Promise<void>;
+
+    /**
      * Called with an error that nothing in CoreCrypto's worker caught, or with the reason of a rejection nothing handled.
      *
-     * CoreCrypto keeps running. If omitted, the error is logged to the console.
+     * CoreCrypto keeps running, unless the error is a panic, in which case `onFatal` is called as well. If omitted, the
+     * error is logged to the console.
      */
     onUncaughtWorkerError?: (error: unknown) => Promise<void>;
 }
@@ -52,7 +60,7 @@ export interface InitWasmModuleOptions {
  * CoreCrypto runs in a dedicated worker, which this starts from `worker.js` next to this file. Only the options of the
  * call that starts the worker are used.
  */
-export async function initWasmModule(options: InitWasmModuleOptions = {}) {
+export async function initWasmModule(options: InitWasmModuleOptions) {
     if (typeof Worker === "undefined") {
         throw Error(
             "`@wireapp/core-crypto` runs in a web worker, which this environment doesn't support. " +
@@ -72,6 +80,7 @@ export async function initWasmModule(options: InitWasmModuleOptions = {}) {
 
 async function startWorker({
     path,
+    onFatal,
     onUncaughtWorkerError = async (error) => console.error(error),
 }: InitWasmModuleOptions): Promise<void> {
     const source = path ?? new URL("./core_crypto_ffi.wasm", import.meta.url);
@@ -97,7 +106,7 @@ async function startWorker({
                 void onUncaughtWorkerError(event.data.uncaught);
                 return;
             }
-            // The worker can't serve calls: it failed to start.
+            // The worker can't serve calls: it failed to start, or something panicked.
             reject(
                 new Error(`core-crypto's worker stopped: ${event.data.stopped}`)
             );
@@ -120,6 +129,9 @@ async function startWorker({
         stop();
         throw e;
     }
+    // From here on, the worker itself decides which of its errors stop it, and only a panic rejects `stopped`.
+    worker.onerror = null;
+    void stopped.catch(onFatal);
 }
 
 /** Forwards CoreCrypto's log messages to the platform's logging system. */

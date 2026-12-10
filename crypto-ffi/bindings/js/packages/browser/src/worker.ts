@@ -30,13 +30,46 @@ function forward(error: unknown) {
     }
 }
 
+// A Rust panic aborts with a wasm trap. Nothing unwinds, so locks and other state the panicking code held stay as
+// they were, and later calls may misbehave or hang. After a trap the worker therefore refuses every call and asks the
+// page to stop it.
+let trapped = false;
+
+function onTrap(e: unknown) {
+    if (trapped || !(e instanceof WebAssembly.RuntimeError)) return;
+    trapped = true;
+    // Deferred, so that the panicking call's own error reaches the page before the page closes the channel.
+    setTimeout(() => stop(e));
+}
+
+/** Wraps `fn` so that a trap in it stops the worker, and it refuses to run after one. */
+function stopOnTrap<F extends (...args: never[]) => unknown>(fn: F): F {
+    return ((...args) => {
+        if (trapped) throw new Error("core-crypto stopped after a panic");
+        try {
+            const result = fn(...args);
+            return result instanceof Promise
+                ? result.catch((e) => {
+                      onTrap(e);
+                      throw e;
+                  })
+                : result;
+        } catch (e) {
+            onTrap(e);
+            throw e;
+        }
+    }) as F;
+}
+
 // Errors outside a call, e.g. in a task spawned with `wasm_bindgen_futures::spawn_local`. They're forwarded rather
 // than left to the browser, which would only give the page the message of an error, and nothing of a rejection.
 self.addEventListener("error", (event) => {
+    onTrap(event.error);
     forward(event.error ?? event.message);
     event.preventDefault();
 });
 self.addEventListener("unhandledrejection", (event) => {
+    onTrap(event.reason);
     forward(event.reason);
     event.preventDefault();
 });
@@ -50,11 +83,10 @@ self.onmessage = async (
         const wasm = await openWasm(module, {
             resolveModule: async () => wasmBindgenGlue,
         });
-        createReceiver(
-            PLAYER_DEFINITIONS,
-            wasm.registerSync(PLAYER_DEFINITIONS),
-            port
-        );
+        const player = wasm.registerSync(PLAYER_DEFINITIONS);
+        for (const [name, fn] of Object.entries(player))
+            player[name] = stopOnTrap(fn);
+        createReceiver(PLAYER_DEFINITIONS, player, port);
     } catch (e) {
         stop(e);
     }

@@ -23,7 +23,7 @@ declare global {
 
 export async function ccNew() {
     const { CoreCrypto, ClientId, Credential, CredentialType, Database, DatabaseKey, DeviceId, Uuid, initWasmModule, cipherSuiteFromU16 } = await import("./corecrypto.js");
-    await initWasmModule({ path: "core_crypto_ffi.wasm" });
+    await initWasmModule({ path: "core_crypto_ffi.wasm", onFatal: async (error) => console.error(error) });
 
     let [clientConfig] = arguments;
     const userId = await Uuid.create(clientConfig.userId);
