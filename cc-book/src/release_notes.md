@@ -33,6 +33,15 @@
   that file next to `corecrypto.js`. Bundlers that understand `new URL("./worker.js", import.meta.url)` pick it up
   themselves.
 
+- Browser: after a panic in CoreCrypto, or once its worker goes away, the worker stops for good. The call that panicked
+  rejects with an error named `RuntimeError`, and every other pending or later call rejects with an error named
+  `ChannelClosedError` instead of hanging.
+
+- Browser: `initWasmModule()` takes an options object instead of a path: `initWasmModule({ path, onFatal })`. `path` is
+  optional, as before. `onFatal` is a required async callback, called once the worker has stopped for good.
+  `onUncaughtWorkerError` is an optional async callback, called with errors that nothing in the worker catches, and with
+  unhandled rejections there. If it's omitted, they're logged to the console.
+
 - Browsers no longer need to support JSPI.
 
 - Browser: every call into CoreCrypto now returns a promise. Add `await` where a call didn't need one before. In
