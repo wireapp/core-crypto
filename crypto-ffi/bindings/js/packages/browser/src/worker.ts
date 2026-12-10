@@ -74,11 +74,27 @@ self.addEventListener("unhandledrejection", (event) => {
     event.preventDefault();
 });
 
+/** Takes the lock `name` and holds it until this worker goes away. */
+async function holdLock(name: string) {
+    await new Promise<void>((held) =>
+        navigator.locks.request(name, () => {
+            held();
+            return new Promise(() => {});
+        }),
+    );
+}
+
 self.onmessage = async (
-    event: MessageEvent<{ module: WebAssembly.Module; port: MessagePort }>,
+    event: MessageEvent<{
+        module: WebAssembly.Module;
+        port: MessagePort;
+        lock?: string;
+    }>,
 ) => {
-    const { module, port } = event.data;
+    const { module, port, lock } = event.data;
     try {
+        // Taken before serving calls, so the page can't get it first.
+        if (lock) await holdLock(lock);
         // The glue is the wasm's only import module.
         const wasm = await openWasm(module, {
             resolveModule: async () => wasmBindgenGlue,

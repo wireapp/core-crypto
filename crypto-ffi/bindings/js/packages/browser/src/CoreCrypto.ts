@@ -39,7 +39,7 @@ export interface InitWasmModuleOptions {
     path?: string | URL;
 
     /**
-     * Called once CoreCrypto has stopped for good, after a panic.
+     * Called once CoreCrypto has stopped for good, after a panic or because its worker went away.
      *
      * Every pending and later call rejects.
      */
@@ -94,10 +94,15 @@ async function startWorker({
     // worker serves the channel wait in it.
     const channel = new MessageChannel();
     const sender = createSender(PLAYER_DEFINITIONS, channel.port1);
+    let running = true;
+    /** Stops the worker for good. Returns whether it was still running. */
     const stop = () => {
+        if (!running) return false;
+        running = false;
         // Rejects every pending call, and every later one, with `ChannelClosedError`.
         sender.close();
         worker.terminate();
+        return true;
     };
 
     const stopped = new Promise<never>((_, reject) => {
@@ -123,7 +128,9 @@ async function startWorker({
             );
     });
 
-    worker.postMessage({ module, port: channel.port2 }, [channel.port2]);
+    // Web Locks, like `crypto.randomUUID`, only exist in secure contexts.
+    const lock = navigator.locks && `core-crypto-worker-${crypto.randomUUID()}`;
+    worker.postMessage({ module, port: channel.port2, lock }, [channel.port2]);
     setNativeModule(sender);
     try {
         await Promise.race([core_crypto_ffi.initialize(), stopped]);
@@ -134,6 +141,14 @@ async function startWorker({
     // From here on, the worker itself decides which of its errors stop it, and only a panic rejects `stopped`.
     worker.onerror = null;
     void stopped.catch(onFatal);
+    // The worker holds the lock until it goes away, so the page gets it then, even when nothing else tells the page.
+    // After a panic, `stop` has already run and reported it.
+    if (lock) {
+        void navigator.locks.request(lock, () => {
+            if (stop())
+                void onFatal(new Error("core-crypto's worker went away"));
+        });
+    }
 }
 
 /** Forwards CoreCrypto's log messages to the platform's logging system. */
