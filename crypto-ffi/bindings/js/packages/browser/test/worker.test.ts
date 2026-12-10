@@ -112,4 +112,35 @@ describe("worker", () => {
         );
         expect(result).to.equal("returned");
     });
+
+    /** Ends the worker from the inside, so the page gets no error and no message. */
+    async function closeWorker() {
+        const workers = getPage().workers();
+        expect(workers).to.have.length(1);
+        // `self.close()` ends the evaluation along with the worker.
+        await workers[0]!.evaluate(() => self.close()).catch(() => {});
+    }
+
+    it("onFatal learns when the worker goes away", async () => {
+        expect(await reportedAfter(closeWorker)).to.deep.equal({
+            fatal: ["Error: core-crypto's worker went away"],
+            uncaught: [],
+        });
+    });
+
+    it("calls fail once the worker is gone", async () => {
+        await closeWorker();
+
+        const result = await getPage().evaluate(async () => {
+            const call = globalThis.ccModule.cipherSuiteDefault().then(
+                () => "returned",
+                (e: Error) => `threw ${e.name}`,
+            );
+            const hang = new Promise((resolve) =>
+                setTimeout(() => resolve("hung"), 2000),
+            );
+            return (await Promise.race([call, hang])) as string;
+        });
+        expect(result).to.equal("threw ChannelClosedError");
+    });
 });
