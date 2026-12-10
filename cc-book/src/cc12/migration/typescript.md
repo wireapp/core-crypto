@@ -1,7 +1,5 @@
 # Migrating to CC 12: TypeScript
 
-See the [common migration guide](../migration-guide.md) for changes that apply to all platforms.
-
 ## CoreCrypto Runs in a Worker (Browser)
 
 The native package, `@wireapp/core-crypto-native`, is not affected by anything in this section.
