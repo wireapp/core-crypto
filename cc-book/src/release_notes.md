@@ -12,12 +12,9 @@
 - CC now checks the conversation ID of transient and targeted messages during decryption; non-matches are rejected.
 - The epoch observer now receives epoch change notifications in several cases for which those notifications were
   accidentally omitted in the past.
-- InvalidCredentials is now a typed error. Clients can now catch and swallow it to avoid a transaction rollback.
 - The JVM, Android and KMP packages are now compiled with Kotlin 2.4. Projects using them need at least Kotlin 2.3 to
   read them.
 - We've removed the `exportDatabaseCopy` function from Android/iOS as no client was using it.
-- TypeScript: `transaction` no longer swallows errors that happen after the callback succeeded, such as a failed commit.
-  It used to resolve with the callback's result even though nothing was persisted. It now rejects with that error.
 
 ### Kotlin Multiplatform
 
@@ -103,9 +100,31 @@
 
 ## CoreCrypto 11
 
-### v11.0.3 - 2026-11-30
+### v11.0.7 - 2026-12-09
 
-#### Bug Fixes
+- Browser: opening a database that CoreCrypto 12 moved into its OPFS pool moves the database back, with all changes made
+  by CoreCrypto 12. This makes it possible to downgrade from CoreCrypto 12. Earlier versions open an empty database
+  instead. While CoreCrypto 12 still has the pool open, e.g. in another tab, opening the database fails; it succeeds
+  once that tab is closed.
+- Browser: remove the logs around OPFS VFS worker calls added in v11.0.5. They were written for every file operation and
+  flooded the logs.
+
+### v11.0.6 - 2026-12-08
+
+- TypeScript: `transaction` no longer swallows errors that happen after the callback succeeded, such as a failed commit.
+  It used to resolve with the callback's result even though nothing was persisted. It now rejects with that error.
+
+### v11.0.5 - 2026-12-07
+
+- Browser: add logs when suspending on/returning from the opfs vfs worker
+- Browser: increase the opfs vfs worker timeout from 2s to 5s
+
+### v11.0.4 - 2026-12-02
+
+- Browser: fix migration aborting by avoiding unnecessarily re-creating indexes during migration which fails when
+  unreadable values exists in the database.
+
+### v11.0.3 - 2026-11-30
 
 - Browser: the legacy IndexedDB v5-to-v6 migration skips unreadable credentials and signature keypairs. Credentials with
   no surviving matching keypair are dropped. An upgrade interrupted after credential conversion can now resume.
@@ -121,16 +140,18 @@
 
 - InvalidCredentials is now a typed error. Clients can now catch and swallow it to avoid a transaction rollback.
 
-#### Bug Fixes
+#### Bug fixes
 
 - Recreating a `PkiEnvironment` now preserves revocations from stored CRLs.
 
 ### v11.0.1 - 2026-11-13
 
-- It's now possible to rotate a existing x509 credential with a new x509 credential which has the same public key.
+#### Bug fixes
+
 - CoreCrypto now notices when another process (i.e. NSE) has written to the DB. In that case, it clears all MLS and
   Proteus caches, so that fresh state is loaded on-demand from the DB.
 - Aborted transactions and failed commits now also clear the Proteus cache, so they are no longer left ahead of the DB.
+- It's now possible to rotate an existing x509 credential with a new x509 credential which has the same public key.
 - iOS: A file lock now protects migration of the keystore salt avoiding potential concurrent access from separate
   processes.
 - CRL handling has been fixed such that revoked X509 certificates immediately cause credentials relying on them to be
