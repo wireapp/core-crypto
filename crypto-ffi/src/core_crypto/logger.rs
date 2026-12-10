@@ -13,7 +13,7 @@ use log::{
 use log_reload::ReloadLog;
 
 /// Defines the log level for CoreCrypto.
-#[derive(Debug, Clone, Copy, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, Default, uniffi::Enum)]
 #[repr(u8)]
 #[expect(missing_docs)] // these are standard log levels and additional docs are pointless
 pub enum CoreCryptoLogLevel {
@@ -21,6 +21,7 @@ pub enum CoreCryptoLogLevel {
     Trace,
     Debug,
     Info,
+    #[default]
     Warn,
     Error,
 }
@@ -182,7 +183,7 @@ pub fn set_logger(logger: Arc<dyn CoreCryptoLogger>) {
     INIT_LOGGER.call_once(|| {
         log::set_logger(LOGGER.deref())
             .expect("no poisoned locks should be possible as we never panic while holding the lock");
-        log::set_max_level(LevelFilter::Warn);
+        log::set_max_level(CoreCryptoLogLevel::default().into());
     });
 }
 
