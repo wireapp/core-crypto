@@ -29,15 +29,30 @@ import type { WorkerMessage } from "./worker";
 
 let initPromise: Promise<void> | undefined;
 
+/** Where to load CoreCrypto from, and callbacks for errors in its worker that no call returns. */
+export interface InitWasmModuleOptions {
+    /**
+     * The wasm module, e.g. on the local file system or a remote URL.
+     *
+     * If omitted, the module is loaded from `core_crypto_ffi.wasm` next to `corecrypto.js`.
+     */
+    path?: string | URL;
+
+    /**
+     * Called with an error that nothing in CoreCrypto's worker caught, or with the reason of a rejection nothing handled.
+     *
+     * CoreCrypto keeps running. If omitted, the error is logged to the console.
+     */
+    onUncaughtWorkerError?: (error: unknown) => Promise<void>;
+}
+
 /**
  * Initialises the wasm module necessary for running core crypto.
  *
- * CoreCrypto runs in a dedicated worker, which this starts from `worker.js` next to this file.
- *
- * @param path to the wasm module, e.g., on the local file system or a remote URL.
- *   If omitted, the module is loaded from `core_crypto_ffi.wasm` next to this file.
+ * CoreCrypto runs in a dedicated worker, which this starts from `worker.js` next to this file. Only the options of the
+ * call that starts the worker are used.
  */
-export async function initWasmModule(path?: string | URL) {
+export async function initWasmModule(options: InitWasmModuleOptions = {}) {
     if (typeof Worker === "undefined") {
         throw Error(
             "`@wireapp/core-crypto` runs in a web worker, which this environment doesn't support. " +
@@ -46,7 +61,7 @@ export async function initWasmModule(path?: string | URL) {
     }
 
     // Repeated calls share the first call's promise (only if it succeeded), so the module is only ever started once.
-    initPromise ??= startWorker(path);
+    initPromise ??= startWorker(options);
     try {
         await initPromise;
     } catch (e) {
@@ -55,7 +70,10 @@ export async function initWasmModule(path?: string | URL) {
     }
 }
 
-async function startWorker(path?: string | URL): Promise<void> {
+async function startWorker({
+    path,
+    onUncaughtWorkerError = async (error) => console.error(error),
+}: InitWasmModuleOptions): Promise<void> {
     const source = path ?? new URL("./core_crypto_ffi.wasm", import.meta.url);
     // Compiled here rather than in the worker, so that a relative `path` resolves against the page's URL.
     const module = await WebAssembly.compileStreaming(fetch(source));
@@ -75,13 +93,17 @@ async function startWorker(path?: string | URL): Promise<void> {
 
     const stopped = new Promise<never>((_, reject) => {
         worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
+            if ("uncaught" in event.data) {
+                void onUncaughtWorkerError(event.data.uncaught);
+                return;
+            }
             // The worker can't serve calls: it failed to start.
             reject(
                 new Error(`core-crypto's worker stopped: ${event.data.stopped}`)
             );
             stop();
         };
-        // Fires if the worker script fails to load or throws.
+        // Fires if the worker script fails to load. The worker forwards its other errors itself.
         worker.onerror = (event) =>
             reject(
                 new Error(
