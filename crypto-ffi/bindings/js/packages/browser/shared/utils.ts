@@ -105,7 +105,9 @@ export async function setupBrowser(protocolTimeout?: number) {
         // @ts-expect-error runtime browser import
         globalThis.ccModule = await import("/corecrypto.js");
 
-        await globalThis.ccModule.initWasmModule("/core_crypto_ffi.wasm");
+        await globalThis.ccModule.initWasmModule({
+            path: "/core_crypto_ffi.wasm",
+        });
     });
 }
 
