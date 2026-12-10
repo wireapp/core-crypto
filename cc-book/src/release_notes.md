@@ -1,16 +1,14 @@
 # Release Notes
 
-## CoreCrypto 12
-
-### Unreleased
+## Unreleased
 
 - `wipeConversation` now also wipes pending conversations instead of erroring if the conversation happens to be pending.
 - There exists a new top-level function `supportedCipherSuites` exposing the list of supported cipher suites.
 
-#### Bug fixes
+### Bug fixes
 
 - The `decrypt_message` API has changed. Decryption now produces a list of outcomes, and several error variants were
-  removed. See [What's New](cc12/whats-new.md#new-decrypt_message-api).
+  removed.
 - CC now checks the conversation ID of transient and targeted messages during decryption; non-matches are rejected.
 - The epoch observer now receives epoch change notifications in several cases for which those notifications were
   accidentally omitted in the past.
@@ -20,6 +18,53 @@
 - We've removed the `exportDatabaseCopy` function from Android/iOS as no client was using it.
 - TypeScript: `transaction` no longer swallows errors that happen after the callback succeeded, such as a failed commit.
   It used to resolve with the callback's result even though nothing was persisted. It now rejects with that error.
+
+### Kotlin Multiplatform
+
+- The package is now built with OxiKT (<https://oxikt.dev>) instead of Gobley, and depends on `dev.oxikt:runtime`
+  instead of Gobley's runtime.
+
+- Android projects need to compile against at least SDK 37 (`compileSdk = 37`), which the OxiKT runtime requires.
+
+- The JVM jar now contains the native library for aarch64 and x86_64 macOS, aarch64 and x86_64 Linux, and x86_64
+  Windows. Before, it only contained aarch64 macOS and x86_64 Linux.
+
+### MLS
+
+- CoreCrypto's openmls fork is now rebased onto upstream openmls. The database is migrated the first time it's opened.
+  Conversations, credentials and key packages carry over, with these exceptions:
+
+  - A pending external join is dropped. Call `joinByExternalCommit` again.
+  - A commit that was sent but not yet merged is dropped. Decrypting it is handled as for any other commit the client
+    cleared, described below.
+  - A conversation that can't be converted is deleted, and a warning is logged. Rejoin it with `joinByExternalCommit`.
+  - A key package that can't be converted is deleted, and a warning is logged. Check `getKeyPackages` after the upgrade
+    and upload new key packages if needed.
+
+- History secrets are encoded differently. `coreCryptoHistoryClient` in CoreCrypto 12 can't read secrets made by
+  CoreCrypto 11, and vice versa.
+
+- A welcome or external join with a rejected credential now fails with "Rejected credential", instead of an openmls
+  validation error. A message that brings in such a credential is rejected with `UntrustedCredential`.
+
+- Adding a member, or processing a welcome or external join, now fails with "client presented an invalid identity" if a
+  credential has no identity CoreCrypto can read, such as an X509 certificate without a `wireapp://` client ID. A
+  message that brings in such a credential is rejected with `MalformedCredential`. The old openmls fork rejected these
+  credentials too, with an openmls error. A `wireapp://` client ID whose device ID isn't hexadecimal, or doesn't fit in
+  64 bits, is now also unreadable. The old fork accepted it.
+
+- Decrypting a commit the client sent itself, but cleared or lost, now merges it if it has no update path and no other
+  commit is pending, instead of failing with `SelfCommitIgnored`. A commit that only adds members has no update path.
+  Commits with an update path will still be rejected.
+
+- A message that arrives too far behind its sender's later messages to be decrypted is now rejected with
+  `MessageEpochTooOld`, not `DuplicateMessage`, even when it's from the current epoch. Then `messageEpoch` equals
+  `groupEpoch`. CoreCrypto can't tell whether it was decrypted before, so treat it as a message that couldn't be
+  decrypted rather than dropping it silently.
+
+## CoreCrypto 12
+
+### Unreleased
 
 #### TypeScript
 
@@ -57,49 +102,6 @@
 
 - Browser: databases are stored in a different directory in OPFS. A CoreCrypto 11 database moves there the first time
   it's opened, with the same location and key.
-
-#### Kotlin Multiplatform
-
-- The package is now built with OxiKT (<https://oxikt.dev>) instead of Gobley, and depends on `dev.oxikt:runtime`
-  instead of Gobley's runtime.
-
-- Android projects need to compile against at least SDK 37 (`compileSdk = 37`), which the OxiKT runtime requires.
-
-- The JVM jar now contains the native library for aarch64 and x86_64 macOS, aarch64 and x86_64 Linux, and x86_64
-  Windows. Before, it only contained aarch64 macOS and x86_64 Linux.
-
-#### MLS
-
-- CoreCrypto's openmls fork is now rebased onto upstream openmls. The database is migrated the first time it's opened.
-  Conversations, credentials and key packages carry over, with these exceptions:
-
-  - A pending external join is dropped. Call `joinByExternalCommit` again.
-  - A commit that was sent but not yet merged is dropped. Decrypting it is handled as for any other commit the client
-    cleared, described below.
-  - A conversation that can't be converted is deleted, and a warning is logged. Rejoin it with `joinByExternalCommit`.
-  - A key package that can't be converted is deleted, and a warning is logged. Check `getKeyPackages` after the upgrade
-    and upload new key packages if needed.
-
-- History secrets are encoded differently. `coreCryptoHistoryClient` in CoreCrypto 12 can't read secrets made by
-  CoreCrypto 11, and vice versa.
-
-- A welcome or external join with a rejected credential now fails with "Rejected credential", instead of an openmls
-  validation error. A message that brings in such a credential is rejected with `UntrustedCredential`.
-
-- Adding a member, or processing a welcome or external join, now fails with "client presented an invalid identity" if a
-  credential has no identity CoreCrypto can read, such as an X509 certificate without a `wireapp://` client ID. A
-  message that brings in such a credential is rejected with `MalformedCredential`. The old openmls fork rejected these
-  credentials too, with an openmls error. A `wireapp://` client ID whose device ID isn't hexadecimal, or doesn't fit in
-  64 bits, is now also unreadable. The old fork accepted it.
-
-- Decrypting a commit the client sent itself, but cleared or lost, now merges it if it has no update path and no other
-  commit is pending, instead of failing with `SelfCommitIgnored`. A commit that only adds members has no update path.
-  Commits with an update path will still be rejected.
-
-- A message that arrives too far behind its sender's later messages to be decrypted is now rejected with
-  `MessageEpochTooOld`, not `DuplicateMessage`, even when it's from the current epoch. Then `messageEpoch` equals
-  `groupEpoch`. CoreCrypto can't tell whether it was decrypted before, so treat it as a message that couldn't be
-  decrypted rather than dropping it silently.
 
 ## CoreCrypto 11
 

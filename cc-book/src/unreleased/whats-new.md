@@ -1,18 +1,18 @@
-# What's New in CC 12
+# What's New in CC 13
 
-CC 12 changes the MLS `decrypt_message` API.
+CC 13 changes the MLS `decrypt_message` API.
 
 > [!NOTE]
 > Some of these changes break existing code. We provide a [migration guide](migration-guide.md).
 
 ## New `decrypt_message` API
 
-In CC 11 and earlier, `decrypt_message` returned a single value, the primary message. This implementation had many
+In CC 12 and earlier, `decrypt_message` returned a single value, the primary message. This implementation had many
 quirks: clients had to capture several error variants to ensure that they wouldn't cause the transaction to roll back,
 and in case the primary message was a commit, it had to be inspected for potential buffered decrypted messages.
 Sometimes, the primary message wasn't even the message passed in to `decrypt_message`!
 
-In CC 12, `decrypt_message` returns a list of outcomes. The list is never empty; the first outcome is always that of
+In CC 13, `decrypt_message` returns a list of outcomes. The list is never empty; the first outcome is always that of
 decrypting the actual message passed in. If decrypting this message unblocked some previously-buffered messages, then
 the outcomes of those decrypted messages are simply appended to the list in replay order.
 
@@ -58,7 +58,7 @@ As deferrals and rejections are no longer errors, clients require much less stri
 canceling the transaction. The errors which are produced are intended to be those for which canceling the transaction is
 the appropriate response.
 
-When a proposal completes a buffered commit, CC 11 and earlier would drop the outcome of the proposal, returning the
+When a proposal completes a buffered commit, CC 12 and earlier would drop the outcome of the proposal, returning the
 un-buffered `Commit` as the primary message. Now, you get `[Proposal, Commit, ... replayed messages]`.
 
 `isActive` on a `Commit` used to be set from the state after all replays, not the state as of that particular commit.
@@ -66,7 +66,7 @@ With these new changes, it is set `false` only for the decrypted commit which ac
 conversation. However, as message processing stops when a commit removes this device from the group, callers need only
 check the final outcome to determine whether or not they have been removed from the conversation.
 
-A replayed message that is rejected now produces a `Rejected` outcome. CC 11 and earlier used to log and drop them.
+A replayed message that is rejected now produces a `Rejected` outcome. CC 12 and earlier used to log and drop them.
 
 Infrastructural errors during replay now propagate. For example, if the database runs out of space during replay, the
 outermost call returns that error instead of the outcomes list, so that the transaction rolls back. In earlier CC
