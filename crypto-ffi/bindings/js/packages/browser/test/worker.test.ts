@@ -143,4 +143,11 @@ describe("worker", () => {
         });
         expect(result).to.equal("threw ChannelClosedError");
     });
+
+    it("no callback is called while the worker runs", async () => {
+        expect(await reportedAfter(async () => {})).to.deep.equal({
+            fatal: [],
+            uncaught: [],
+        });
+    });
 });
