@@ -41,6 +41,15 @@
 
 ## CoreCrypto 11
 
+### v11.0.7 - 2026-12-09
+
+- Browser: opening a database that CoreCrypto 12 moved into its OPFS pool moves the database back, with all changes made
+  by CoreCrypto 12. This makes it possible to downgrade from CoreCrypto 12. Earlier versions open an empty database
+  instead. While CoreCrypto 12 still has the pool open, e.g. in another tab, opening the database fails; it succeeds
+  once that tab is closed.
+- Browser: remove the logs around OPFS VFS worker calls added in v11.0.5. They were written for every file operation and
+  flooded the logs.
+
 ### v11.0.6 - 2026-12-08
 
 - TypeScript: `transaction` no longer swallows errors that happen after the callback succeeded, such as a failed commit.
