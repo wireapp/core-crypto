@@ -443,7 +443,10 @@ mod tests {
     /// files holding `name` to the legacy location, then remove those pool files, the database file first.
     ///
     /// That happens from outside the pool, so this pauses it for the duration, as if CoreCrypto 12 weren't running.
-    async fn move_back_as_core_crypto_11(name: &str) {
+    ///
+    /// If `interrupted`, this stops right after removing the database file, as if the tab had been closed then. The
+    /// pool keeps the database's WAL and journal.
+    async fn move_back_as_core_crypto_11(name: &str, interrupted: bool) {
         /// SQLite's data starts here in every pool file, after the name of the file it holds.
         const HEADER_SIZE: usize = 4096;
         const HEADER_NAME_SIZE: usize = 512;
@@ -481,12 +484,21 @@ mod tests {
             Some(0),
             "the pool must have the database"
         );
+        if interrupted {
+            assert!(
+                found.len() > 1,
+                "the pool must have a WAL or journal for the interruption to leave anything behind"
+            );
+        }
 
         for (index, _, contents) in &found {
             write_legacy(name, FILE_SUFFIXES[*index], &contents[HEADER_SIZE..]).await;
         }
         for (_, opaque, _) in &found {
             JsFuture::from(pool_files.remove_entry(opaque)).await.unwrap();
+            if interrupted {
+                break;
+            }
         }
         pool.resume().await.unwrap();
     }
@@ -547,7 +559,37 @@ mod tests {
             .unwrap();
         Arc::into_inner(db).unwrap().close().await.unwrap();
 
-        move_back_as_core_crypto_11(&name).await;
+        move_back_as_core_crypto_11(&name, false).await;
+        add_legacy_row(&name, &key, 3).await;
+
+        let db = Database::open(&name, &key).await.unwrap();
+        assert_eq!(legacy_probe(&db).await, [1, 2, 3]);
+        assert!(!legacy_exists(&name, "").await, "the legacy database must be deleted");
+        assert!(!legacy_exists(&name, "-wal").await, "the legacy WAL must be deleted");
+        wipe(db).await;
+    }
+
+    /// CoreCrypto 11.0.7 removes the pool files of a database it moves back one at a time, the database file first. If
+    /// it's interrupted in between, the pool keeps the database's WAL. Upgrading again before CoreCrypto 11 gets to
+    /// remove it must still migrate the database CoreCrypto 11 left.
+    #[wasm_bindgen_test]
+    async fn upgrading_again_after_an_interrupted_downgrade_migrates_the_database_core_crypto_11_left() {
+        let name = unique_name("interrupted-downgrade");
+        let key = DatabaseKey::generate();
+        let (main, wal) = legacy_files(&key, &[1]);
+        write_legacy(&name, "", &main).await;
+        write_legacy(&name, "-wal", &wal).await;
+        let db = Database::open(&name, &key).await.unwrap();
+        {
+            let conn = db.conn().await;
+            // Keeps the WAL in the pool on close, as when the tab is closed while CoreCrypto 12 has the database open.
+            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+                .unwrap();
+            conn.execute("INSERT INTO legacy_probe VALUES (2)", []).unwrap();
+        }
+        Arc::into_inner(db).unwrap().close().await.unwrap();
+
+        move_back_as_core_crypto_11(&name, true).await;
         add_legacy_row(&name, &key, 3).await;
 
         let db = Database::open(&name, &key).await.unwrap();
