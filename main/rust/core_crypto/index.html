@@ -59,7 +59,8 @@ set. Building the Apple targets needs macOS with Xcode; elsewhere they’re skip
 make kmp-jvm-test  # run the JVM tests</code></pre></div>
 <p>make builds the Rust libraries, and <a href="https://oxikt.dev">OxiKT</a> packages them. Debug builds only need the host’s
 libraries. Release builds (<code>RELEASE=1</code>) need the libraries of every platform the package ships, so they’re made in CI,
-where each library is built by its own job. The Windows library is cross-compiled with mingw-w64 (<code>make jvm-windows</code>).</p>
+where each library is built by its own job. The Windows library is cross-compiled with <code>mingw-w64</code>, see
+<a href="#windows">Windows</a>.</p>
 <h4 id="ios"><a class="doc-anchor" href="#ios">§</a>iOS<a name="ios"></a></h4>
 <p>Install Xcode &amp; its command-line tools: <a href="https://developer.apple.com/xcode/">https://developer.apple.com/xcode/</a>.</p>
 <p>Install <a href="https://github.com/krzysztofzablocki/sourcery">Sourcery</a></p>
@@ -71,13 +72,21 @@ where each library is built by its own job. The Windows library is cross-compile
 # Additionally, if you want to export a .XCFramework:
 make ios-create-xcframework</code></pre></div><h4 id="macos"><a class="doc-anchor" href="#macos">§</a>MacOS<a name="macos"></a></h4>
 <p>Install macOS rust targets:</p>
-<div class="example-wrap"><pre class="language-sh"><code>rustup target add aarch64-apple-darwin</code></pre></div><h4 id="linux"><a class="doc-anchor" href="#linux">§</a>Linux<a name="linux"></a></h4>
+<div class="example-wrap"><pre class="language-sh"><code>rustup target add aarch64-apple-darwin
+rustup target add x86_64-apple-darwin  # for make jvm-darwin-x86</code></pre></div><h4 id="linux"><a class="doc-anchor" href="#linux">§</a>Linux<a name="linux"></a></h4>
 <blockquote>
 <p>If cross-compiling from macOS, you’ll need to install
 <a href="https://github.com/messense/homebrew-macos-cross-toolchains">https://github.com/messense/homebrew-macos-cross-toolchains</a>.</p>
 </blockquote>
 <p>Install Linux targets:</p>
-<div class="example-wrap"><pre class="language-sh"><code>rustup target add x86_64-unknown-linux-gnu</code></pre></div><h4 id="wasm"><a class="doc-anchor" href="#wasm">§</a>WASM<a name="wasm"></a></h4>
+<div class="example-wrap"><pre class="language-sh"><code>rustup target add x86_64-unknown-linux-gnu</code></pre></div><h4 id="windows"><a class="doc-anchor" href="#windows">§</a>Windows<a name="windows"></a></h4>
+<p>The Windows library for the JVM is cross-compiled from macOS or Linux with <code>mingw-w64</code>:</p>
+<div class="example-wrap"><pre class="language-sh"><code>brew install mingw-w64                        # macOS
+sudo apt-get install gcc-mingw-w64-x86-64     # Debian, Ubuntu</code></pre></div>
+<p>Install Windows targets:</p>
+<div class="example-wrap"><pre class="language-sh"><code>rustup target add x86_64-pc-windows-gnu</code></pre></div>
+<p>Build the JVM Windows lib:</p>
+<div class="example-wrap"><pre class="language-sh"><code>make jvm-windows</code></pre></div><h4 id="wasm"><a class="doc-anchor" href="#wasm">§</a>WASM<a name="wasm"></a></h4>
 <p>Make sure you have all prerequisites:</p>
 <ul>
 <li>
