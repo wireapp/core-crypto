@@ -317,7 +317,6 @@ async function setHelpers() {
 
                 await setLogger({
                     log: (level: number, message: string, context: string) => {
-                        console.log(message, context);
                         recordedLogs.push({
                             level: level,
                             message: message,
