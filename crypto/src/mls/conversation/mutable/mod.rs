@@ -7,6 +7,7 @@ mod merge;
 mod own_commit;
 mod proposal;
 mod record_epoch_data;
+mod reinit;
 mod tnt;
 mod wipe;
 

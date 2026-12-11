@@ -113,4 +113,10 @@ pub enum OpenMlsErrorKind {
     /// Signature Error
     #[error(transparent)]
     SignatureError(#[from] openmls::prelude::SignatureError),
+    #[error(transparent)]
+    /// ReInitError
+    ReInitError(#[from] openmls::prelude::ReInitError<core_crypto_keystore::CryptoKeystoreError>),
+    #[error(transparent)]
+    /// ProposalError
+    ProposalError(#[from] openmls::prelude::ProposalError<core_crypto_keystore::CryptoKeystoreError>),
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use core_crypto::DecryptedMessage as CcDecryptedMessage;
 
-use crate::{ClientId, WireIdentity};
+use crate::{CipherSuite, ClientId, ConversationId, WireIdentity};
 
 /// Represents the items a consumer might require after decrypting a message.
 //
@@ -26,6 +26,20 @@ pub enum DecryptedMessage {
         /// False if processing this message caused the client to be removed from the group, i.e. due to a Remove
         /// commit.
         is_active: bool,
+        /// Identity claims present in the sender credential.
+        identity: WireIdentity,
+    },
+    /// The decrypted message is a commit which reinitializes the conversation.
+    ///
+    /// The conversation is suspended: it can't be used any more, and waits for its successor. Join the successor when
+    /// its welcome arrives. If you committed the reinit, create the successor instead.
+    ReInit {
+        /// The id of the conversation committed to reinit.
+        old_conversation_id: Arc<ConversationId>,
+        /// The id of the conversation's successor.
+        new_conversation_id: Arc<ConversationId>,
+        /// The cipher suite of the conversation's successor.
+        cipher_suite: CipherSuite,
         /// Identity claims present in the sender credential.
         identity: WireIdentity,
     },
@@ -79,6 +93,12 @@ impl From<CcDecryptedMessage> for DecryptedMessage {
             CcDecryptedMessage::Commit(commit) => Self::Commit {
                 is_active: commit.is_active,
                 identity: commit.identity.into(),
+            },
+            CcDecryptedMessage::ReInit(reinit) => Self::ReInit {
+                old_conversation_id: Arc::new(ConversationId(reinit.old_conversation_id)),
+                new_conversation_id: Arc::new(ConversationId(reinit.new_conversation_id)),
+                cipher_suite: reinit.cipher_suite.into(),
+                identity: reinit.identity.into(),
             },
             CcDecryptedMessage::Proposal(proposal) => Self::Proposal {
                 delay: proposal.delay,

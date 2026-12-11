@@ -266,7 +266,7 @@ struct InteropClientApp: App {
             switch decryptedMessage {
             case .applicationMessage(let plaintext, _, _):
                 return plaintext.base64EncodedString()
-            case .commit, .proposal:
+            case .commit, .reInit, .proposal:
                 return "decrypted protocol message"
             case .transient(let plaintext, _, _),
                 .persistedTargeted(let plaintext, _, _),

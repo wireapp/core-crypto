@@ -85,6 +85,7 @@ class InteropActionHandler(val coreCrypto: CoreCrypto) {
                     is DecryptedMessage.ApplicationMessage -> Result.success(Base64.Default.encode(decryptedMessage.plaintext))
 
                     is DecryptedMessage.Commit,
+                    is DecryptedMessage.ReInit,
                     is DecryptedMessage.Proposal -> Result.success("decrypted protocol message")
 
                     is DecryptedMessage.Transient -> Result.success(Base64.Default.encode(decryptedMessage.plaintext))

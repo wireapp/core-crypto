@@ -1,18 +1,20 @@
 use core_crypto_keystore::{
+    CryptoKeystoreError,
     entities::{PersistedMlsGroup, StoredCredentialPk},
     traits::EntityDatabaseMutation as _,
 };
 use openmls::{
-    group::{MlsGroup, ProcessedWelcome},
-    prelude::Welcome,
+    group::{JoinBuilder, MlsGroup, PendingResumingWelcome, StagedWelcome},
+    prelude::{ResumptionPskUsage, Welcome, WelcomeError},
 };
 
 use crate::{
-    ConversationConfiguration, ConversationId, KeystoreError, OpenMlsError, PendingStatus, RecursiveError,
+    ConversationConfiguration, ConversationId, KeystoreError, MlsProvider, OpenMlsError, PendingStatus, RecursiveError,
     mls::{
         conversation::{Conversation, ConversationIdRef, ConversationMut, Error as ConversationError, MlsGroupState},
         credential::validation::validate_credentials,
     },
+    mls_provider::MlsProviderRef,
     transaction_context::{Error, Result, TransactionContext},
 };
 
@@ -116,30 +118,112 @@ impl TransactionContext {
         let inner = self.inner()?;
         let provider = mls_provider.with_transaction(inner.transaction());
 
-        let processed_welcome = ProcessedWelcome::new_from_welcome(&provider, &join_config, welcome)
-            .map_err(|err| {
-                use openmls::prelude::WelcomeError;
-                if matches!(
-                    err,
-                    WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
-                ) {
-                    ConversationError::OrphanWelcome
-                } else {
-                    OpenMlsError::wrap("group could not be created from welcome")(err).into()
-                }
-            })
-            .map_err(RecursiveError::context("creating mls group from welcome message"))?;
+        let pending_welcome =
+            StagedWelcome::process_resuming_welcome(&provider, &join_config, welcome).map_err(welcome_error)?;
+        match pending_welcome.required_resumption_secret() {
+            Some(psk) if psk.usage() == ResumptionPskUsage::Reinit => {
+                let predecessor_id = ConversationId::from(psk.psk_group_id().as_slice());
+                self.join_successor(
+                    &mls_provider,
+                    &provider,
+                    pending_welcome,
+                    &predecessor_id,
+                    configuration,
+                )
+                .await
+            }
+            _ => {
+                let processed_welcome = pending_welcome.build(&provider).map_err(welcome_error)?;
+                self.join_by_welcome(
+                    &mls_provider,
+                    JoinBuilder::new(&provider, processed_welcome),
+                    configuration,
+                )
+                .await
+            }
+        }
+    }
+
+    /// Join the successor of a reinitialized conversation, then delete its predecessor.
+    ///
+    /// The successor mixes in a secret from its predecessor, which we have to supply. Its members may have new
+    /// credentials, e.g. to switch cipher suites, so we don't check that they match the predecessor's.
+    ///
+    /// The commit reinitializing the predecessor has to be processed first. Until then, this returns
+    /// [`Error::PredecessorNotReinitialized`], and the welcome can be processed again later.
+    async fn join_successor(
+        &self,
+        mls_provider: &MlsProvider,
+        provider: &MlsProviderRef<'_>,
+        pending_welcome: PendingResumingWelcome,
+        predecessor_id: &ConversationIdRef,
+        configuration: ConversationConfiguration,
+    ) -> Result<ConversationMut> {
+        let mut predecessor = self.conversation(predecessor_id).await?;
+        let proposal = predecessor
+            .reinit_proposal()
+            .await
+            .map_err(RecursiveError::context(
+                "loading the reinit proposal of the predecessor",
+            ))?
+            .ok_or_else(|| Error::PredecessorNotReinitialized(predecessor_id.to_owned()))?;
+        let reinit_info = predecessor
+            .group()
+            .await
+            .reinit_info(proposal)
+            .ok_or(ConversationError::MlsGroupInvalidState(
+                "a conversation which committed to a reinit must be suspended",
+            ))
+            .map_err(RecursiveError::context("exporting the reinit info of the predecessor"))?;
+        let join_builder = pending_welcome
+            .build_from_reinit(provider, reinit_info)
+            .map_err(welcome_error)?
+            .check_members(false);
+
+        // Join and delete in one savepoint, so if deleting the predecessor fails, we don't keep the successor either.
+        self.inner()?
+            .with_savepoint(
+                "join_successor",
+                async || {
+                    let conversation = self.join_by_welcome(mls_provider, join_builder, configuration).await?;
+                    predecessor.wipe().await.map_err(RecursiveError::context(
+                        "deleting the predecessor of a reinitialized conversation",
+                    ))?;
+                    Ok(conversation)
+                },
+                Error::savepoint,
+            )
+            .await
+    }
+
+    /// Join the group a welcome is for.
+    ///
+    /// Returns [`Error::ConversationAlreadyExists`] if we already have it.
+    async fn join_by_welcome(
+        &self,
+        mls_provider: &MlsProvider,
+        join_builder: JoinBuilder<'_, MlsProviderRef<'_>>,
+        configuration: ConversationConfiguration,
+    ) -> Result<ConversationMut> {
+        let inner = self.inner()?;
+        let provider = mls_provider.with_transaction(inner.transaction());
 
         // openmls refuses to stage a welcome to a group it already has, without telling us which group. So we check
         // first, with the group id from the welcome's group info. That isn't verified yet, but staging only goes ahead
         // for the group this names.
-        let id = ConversationId::from(processed_welcome.unverified_group_info().group_id().as_slice());
+        let id = ConversationId::from(
+            join_builder
+                .processed_welcome()
+                .unverified_group_info()
+                .group_id()
+                .as_slice(),
+        );
         if self.conversation_exists(&id, None).await? {
             return Err(Error::ConversationAlreadyExists(id));
         }
 
-        let staged_welcome = processed_welcome
-            .into_staged_welcome(&provider, None)
+        let staged_welcome = join_builder
+            .build()
             .map_err(OpenMlsError::wrap("staging the welcome"))
             .map_err(ConversationError::from)
             .map_err(RecursiveError::context("creating mls group from welcome message"))?;
@@ -183,4 +267,16 @@ impl TransactionContext {
             )
             .await
     }
+}
+
+fn welcome_error(err: WelcomeError<CryptoKeystoreError>) -> Error {
+    let err = if matches!(
+        err,
+        WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
+    ) {
+        ConversationError::OrphanWelcome
+    } else {
+        OpenMlsError::wrap("group could not be created from welcome")(err).into()
+    };
+    RecursiveError::context("creating mls group from welcome message")(err).into()
 }

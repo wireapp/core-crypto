@@ -61,6 +61,12 @@ mod tests {
         )),
         |error: &MlsError| matches!(error, MlsError::ConversationAlreadyExists { .. })
     )]
+    #[case::predecessor_not_reinitialized(
+        RecursiveError::context("test predecessor not reinitialized error")(
+            TransactionError::PredecessorNotReinitialized(ConversationId::from("test conversation id".as_bytes())),
+        ),
+        |error: &MlsError| matches!(error, MlsError::PredecessorNotReinitialized { .. })
+    )]
     #[case::invalid_credentials(
         RecursiveError::context("test invalid credentials error")(TransactionError::InvalidCredentials(Vec::new())),
         |error: &MlsError| matches!(error, MlsError::InvalidCredentials { .. })

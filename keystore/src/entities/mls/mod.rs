@@ -3,6 +3,7 @@ mod inbox;
 mod old_epoch_data;
 mod old_epoch_member_data;
 mod persisted_mls_group;
+mod reinit_proposal;
 mod stored_credential;
 mod stored_encryption_key_pair;
 mod stored_epoch_encryption_keypair;
@@ -19,6 +20,7 @@ pub use inbox::{InboxMessage, InboxMessagePk, InboxMessagePkRef, WaitingFor};
 pub use old_epoch_data::{OldEpochData, OldEpochDataPk, OldEpochDataPkRef};
 pub use old_epoch_member_data::{OldEpochMemberData, OldEpochMemberDataPk, OldEpochMemberDataPkRef};
 pub use persisted_mls_group::PersistedMlsGroup;
+pub use reinit_proposal::ReInitProposal as StoredReInitProposal;
 pub use stored_credential::{CredentialFindFilters, StoredCredential, StoredCredentialPk, credential_not_before};
 pub use stored_encryption_key_pair::StoredEncryptionKeyPair;
 pub use stored_epoch_encryption_keypair::{

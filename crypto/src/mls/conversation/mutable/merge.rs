@@ -25,6 +25,7 @@
 //! | 0 pend. Proposal  | ❌              | ✅              |
 //! | 1+ pend. Proposal | ❌              | ✅              |
 
+use openmls::prelude::ReInitProposal;
 use openmls_traits::OpenMlsProvider as _;
 
 use super::{ConversationMut, Result};
@@ -32,18 +33,28 @@ use crate::{KeystoreError, OpenMlsError, PendingStatus, RecursiveError, mls::con
 
 impl ConversationMut {
     /// Apply a pending commit
-    pub(super) async fn commit_accepted(&mut self) -> Result<()> {
-        let was_pending = self
+    ///
+    /// Returns the ReInit proposal if the commit carried one.
+    pub(super) async fn commit_accepted(&mut self) -> Result<Option<ReInitProposal>> {
+        let (was_pending, reinit_proposal) = self
             .mutate_group(async |provider, group, _| {
                 let was_pending = std::mem::replace(&mut group.pending_status, PendingStatus::Operational).is_pending();
+                let reinit_proposal = group
+                    .pending_commit()
+                    .and_then(|commit| commit.reinit_proposal())
+                    .cloned();
 
                 group
                     .merge_pending_commit(provider)
                     .map_err(OpenMlsError::wrap("merging pending commit"))?;
 
-                Ok(was_pending)
+                Ok((was_pending, reinit_proposal))
             })
             .await?;
+
+        if let Some(reinit_proposal) = &reinit_proposal {
+            self.store_reinit_proposal(reinit_proposal)?;
+        }
 
         if was_pending {
             self.record_initial_epoch_data().await.map_err(RecursiveError::context(
@@ -51,7 +62,7 @@ impl ConversationMut {
             ))?;
         }
 
-        Ok(())
+        Ok(reinit_proposal)
     }
 
     /// Allows to remove a pending commit. Use this when backend rejects the commit

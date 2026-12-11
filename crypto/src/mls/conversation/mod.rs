@@ -36,7 +36,8 @@ pub use self::{
     mutable::{
         ConversationMut, TargetedMessagePolicy,
         decrypt::{
-            Commit, DecryptedBytes, DecryptedMessage, DecryptionOutcome, DeferralReason, Proposal, RejectionReason,
+            Commit, DecryptedBytes, DecryptedMessage, DecryptionOutcome, DeferralReason, Proposal, ReInit,
+            RejectionReason,
         },
     },
     pending_status::PendingStatus,

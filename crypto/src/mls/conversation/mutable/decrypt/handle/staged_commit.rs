@@ -20,6 +20,7 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     // Merging consumes the staged commit, so take what we log about it first.
     let epoch = staged_commit.group_context().epoch().as_u64();
     let proposals = staged_commit.queued_proposals().cloned().collect::<Vec<_>>();
+    let reinit_proposal = staged_commit.reinit_proposal().cloned();
 
     let (is_active, removed_members, added_members, group_id) = conversation
         .mutate_group(async |provider, group, id| {
@@ -51,6 +52,10 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
         })
         .await?;
 
+    if let Some(reinit_proposal) = &reinit_proposal {
+        conversation.store_reinit_proposal(reinit_proposal)?;
+    }
+
     info!(
         added = Obfuscated::from(&added_members),
         removed = Obfuscated::from(&removed_members),
@@ -67,5 +72,9 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
             "queueing epoch change notice handling staged commit",
         ))?;
 
-    Ok(DecryptedMessage::Commit(Commit { is_active, identity }).into())
+    let decrypted = match reinit_proposal {
+        Some(reinit_proposal) => conversation.reinit_message(&reinit_proposal, identity),
+        None => DecryptedMessage::Commit(Commit { is_active, identity }),
+    };
+    Ok(decrypted.into())
 }
