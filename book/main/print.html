@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-2ffe78fe.js";
+            window.path_to_searchindex_js = "searchindex-6ebd3cb3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -1312,6 +1312,17 @@ you pass its location to <code>initWasmModule</code>, or your bundler or server 
 <p>Browser: CoreCrypto now runs in a dedicated web worker, which <code>initWasmModule()</code> starts from <code>dist/worker.js</code>. Serve
 that file next to <code>corecrypto.js</code>. Bundlers that understand <code>new URL("./worker.js", import.meta.url)</code> pick it up
 themselves.</p>
+</li>
+<li>
+<p>Browser: after a panic in CoreCrypto, or once its worker goes away, the worker stops for good. The call that panicked
+rejects with an error named <code>RuntimeError</code>, and every other pending or later call rejects with an error named
+<code>ChannelClosedError</code> instead of hanging.</p>
+</li>
+<li>
+<p>Browser: <code>initWasmModule()</code> takes an options object instead of a path: <code>initWasmModule({ path, onFatal })</code>. <code>path</code> is
+optional, as before. <code>onFatal</code> is a required async callback, called once the worker has stopped for good.
+<code>onUncaughtWorkerError</code> is an optional async callback, called with errors that nothing in the worker catches, and with
+unhandled rejections there. If it’s omitted, they’re logged to the console.</p>
 </li>
 <li>
 <p>Browsers no longer need to support JSPI.</p>
