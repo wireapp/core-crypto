@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3d823d02.js";
+            window.path_to_searchindex_js = "../searchindex-4e2948ae.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-779a2ee0.js"></script>
+        <script src="../toc-7a89996e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -176,89 +176,8 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="migrating-from-v11-to-v12"><a class="header" href="#migrating-from-v11-to-v12">Migrating from v11 to v12</a></h1>
-<p>The migrations in this file apply to all platforms. In addition, there are some migrations required for particular
-platforms:</p>
-<ul>
-<li><a href="migration/typescript.html">Typescript</a></li>
-</ul>
-<h2 id="new-decrypt_message-api"><a class="header" href="#new-decrypt_message-api">New <code>decrypt_message</code> API</a></h2>
-<ul>
-<li><code>DecryptedMessage.Commit</code> lost its <code>bufferedMessages</code> field; these messages now appear in the list returned by
-<code>decryptMessage</code>.</li>
-<li><code>BufferedDecryptedMessage</code> no longer exists; remove any related helpers.</li>
-<li>The following errors have been converted to outcomes. Any <code>catch</code> blocks which existed only to suppress them must be
-deleted; those with behavior should be rewritten to trigger based on inspection of the outcomes.
-<ul>
-<li><code>BufferedFutureMessage</code></li>
-<li><code>BufferedCommit</code></li>
-<li><code>UnmergedPendingGroup</code></li>
-<li><code>DuplicateMessage</code></li>
-<li><code>StaleCommit</code></li>
-<li><code>StaleProposal</code></li>
-<li><code>MessageEpochTooOld</code></li>
-<li><code>WrongEpoch</code></li>
-<li><code>SelfCommitIgnored</code></li>
-</ul>
-</li>
-</ul>
-<div class="langtabs">
-<div class="langtabs-header"><button class="langtabs-tab active" data-lang="typescript-0"><i class="langtabs-icon devicon-typescript-plain"></i>TypeScript</button><button class="langtabs-tab" data-lang="swift-1"><i class="langtabs-icon devicon-swift-plain"></i>Swift</button><button class="langtabs-tab" data-lang="kotlin-2"><i class="langtabs-icon devicon-kotlin-plain"></i>Kotlin</button></div>
-<div class="langtabs-content">
-<div class="langtabs-code active" data-lang="typescript-0">
-<pre><code class="language-typescript">const outcomes = await ctx.decryptMessage(conversationId, messageBytes);
-for (const outcome of outcomes) {
-    // example: we care about buffered commits
-    if (
-        DecryptionOutcome.Deferred.instanceOf(outcome) &amp;&amp;
-        DeferralReason.MissingProposal.instanceOf(outcome.inner.deferralReason)
-    ) {
-        handleBufferedCommit();
-    }
-    // and decrypted messages can go through the normal path
-    else if (DecryptionOutcome.Decrypted.instanceOf(outcome)) {
-        handleDecryptedMessage(outcome.inner.decryptedMessage);
-    }
-    // any outcomes we don't care about can be dropped
-}
-</code></pre>
-</div>
-
-<div class="langtabs-code" data-lang="swift-1">
-<pre><code class="language-swift">let outcomes = try await ctx.decryptMessage(conversationId: conversationId, payload: messageBytes)
-for outcome in outcomes {
-    switch outcome {
-    // example: we care about buffered commits
-    case .deferred(.missingProposal):
-        handleBufferedCommit()
-    // and decrypted messages can go through the normal path
-    case .decrypted(let decryptedMessage):
-        handleDecryptedMessage(decryptedMessage)
-    // any outcomes we don't care about can be dropped
-    default:
-        break
-    }
-}
-</code></pre>
-</div>
-
-<div class="langtabs-code" data-lang="kotlin-2">
-<pre><code class="language-kotlin">val outcomes = ctx.decryptMessage(conversationId, messageBytes)
-for (outcome in outcomes) {
-    when (outcome) {
-        // example: we care about buffered commits
-        is DecryptionOutcome.Deferred -&gt;
-            if (outcome.deferralReason is DeferralReason.MissingProposal) handleBufferedCommit()
-        // and decrypted messages can go through the normal path
-        is DecryptionOutcome.Decrypted -&gt; handleDecryptedMessage(outcome.decryptedMessage)
-        // any outcomes we don't care about can be dropped
-        else -&gt; {}
-    }
-}
-</code></pre>
-</div>
-</div>
-</div>
-
+<p>The changes in CC 12 only affect the browser package. They are covered on the <a href="migration/typescript.html">TypeScript</a>
+page.</p>
 
                     </main>
 
