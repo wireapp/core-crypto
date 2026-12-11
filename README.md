@@ -76,8 +76,6 @@ express prior written consent of Wire Swiss GmbH.
 ## Documentation<a name="documentation"></a>
 
 - [Docs home](https://wireapp.github.io/core-crypto/)
-- [Architecture](https://wireapp.github.io/core-crypto/ARCHITECTURE.html)
-- [Publish Manually](https://wireapp.github.io/core-crypto/MANUAL_PUBLISH.html)
 
 ## Building<a name="building"></a>
 
