@@ -6,18 +6,22 @@ runs:
 
   steps:
     - name: setup fd
+      if: runner.os != 'Windows'
       uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
       with:
         tool: fd-find
 
     # MSYS2's make runs the recipes like on Unix, which a native make doesn't. Its tools come first
     # on the PATH, so that make finds its own shell.
-    - name: install make on Windows
+    # fd comes from MSYS2 too: install-action falls back to cargo-binstall for it, which needs an unzip
+    # the Windows runners don't have.
+    - name: install make and fd on Windows
       if: runner.os == 'Windows'
       shell: bash
       run: |
-        /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed make
-        echo 'C:\msys64\usr\bin' >> "$GITHUB_PATH"
+        /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed make mingw-w64-ucrt-x86_64-fd
+        echo 'C:\msys64\ucrt64\bin' >> "$GITHUB_PATH" # fd
+        echo 'C:\msys64\usr\bin' >> "$GITHUB_PATH" # make
 
     - name: set make executable based on OS
       shell: bash
