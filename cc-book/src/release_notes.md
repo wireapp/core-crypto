@@ -20,8 +20,8 @@
   rejects with an error named `RuntimeError`, and every other pending or later call rejects with an error named
   `ChannelClosedError` instead of hanging.
 
-- Browser: `initWasmModule()` takes an options object instead of a path: `initWasmModule({ path, onFatal })`. `path` is
-  optional, as before. `onFatal` is a required async callback, called once the worker has stopped for good.
+- Browser: `initWasmModule()` takes an options object instead of a path: `initWasmModule({ ... })`. In the options,
+  `path` is optional, as before. `onFatal` is a required async callback, called once the worker has stopped for good.
   `onUncaughtWorkerError` is an optional async callback, called with errors that nothing in the worker catches, and with
   unhandled rejections there. If it's omitted, they're logged to the console.
 
