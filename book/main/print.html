@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6ebd3cb3.js";
+            window.path_to_searchindex_js = "searchindex-3d823d02.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-779a2ee0.js"></script>
@@ -1319,8 +1319,8 @@ rejects with an error named <code>RuntimeError</code>, and every other pending o
 <code>ChannelClosedError</code> instead of hanging.</p>
 </li>
 <li>
-<p>Browser: <code>initWasmModule()</code> takes an options object instead of a path: <code>initWasmModule({ path, onFatal })</code>. <code>path</code> is
-optional, as before. <code>onFatal</code> is a required async callback, called once the worker has stopped for good.
+<p>Browser: <code>initWasmModule()</code> takes an options object instead of a path: <code>initWasmModule({ ... })</code>. In the options,
+<code>path</code> is optional, as before. <code>onFatal</code> is a required async callback, called once the worker has stopped for good.
 <code>onUncaughtWorkerError</code> is an optional async callback, called with errors that nothing in the worker catches, and with
 unhandled rejections there. If it’s omitted, they’re logged to the console.</p>
 </li>
