@@ -226,6 +226,14 @@ pub(super) async fn migrate(pool: &OpfsSAHPoolUtil, name: &str, key: &DatabaseKe
         return Ok(());
     }
 
+    // Moving the database back, CoreCrypto 11.0.7 and later remove its pool files the database file first. If that was
+    // interrupted, the pool still has the WAL or journal without the database. They would block the import below, and
+    // SQLite must not apply them to whatever database ends up here.
+    for suffix in ["-wal", "-journal"] {
+        pool.remove(&format!("{name}{suffix}"))
+            .map_err(CryptoKeystoreError::opfs("removing a leftover file from the OPFS pool"))?;
+    }
+
     let (directories, filename) = legacy_path(name);
     let Some(parent) = directory(&directories).await? else {
         return Ok(());
