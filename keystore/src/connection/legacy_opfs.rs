@@ -556,4 +556,21 @@ mod tests {
         assert!(!legacy_exists(&name, "-wal").await, "the legacy WAL must be deleted");
         wipe(db).await;
     }
+
+    /// CoreCrypto 11.0.7 removes the pool files of a database it moves back one at a time, the database file first. If
+    /// it's interrupted in between, the pool keeps the WAL without the database.
+    #[wasm_bindgen_test]
+    async fn upgrading_with_a_wal_left_in_the_pool_migrates_the_legacy_database() {
+        let name = unique_name("leftover-wal");
+        let key = DatabaseKey::generate();
+        let (main, wal) = legacy_files(&key, &[1, 2]);
+        write_legacy(&name, "", &main).await;
+        write_legacy(&name, "-wal", &wal).await;
+        let pool = super::super::os_unknown::pool().await.unwrap();
+        pool.import_db_unchecked(&format!("{name}-wal"), &wal).unwrap();
+
+        let db = Database::open(&name, &key).await.unwrap();
+        assert_eq!(legacy_probe(&db).await, [1, 2]);
+        wipe(db).await;
+    }
 }
