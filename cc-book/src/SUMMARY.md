@@ -10,14 +10,11 @@
   - [The Database](concepts/client/database.md)
   - [Transactions](concepts/client/transactions.md)
 
-# CoreCrypto 11
+# CoreCrypto 12
 
-- [What's New](cc11/whats-new.md)
-- [Migration Guide](cc11/migration-guide.md)
-  - [TypeScript](cc11/migration/typescript.md)
-  - [Swift](cc11/migration/swift.md)
-  - [Kotlin](cc11/migration/kotlin.md)
-  - [Coming from v9](cc11/coming-from-v9.md)
+- [What's New](cc12/whats-new.md)
+- [Migration Guide](cc12/migration-guide.md)
+  - [TypeScript](cc12/migration/typescript.md)
 
 # Releases
 

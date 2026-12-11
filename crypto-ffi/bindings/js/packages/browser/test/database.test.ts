@@ -34,10 +34,10 @@ describe("database", () => {
     it("can be reopened once every handle is destroyed after a transaction", async () => {
         const result = await getPage().evaluate(async () => {
             const location = crypto.randomUUID();
-            const key = helpers.newDatabaseKey();
+            const key = await helpers.newDatabaseKey();
 
             const database = await ccModule.Database.open(location, key);
-            const cc = ccModule.CoreCrypto.new(database);
+            const cc = await ccModule.CoreCrypto.new(database);
             await cc.transaction((ctx) => ctx.proteusInit());
             cc.uniffiDestroy();
             database.uniffiDestroy();
@@ -55,25 +55,25 @@ describe("database", () => {
     it("can be reopened once every handle is destroyed after creating a conversation", async () => {
         const result = await getPage().evaluate(async () => {
             const location = crypto.randomUUID();
-            const key = helpers.newDatabaseKey();
+            const key = await helpers.newDatabaseKey();
 
             const database = await ccModule.Database.open(location, key);
-            const cc = ccModule.CoreCrypto.new(database);
-            const clientId = helpers.newClientId();
+            const cc = await ccModule.CoreCrypto.new(database);
+            const clientId = await helpers.newClientId();
             await cc.transaction((ctx) =>
-                ctx.mlsInit(clientId, deliveryService)
+                ctx.mlsInit(clientId, deliveryService),
             );
-            const credentialRef = await cc.transaction((ctx) =>
+            const credentialRef = await cc.transaction(async (ctx) =>
                 ctx.addCredential(
-                    ccModule.Credential.basic(
-                        ccModule.cipherSuiteDefault(),
-                        clientId
-                    )
-                )
+                    await ccModule.Credential.basic(
+                        await ccModule.cipherSuiteDefault(),
+                        clientId,
+                    ),
+                ),
             );
-            const conversationId = helpers.newConversationId();
+            const conversationId = await helpers.newConversationId();
             await cc.transaction((ctx) =>
-                ctx.createConversation(conversationId, credentialRef)
+                ctx.createConversation(conversationId, credentialRef),
             );
 
             conversationId.uniffiDestroy();
@@ -103,7 +103,7 @@ describe("database", () => {
         // means the TS compiler has no idea about it, which is why we use
         // ts-expect-error further down.
         const response = await fetch(
-            "https://cdn.jsdelivr.net/npm/idb@8/build/umd.js"
+            "https://cdn.jsdelivr.net/npm/idb@8/build/umd.js",
         );
         if (!response.ok)
             throw new Error(`failed to fetch script: ${response.statusText}`);
@@ -127,7 +127,7 @@ describe("database", () => {
 
             const chunks = (s: string) =>
                 Array.from({ length: s.length / 2 }, (_, i) =>
-                    s.substr(i * 2, 2)
+                    s.substr(i * 2, 2),
                 );
             const fromHex = (s: string) =>
                 Uint8Array.from(chunks(s), (byte) => parseInt(byte, 16));
@@ -144,24 +144,30 @@ describe("database", () => {
 
             // Migrate the whole database to use the new key type.
             const old_key = clientName;
-            const new_key = new ccModule.DatabaseKey(new Uint8Array(32));
+            const new_key = await helpers.construct(
+                ccModule.DatabaseKey,
+                new Uint8Array(32),
+            );
             await ccModule.migrateDatabaseKeyTypeToBytes(
                 clientName,
                 old_key,
-                new_key
+                new_key,
             );
 
             // Reconstruct the client based on the migrated database and fetch the epoch.
             const encoder = new TextEncoder();
             const database = await ccModule.Database.open(clientName, new_key);
 
-            const instance = ccModule.CoreCrypto.new(database);
+            const instance = await ccModule.CoreCrypto.new(database);
             const epoch = await instance.transaction(async (ctx) => {
                 // note that `conversationEpoch` is a MLS operation so we must at some point initialize MLS
-                const clientId = helpers.newClientId();
+                const clientId = await helpers.newClientId();
                 await ctx.mlsInit(clientId, deliveryService);
                 return await ctx.conversationEpoch(
-                    new ccModule.ConversationId(encoder.encode("convId"))
+                    await helpers.construct(
+                        ccModule.ConversationId,
+                        encoder.encode("convId"),
+                    ),
                 );
             });
             return Number(epoch);

@@ -29,7 +29,6 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 ] }
 
 [workspace.dependencies]
-async-channel = "2.5.0"
 async-lock = "3.4"
 async-recursion = "1"
 async-trait = "0.1"
@@ -65,7 +64,6 @@ log = { version = "0.4", features = ["kv_serde"] }
 log-reload = "0.1.3"
 macro_rules_attribute = "0.2"
 obfuscate = { path = "obfuscate" }
-openssl-src = { version = "300.6.0+3.6.2" }
 pem = "4.0"
 rand = "0.10"
 rmp-serde = "1.3.1"
@@ -88,7 +86,7 @@ uuid = "1.23"
 x509-cert = "0.3"
 zeroize = "1.8"
 
-certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "b73fb148d82f18de8d884a1fb4dd4819acece035", package = "certval", default-features = false, features = [
+certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "a70760a4913b15e2d95a752bcc3f13bd94b31b49", package = "certval", default-features = false, features = [
   "eddsa",
   "revocation",
 ] }
@@ -123,7 +121,6 @@ keycloak = { version = "26.6.1", default-features = false, features = [
   "resource-builder",
   "reqwest13",
 ] }
-native-tls = { version = "0.2", default-features = false }
 oauth2 = { version = "5", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = [
   "native-tls",
@@ -143,17 +140,18 @@ proteus-wasm = { git = "https://github.com/wireapp/proteus", tag = "v3.0.4" }
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+# Used on non-browser platforms. Browser uses release-small (see below)
+opt-level = 3
 # ! Important: Do NOT enable stripping.
 # ! This will cause the FFI to stop working because UniFFI stores the Rust <-> cdylib mapping
 # ! in the `.strtab` section of the executable. Stripping this causes everything to stop functioning.
 strip = false
 # panic = "abort"
 
+# Used by browser builds
+[profile.release-small]
+inherits = "release"
+opt-level = "s"
+
 [profile.dev.package.backtrace]
 opt-level = 3
-
-# We require a pre-release version of x509-ocsp because certval depends on it.
-# Once x509-ocsp 0.3 is released and certval moves to it, drop the patch.
-[patch.crates-io]
-x509-ocsp = { git = "https://github.com/RustCrypto/formats.git", package = "x509-ocsp", version = "0.3.0-pre" }

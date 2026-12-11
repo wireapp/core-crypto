@@ -22,23 +22,25 @@
         "ts-loader": "^9.6.2",
         "typedoc": "0.28.20",
         "typescript": "^7.0.2",
-        "uniffi-bindgen-react-native": "github:wireapp/uniffi-bindgen-react-native#c31e77be44b4996c22d3a38820a448ac6aeb29ac",
+        "uniffi-bindgen-react-native": "0.31.0-8",
         "yarn": "^1.22.22",
       },
     },
     "packages/browser": {
       "name": "@wireapp/core-crypto",
-      "version": "11.0.0-pre.4",
+      "version": "11.0.6",
       "devDependencies": {
-        "@ubjs/core": "github:wireapp/uniffi-bindgen-react-native#c31e77be44b4996c22d3a38820a448ac6aeb29ac",
+        "@ubjs/core": "0.31.0-8",
+        "@ubjs/wasm": "0.31.0-8",
+        "@ubjs/worker": "0.31.0-8",
       },
     },
     "packages/native": {
       "name": "@wireapp/core-crypto-native",
-      "version": "11.0.0-pre.4",
+      "version": "11.0.6",
       "dependencies": {
-        "@ubjs/core": "0.31.0-6",
-        "@ubjs/node": "0.31.0-6",
+        "@ubjs/core": "0.31.0-8",
+        "@ubjs/node": "0.31.0-8",
       },
     },
   },
@@ -223,25 +225,29 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
-    "@ubjs/core": ["uniffi-bindgen-react-native@github:wireapp/uniffi-bindgen-react-native#c31e77b", { "bin": { "ubrn": "./bin/cli.cjs", "uniffi-bindgen-react-native": "./bin/cli.cjs" } }, "wireapp-uniffi-bindgen-react-native-c31e77b", "sha512-JNYrV/HWk2Lj193YBXFT+rWM2GSmGYdomRxuDGvyOOVC55fvj12w8Xra2X3jOdf7gfYwcoFFyB5FEQ4E/9ZDGA=="],
+    "@ubjs/core": ["@ubjs/core@0.31.0-8", "", {}, "sha512-jkCckXuDkjX8PUlNRAHg5JzvqzKKZVx9Qxk3s+tVbeuycqdtQYXVdXQse/yJxY4mQjGQzl30+t4jNeDbiDrQ5A=="],
 
-    "@ubjs/node": ["@ubjs/node@0.31.0-6", "", { "optionalDependencies": { "@ubjs/node-darwin-arm64": "0.31.0-6", "@ubjs/node-darwin-x64": "0.31.0-6", "@ubjs/node-linux-arm64-gnu": "0.31.0-6", "@ubjs/node-linux-arm64-musl": "0.31.0-6", "@ubjs/node-linux-x64-gnu": "0.31.0-6", "@ubjs/node-linux-x64-musl": "0.31.0-6", "@ubjs/node-win32-arm64-msvc": "0.31.0-6", "@ubjs/node-win32-x64-msvc": "0.31.0-6" } }, "sha512-VrLj3vnh2TPLb8PItmrK5JJe277rdpTrqiptmb8zySdJ+sGl9Kj1imAE6XSK9zCokPl8lSpgotEQZYCVGZ7egg=="],
+    "@ubjs/node": ["@ubjs/node@0.31.0-8", "", { "optionalDependencies": { "@ubjs/node-darwin-arm64": "0.31.0-8", "@ubjs/node-darwin-x64": "0.31.0-8", "@ubjs/node-linux-arm64-gnu": "0.31.0-8", "@ubjs/node-linux-arm64-musl": "0.31.0-8", "@ubjs/node-linux-x64-gnu": "0.31.0-8", "@ubjs/node-linux-x64-musl": "0.31.0-8", "@ubjs/node-win32-arm64-msvc": "0.31.0-8", "@ubjs/node-win32-x64-msvc": "0.31.0-8" }, "peerDependencies": { "@ubjs/core": "^0.31.0-8" } }, "sha512-TZ15ikK6wnE/fZH/Nb4ls3RXNGU4GasNWLvnlaHmcoy1Od5K5AmCkeKKzrfT3WAs/qNxeXNGLpE58TORfxRUnA=="],
 
-    "@ubjs/node-darwin-arm64": ["@ubjs/node-darwin-arm64@0.31.0-6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-3nbV0hfuBYQZ8/iQr7YgYHFV1+LUL61satrHl6H5l0Cdw8SlxXmfX8y1GsfWlJoWrru2Fwzo9ehv9jMMxK8RKw=="],
+    "@ubjs/node-darwin-arm64": ["@ubjs/node-darwin-arm64@0.31.0-8", "", { "os": "darwin", "cpu": "arm64" }, "sha512-vkRg5zxAvixA4UnJNyx2VO8GxJ6QjgIB/a1pR+w392xej7JLHh7HsJY8eUdSFHuzncBoZg+3wo3OV5c6wwxP/g=="],
 
-    "@ubjs/node-darwin-x64": ["@ubjs/node-darwin-x64@0.31.0-6", "", { "os": "darwin", "cpu": "x64" }, "sha512-IjwuLowq00bOau61LeZEOQ+DPuyHPR0WvrzsEt8X0A7nwuxxdhteMMwW5nTaJtxyc2D0wvomCJ12zhAUO9x9gA=="],
+    "@ubjs/node-darwin-x64": ["@ubjs/node-darwin-x64@0.31.0-8", "", { "os": "darwin", "cpu": "x64" }, "sha512-7FzWsxK0gUxnIWy6dcgte6cfCq1JoMWIdsKvbj2OpiFWiIm3nir3hlQ9KK4cqcw4RZgQC8/fE8QxEtpECKNKEg=="],
 
-    "@ubjs/node-linux-arm64-gnu": ["@ubjs/node-linux-arm64-gnu@0.31.0-6", "", { "os": "linux", "cpu": "arm64" }, "sha512-8BsOLAm0/+eWDN0dwqAgAmdy3SVkgMOcGaad3TPLG81FtztFOr7XyPvg7coYIvzraMyqOn1NNTwxFPZTgEaDug=="],
+    "@ubjs/node-linux-arm64-gnu": ["@ubjs/node-linux-arm64-gnu@0.31.0-8", "", { "os": "linux", "cpu": "arm64" }, "sha512-PAS4CCFakvIkocvOHUXjXED1wbeF6QQ5b3uk8H4e3lB76JpNh0W4r1Q8hxAsbxaSvB++JPX6v58dQGu/RxIxew=="],
 
-    "@ubjs/node-linux-arm64-musl": ["@ubjs/node-linux-arm64-musl@0.31.0-6", "", { "os": "linux", "cpu": "arm64" }, "sha512-0b3u/T2LBNr/rNURF2B5tTDtlg+vVbm47dnErjUr6yhL53jbM19jVZSceZhFiQDy7awnFZK9hKO/CA37ghm6Jw=="],
+    "@ubjs/node-linux-arm64-musl": ["@ubjs/node-linux-arm64-musl@0.31.0-8", "", { "os": "linux", "cpu": "arm64" }, "sha512-OX8c0Qx3KTRU8sKVhX4ahTZ135zkkK7UagONuek52v6tfJtXH80h7NVnFNEzI41iaH0NT/zq70h14ZMDuum+KQ=="],
 
-    "@ubjs/node-linux-x64-gnu": ["@ubjs/node-linux-x64-gnu@0.31.0-6", "", { "os": "linux", "cpu": "x64" }, "sha512-dVaIJNpEksmZpPjL80+VdzFF2AT/6JVg7iVM4P2toxYfMLwZKSVLFhkJo5Oi9VxwBY4Ghop3UHEDFTDxRrmzAA=="],
+    "@ubjs/node-linux-x64-gnu": ["@ubjs/node-linux-x64-gnu@0.31.0-8", "", { "os": "linux", "cpu": "x64" }, "sha512-fVDT3+gYQ6xHqSJQLsUkuvuBgeqccuCTH9FoSdfNA8KcdMwNOZrFKA+tsA/rbBlQMAbTD8qL8//5UFcyqojj1Q=="],
 
-    "@ubjs/node-linux-x64-musl": ["@ubjs/node-linux-x64-musl@0.31.0-6", "", { "os": "linux", "cpu": "x64" }, "sha512-t56uHQJ6MVXeJbb9tbI6csA5SxILHMuUx163b5hZUVI6UuUtbW9VF0bTHnIviqinlo7g0TZyX4V3m2zAR3yTAw=="],
+    "@ubjs/node-linux-x64-musl": ["@ubjs/node-linux-x64-musl@0.31.0-8", "", { "os": "linux", "cpu": "x64" }, "sha512-e6IV/1wOT9XCjxNjojCdiWn7UMphR+c+PRuk97RVpMpBzG/Ah9GZDjIVqM+GFWCRp+ckKyyeTUl/G6hyX0L2yw=="],
 
-    "@ubjs/node-win32-arm64-msvc": ["@ubjs/node-win32-arm64-msvc@0.31.0-6", "", { "os": "win32", "cpu": "arm64" }, "sha512-NO7OCBT0IYSkTVu99qXT66dv5Lsu02h1qH34Aj71qxapawRoxiSXkXe95SdPf3PYhxa4xCfIWyTGN3aQgVcgWw=="],
+    "@ubjs/node-win32-arm64-msvc": ["@ubjs/node-win32-arm64-msvc@0.31.0-8", "", { "os": "win32", "cpu": "arm64" }, "sha512-U7+qOcb8aHlus4TTeGVsSMVZYLYu5STvYE6TSQEDyKYdgrv6HAqqf50Z1ZE6dkXnJMr05pSSbBOsS0V9fqTGcA=="],
 
-    "@ubjs/node-win32-x64-msvc": ["@ubjs/node-win32-x64-msvc@0.31.0-6", "", { "os": "win32", "cpu": "x64" }, "sha512-rZLZ+fF6igA2ZvDVmwEFELwoumpnFVmaUHOqwswTzs/n45koFlmL9lb1DhRBSTC2A6lnFQkZO8tivGP4AvxNrA=="],
+    "@ubjs/node-win32-x64-msvc": ["@ubjs/node-win32-x64-msvc@0.31.0-8", "", { "os": "win32", "cpu": "x64" }, "sha512-58QuxWcpDdyZhSu7RpBzNbKxMtj/VrLgUwcrK9tqmSRY4sWBGkGvD/usM5wqaQgZ0gGukhX7y5aclwFvkykLgw=="],
+
+    "@ubjs/wasm": ["@ubjs/wasm@0.31.0-8", "", { "peerDependencies": { "@ubjs/core": "^0.31.0-8" } }, "sha512-wCG3Kzm1/E00x/yRWWNw8yOItocz1KrWJAdkbIMHNKdmhO+nJs7YkPg6fE1q9zVjyU0KioX7QknJpyQo5e5r7A=="],
+
+    "@ubjs/worker": ["@ubjs/worker@0.31.0-8", "", { "peerDependencies": { "@ubjs/core": "^0.31.0-8" } }, "sha512-OAEoLwtlv9p3qmc38BC0AhBd1RJm4GKZcRIbKFn92oIKzKgdufzhZkTteFWIuBQci3CHuSm99vLsK6lWmXPMDg=="],
 
     "@webassemblyjs/ast": ["@webassemblyjs/ast@1.14.1", "", { "dependencies": { "@webassemblyjs/helper-numbers": "1.13.2", "@webassemblyjs/helper-wasm-bytecode": "1.13.2" } }, "sha512-nuBEDgQfm1ccRp/8bCQrx1frohyufl4JlbMMZ4P1wpeOfDhF6FQkxZJ1b/e+PLwr6X1Nhw6OLme5usuBWYBvuQ=="],
 
@@ -491,7 +497,7 @@
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
-    "uniffi-bindgen-react-native": ["uniffi-bindgen-react-native@github:wireapp/uniffi-bindgen-react-native#c31e77b", { "bin": { "ubrn": "./bin/cli.cjs", "uniffi-bindgen-react-native": "./bin/cli.cjs" } }, "wireapp-uniffi-bindgen-react-native-c31e77b", "sha512-JNYrV/HWk2Lj193YBXFT+rWM2GSmGYdomRxuDGvyOOVC55fvj12w8Xra2X3jOdf7gfYwcoFFyB5FEQ4E/9ZDGA=="],
+    "uniffi-bindgen-react-native": ["uniffi-bindgen-react-native@0.31.0-8", "", { "bin": { "ubrn": "bin/cli.cjs", "uniffi-bindgen-react-native": "bin/cli.cjs" } }, "sha512-cW9ixYjkJw08vCcNlbK1/3icNnLuw1XRIvvHMzKt52iOs4mZXVVXzRnZYqaTB/ytFG8uwIZdg/6hLCGJxGgW7g=="],
 
     "update-browserslist-db": ["update-browserslist-db@1.1.3", "", { "dependencies": { "escalade": "^3.2.0", "picocolors": "^1.1.1" }, "peerDependencies": { "browserslist": ">= 4.21.0" }, "bin": { "update-browserslist-db": "cli.js" } }, "sha512-UxhIZQ+QInVdunkDAaiazvvT/+fXL5Osr0JZlJulepYu6Jd7qJtDZjlur0emRlT71EN3ScPoE7gvsuIKKNavKw=="],
 
@@ -522,8 +528,6 @@
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "@puppeteer/browsers/yargs": ["yargs@18.1.0", "", { "dependencies": { "cliui": "^9.0.1", "escalade": "^3.1.1", "get-caller-file": "^2.0.5", "string-width": "^8.2.1", "y18n": "^5.0.5", "yargs-parser": "^22.0.0" } }, "sha512-2rAgRKu54VsHkqI0/tYkmluGXHD4KW7yZoycuqDQ15QOTnc2VVfy0nN/1eMhnQLO00A+dwtK20xuCnc1YGeUyg=="],
-
-    "@wireapp/core-crypto-native/@ubjs/core": ["@ubjs/core@0.31.0-5", "", {}, "sha512-oRBRtyYOhaodiOY3rLMZFgAHGFMmD44XefMpsAx4Ja0/rO+45kVdQB1VZsblQMLYxP965i3IHm56eymgo3I5eQ=="],
 
     "chalk/supports-color": ["supports-color@7.2.0", "", { "dependencies": { "has-flag": "^4.0.0" } }, "sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw=="],
 

@@ -54,7 +54,7 @@ describe("PKI environment", () => {
             const database = await helpers.newDatabase();
             pkiEnv = await ccModule.PkiEnvironment.create(
                 pkiEnvironmentHooks,
-                database
+                database,
             );
             await cc.setPkiEnvironment(pkiEnv);
             // We cannot compare the result of getPkiEnvironment()
@@ -71,7 +71,7 @@ describe("PKI environment", () => {
     it("should be settable before mls init", async () => {
         const success = await runOnPlatform(async () => {
             const database = await helpers.newDatabase();
-            const cc = ccModule.CoreCrypto.new(database);
+            const cc = await ccModule.CoreCrypto.new(database);
             let pkiEnv = await cc.getPkiEnvironment();
 
             if (pkiEnv != undefined) {
@@ -80,7 +80,7 @@ describe("PKI environment", () => {
 
             pkiEnv = await ccModule.PkiEnvironment.create(
                 pkiEnvironmentHooks,
-                database
+                database,
             );
             await cc.setPkiEnvironment(pkiEnv);
 
@@ -95,14 +95,14 @@ describe("PKI environment", () => {
                 const database = await helpers.newDatabase();
                 const pkiEnvironment = await ccModule.PkiEnvironment.create(
                     pkiEnvironmentHooks,
-                    database
+                    database,
                 );
                 await pkiEnvironment.addTrustAnchor(certPem);
                 await pkiEnvironment.addTrustAnchor(certPem2);
                 return await pkiEnvironment.getTrustAnchors();
             },
             TEST_CA_PEM,
-            TEST_CA_PEM_2
+            TEST_CA_PEM_2,
         );
 
         expect(pems.length).to.equal(2);
@@ -119,13 +119,13 @@ describe("PKI environment", () => {
                 const fingerprintBytes = new Uint8Array(
                     pem2Fingerprint
                         .match(/.{1,2}/g)!
-                        .map((byte) => parseInt(byte, 16))
+                        .map((byte) => parseInt(byte, 16)),
                 );
 
                 const database = await helpers.newDatabase();
                 const pkiEnvironment = await ccModule.PkiEnvironment.create(
                     pkiEnvironmentHooks,
-                    database
+                    database,
                 );
                 await pkiEnvironment.addTrustAnchor(certPem);
                 await pkiEnvironment.addTrustAnchor(certPem2);
@@ -133,7 +133,7 @@ describe("PKI environment", () => {
                 return await pkiEnvironment.getTrustAnchors();
             },
             TEST_CA_PEM,
-            TEST_CA_PEM_2
+            TEST_CA_PEM_2,
         );
 
         expect(pems.length).to.equal(1);
@@ -147,13 +147,13 @@ describe("end to end identity", () => {
             const database = await helpers.newDatabase();
             const pkiEnvironment = await ccModule.PkiEnvironment.create(
                 pkiEnvironmentHooks,
-                database
+                database,
             );
 
-            const qualifiedClientId = helpers.newClientId();
+            const qualifiedClientId = await helpers.newClientId();
             const config = ccModule.X509CredentialAcquisitionConfiguration.new({
                 acmeDirectoryUrl: "acme.example.com/directory",
-                cipherSuite: ccModule.cipherSuiteDefault(),
+                cipherSuite: await ccModule.cipherSuiteDefault(),
                 displayName: "Alice Smith",
                 clientId: qualifiedClientId,
                 handle: "alice_wire",
@@ -162,9 +162,10 @@ describe("end to end identity", () => {
                 validityPeriodSecs: BigInt(3600),
             });
 
-            const acquisition = new ccModule.X509CredentialAcquisition(
+            const acquisition = await helpers.construct(
+                ccModule.X509CredentialAcquisition,
                 pkiEnvironment,
-                config
+                config,
             );
 
             return acquisition !== undefined;
@@ -175,10 +176,10 @@ describe("end to end identity", () => {
 
     it("should instantiate an x509 credential acquisition object from credential ref", async () => {
         const acquisitionCreated = await runOnPlatform(async () => {
-            const clientId = helpers.newClientId();
+            const clientId = await helpers.newClientId();
             const config = ccModule.X509CredentialAcquisitionConfiguration.new({
                 acmeDirectoryUrl: "acme.example.com/directory",
-                cipherSuite: ccModule.cipherSuiteDefault(),
+                cipherSuite: await ccModule.cipherSuiteDefault(),
                 displayName: "Alice Smith",
                 clientId,
                 handle: "alice_wire",
@@ -201,7 +202,7 @@ describe("end to end identity", () => {
                 await ccModule.X509CredentialAcquisition.newFromCredentialRef(
                     pkiEnvironment!,
                     config,
-                    credentialRef!
+                    credentialRef!,
                 );
 
             return acquisition !== undefined;
@@ -226,7 +227,7 @@ describe("end to end identity", () => {
 
     it("identities can be queried by client id", async () => {
         const success = await runOnPlatform(async () => {
-            const clientId = helpers.newClientId();
+            const clientId = await helpers.newClientId();
             const cc = await helpers.ccInit({ clientId });
             const conversationId = await helpers.createConversation(cc);
             const identities = await cc.transaction(async (ctx) => {
@@ -242,12 +243,12 @@ describe("end to end identity", () => {
 
     it("identities can be queried by user id", async () => {
         const success = await runOnPlatform(async () => {
-            const clientId = helpers.newClientId();
+            const clientId = await helpers.newClientId();
             const cc = await helpers.ccInit({ clientId });
             const conversationId = await helpers.createConversation(cc);
             const identities = await cc.transaction(async (ctx) => {
                 return await ctx.getUserIdentities(conversationId, [
-                    clientId.deserialize().userId,
+                    (await clientId.deserialize()).userId,
                 ]);
             });
 

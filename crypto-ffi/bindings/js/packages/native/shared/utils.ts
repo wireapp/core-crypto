@@ -19,10 +19,10 @@ export async function sharedTeardown() {
         locations.map((location) =>
             Promise.all(
                 SQLITE_SIDE_CAR_SUFFIXES.map((suffix) =>
-                    rm(`${location}${suffix}`, { force: true })
-                )
-            )
-        )
+                    rm(`${location}${suffix}`, { force: true }),
+                ),
+            ),
+        ),
     );
 }
 
@@ -35,7 +35,7 @@ class PlatformHelpersImpl implements PlatformHelpers {
      * Open a database that gets wiped after tests run.
      */
     async newDatabase(location?: string, key?: DatabaseKey) {
-        const finalKey = key ?? helpers.newDatabaseKey();
+        const finalKey = key ?? (await helpers.newDatabaseKey());
         const finalLocation = location ?? crypto.randomUUID();
 
         const database = await Database.open(finalLocation, finalKey);

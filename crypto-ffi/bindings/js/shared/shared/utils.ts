@@ -65,63 +65,74 @@ export async function sharedTeardown() {
 
 export type CcInitOptions =
     | {
-        withBasicCredential: false;
-        clientId?: ClientId;
-        database?: Database;
-        withPkiEnvironment?: boolean;
-    }
+          withBasicCredential: false;
+          clientId?: ClientId;
+          database?: Database;
+          withPkiEnvironment?: boolean;
+      }
     | {
-        withBasicCredential?: true;
-        cipherSuite?: CipherSuite;
-        clientId?: ClientId;
-        database?: Database;
-        withPkiEnvironment?: boolean;
-    };
+          withBasicCredential?: true;
+          cipherSuite?: CipherSuite;
+          clientId?: ClientId;
+          database?: Database;
+          withPkiEnvironment?: boolean;
+      };
+
+/** A generated class: its primary constructor, or where every call is async (browser), its static `create`. */
+export type Constructible<T> =
+    | (abstract new (...args: never[]) => T)
+    | { create(...args: never[]): Promise<T> };
 
 export interface Helpers {
-    newClientId(): ClientId;
-    newConversationId(): ConversationId;
-    newDatabaseKey(): DatabaseKey;
+    /**
+     * Construct an instance of a generated class with its primary constructor.
+     *
+     * Where every call is async (browser), that is the static `create`, so this is async on every platform.
+     */
+    construct<T>(cls: Constructible<T>, ...args: unknown[]): Promise<T>;
+    newClientId(): Promise<ClientId>;
+    newConversationId(): Promise<ConversationId>;
+    newDatabaseKey(): Promise<DatabaseKey>;
     newDatabase(location?: string, key?: DatabaseKey): Promise<Database>;
     generateKeyPackage(
         cc: CoreCrypto,
-        cipherSuite?: CipherSuite
+        cipherSuite?: CipherSuite,
     ): Promise<KeyPackage>;
     ccInit: (options?: CcInitOptions) => Promise<CoreCrypto>;
-    recordLogs(): void;
+    recordLogs(): Promise<void>;
     createConversation(cc: CoreCrypto): Promise<ConversationId>;
     invite(
         cc1: CoreCrypto,
         cc2: CoreCrypto,
         conversationId: ConversationId,
-        cipherSuite?: CipherSuite
+        cipherSuite?: CipherSuite,
     ): Promise<GroupInfoBundle>;
     remove(
         cc: CoreCrypto,
         clientIdToRemove: ClientId,
-        conversationId: ConversationId
+        conversationId: ConversationId,
     ): Promise<GroupInfoBundle>;
     consumeLastestCommit(
         cc: CoreCrypto,
-        conversationId: ConversationId
+        conversationId: ConversationId,
     ): Promise<void>;
     roundTripMessage(
         cc1: CoreCrypto,
         cc2: CoreCrypto,
         conversationId: ConversationId,
-        message: string
+        message: string,
     ): Promise<string[]>;
     proteusInit(): Promise<CoreCrypto>;
     newProteusSessionFromPrekey(
         cc1: CoreCrypto,
         cc2: CoreCrypto,
-        sessionId: string
+        sessionId: string,
     ): Promise<void>;
     newProteusSessionFromMessage(
         cc1: CoreCrypto,
         cc2: CoreCrypto,
         sessionId: string,
-        message: string
+        message: string,
     ): Promise<string>;
 }
 
@@ -133,51 +144,69 @@ async function setHelpers() {
     await setPlatformHelpers();
     await runOnPlatform(() => {
         class HelpersImpl implements Helpers {
+            async construct<T>(
+                cls: Constructible<T>,
+                ...args: unknown[]
+            ): Promise<T> {
+                const create = (cls as { create?: unknown }).create;
+                if (typeof create === "function") {
+                    return await create.apply(cls, args);
+                }
+                return new (cls as new (...args: unknown[]) => T)(...args);
+            }
+
             /**
              * Construct a new ClientId
              **/
-            newClientId(): ClientId {
+            async newClientId(): Promise<ClientId> {
                 const uuid = crypto.randomUUID();
-                const userId = new ccModule.Uuid(uuid);
+                const userId = await helpers.construct(ccModule.Uuid, uuid);
                 const deviceIdBytes = crypto.getRandomValues(new Uint8Array(8));
                 const deviceIdString = [...deviceIdBytes]
                     .map((byte) => byte.toString(16).padStart(2, "0"))
                     .join("");
                 const deviceId =
-                    ccModule.DeviceId.fromHexString(deviceIdString);
-                return new ccModule.ClientId(userId, deviceId, "wire.com");
+                    await ccModule.DeviceId.fromHexString(deviceIdString);
+                return await helpers.construct(
+                    ccModule.ClientId,
+                    userId,
+                    deviceId,
+                    "wire.com",
+                );
             }
 
             /**
              * Construct a new ConversationId
              **/
-            newConversationId(): ConversationId {
+            async newConversationId(): Promise<ConversationId> {
                 const conversationIdStr = crypto.randomUUID();
                 const encoder = new TextEncoder();
-                return new ccModule.ConversationId(
-                    encoder.encode(conversationIdStr)
+                return await helpers.construct(
+                    ccModule.ConversationId,
+                    encoder.encode(conversationIdStr),
                 );
             }
 
-            newDatabaseKey(): DatabaseKey {
-                return new ccModule.DatabaseKey(
-                    crypto.getRandomValues(new Uint8Array(32))
+            async newDatabaseKey(): Promise<DatabaseKey> {
+                return await helpers.construct(
+                    ccModule.DatabaseKey,
+                    crypto.getRandomValues(new Uint8Array(32)),
                 );
             }
 
             async newDatabase(
                 location?: string,
-                key?: DatabaseKey
+                key?: DatabaseKey,
             ): Promise<Database> {
                 return platformHelpers.newDatabase(location, key);
             }
 
             async generateKeyPackage(
                 cc: CoreCrypto,
-                cipherSuite?: CipherSuite
+                cipherSuite?: CipherSuite,
             ): Promise<KeyPackage> {
                 if (cipherSuite === undefined) {
-                    cipherSuite = ccModule.cipherSuiteDefault();
+                    cipherSuite = await ccModule.cipherSuiteDefault();
                 }
                 const [credentialRef] = await cc.findCredentials({
                     cipherSuite: cipherSuite,
@@ -200,18 +229,18 @@ async function setHelpers() {
             async ccInit(
                 options: CcInitOptions = {
                     withBasicCredential: true,
-                    cipherSuite: ccModule.cipherSuiteDefault(),
                     withPkiEnvironment: false,
-                }
+                },
             ): Promise<CoreCrypto> {
-                const clientId = options.clientId ?? helpers.newClientId();
+                const clientId =
+                    options.clientId ?? (await helpers.newClientId());
                 const db = options.database ?? (await helpers.newDatabase());
-                const cc = ccModule.CoreCrypto.new(db);
+                const cc = await ccModule.CoreCrypto.new(db);
 
                 if (options.withPkiEnvironment) {
                     const pkiEnvironment = await ccModule.PkiEnvironment.create(
                         pkiEnvironmentHooks,
-                        db
+                        db,
                     );
                     await cc.setPkiEnvironment(pkiEnvironment);
                 }
@@ -226,9 +255,12 @@ async function setHelpers() {
                     if (withBasicCredential) {
                         const cipherSuite =
                             options.cipherSuite ??
-                            ccModule.cipherSuiteDefault();
+                            (await ccModule.cipherSuiteDefault());
                         await ctx.addCredential(
-                            ccModule.Credential.basic(cipherSuite, clientId)
+                            await ccModule.Credential.basic(
+                                cipherSuite,
+                                clientId,
+                            ),
                         );
                     }
                 });
@@ -239,14 +271,14 @@ async function setHelpers() {
              * Records logs by setting a logger and maximum log level in the browser's context.
              * The logs are stored in a global variable `recordedLogs` for further retrieval.
              *
-             * @return {void}
+             * @return {Promise<void>}
              */
-            recordLogs(): void {
+            async recordLogs(): Promise<void> {
                 const { setMaxLogLevel, CoreCryptoLogLevel, setLogger } =
                     ccModule;
                 globalThis.recordedLogs = [];
 
-                setLogger({
+                await setLogger({
                     log: (level: number, message: string, context: string) => {
                         console.log(message, context);
                         recordedLogs.push({
@@ -256,7 +288,7 @@ async function setHelpers() {
                         });
                     },
                 });
-                setMaxLogLevel(CoreCryptoLogLevel.Debug);
+                await setMaxLogLevel(CoreCryptoLogLevel.Debug);
             }
 
             /**
@@ -270,12 +302,12 @@ async function setHelpers() {
              * @throws Error if the instance with {@link clientName} cannot be found.
              */
             async createConversation(cc: CoreCrypto): Promise<ConversationId> {
-                const conversationId = helpers.newConversationId();
+                const conversationId = await helpers.newConversationId();
                 const [credentialRef] = await cc.getCredentials();
                 await cc.transaction(async (ctx) => {
                     await ctx.createConversation(
                         conversationId,
-                        credentialRef!
+                        credentialRef!,
                     );
                 });
                 return conversationId;
@@ -299,16 +331,16 @@ async function setHelpers() {
                 cc1: CoreCrypto,
                 cc2: CoreCrypto,
                 conversationId: ConversationId,
-                cipherSuite?: CipherSuite
+                cipherSuite?: CipherSuite,
             ): Promise<GroupInfoBundle> {
                 const kp = await helpers.generateKeyPackage(cc2, cipherSuite);
                 await cc1.transaction((ctx) =>
-                    ctx.addClientsToConversation(conversationId, [kp])
+                    ctx.addClientsToConversation(conversationId, [kp]),
                 );
                 const commitBundle =
                     await deliveryService.getLatestCommitBundle();
                 await cc2.transaction((ctx) =>
-                    ctx.processWelcomeMessage(commitBundle.welcome!)
+                    ctx.processWelcomeMessage(commitBundle.welcome!),
                 );
 
                 return commitBundle.groupInfo;
@@ -331,12 +363,12 @@ async function setHelpers() {
             async remove(
                 cc: CoreCrypto,
                 clientIdToRemove: ClientId,
-                conversationId: ConversationId
+                conversationId: ConversationId,
             ): Promise<GroupInfoBundle> {
                 await cc.transaction((ctx) =>
                     ctx.removeClientsFromConversation(conversationId, [
                         clientIdToRemove,
-                    ])
+                    ]),
                 );
                 const commitBundle =
                     await deliveryService.getLatestCommitBundle();
@@ -356,12 +388,12 @@ async function setHelpers() {
              */
             async consumeLastestCommit(
                 cc: CoreCrypto,
-                conversationId: ConversationId
+                conversationId: ConversationId,
             ): Promise<void> {
                 const commitBundle =
                     await deliveryService.getLatestCommitBundle();
                 await cc.transaction((ctx) =>
-                    ctx.decryptMessage(conversationId, commitBundle.commit)
+                    ctx.decryptMessage(conversationId, commitBundle.commit),
                 );
             }
 
@@ -383,7 +415,7 @@ async function setHelpers() {
                 cc1: CoreCrypto,
                 cc2: CoreCrypto,
                 conversationId: ConversationId,
-                message: string
+                message: string,
             ): Promise<string[]> {
                 const encoder = new TextEncoder();
                 const messageBytes = encoder.encode(message);
@@ -392,50 +424,50 @@ async function setHelpers() {
                     async (ctx) => {
                         return await ctx.encryptMessage(
                             conversationId,
-                            messageBytes
+                            messageBytes,
                         );
-                    }
+                    },
                 );
                 const decryptedByClient2 = await cc2.transaction(
                     async (ctx) => {
                         return await ctx.decryptMessage(
                             conversationId,
-                            encryptedByClient1
+                            encryptedByClient1,
                         );
-                    }
+                    },
                 );
 
                 const encryptedByClient2 = await cc2.transaction(
                     async (ctx) => {
                         return await ctx.encryptMessage(
                             conversationId,
-                            messageBytes
+                            messageBytes,
                         );
-                    }
+                    },
                 );
                 const decryptedByClient1 = await cc1.transaction(
                     async (ctx) => {
                         return await ctx.decryptMessage(
                             conversationId,
-                            encryptedByClient2
+                            encryptedByClient2,
                         );
-                    }
+                    },
                 );
 
                 if (
                     ccModule.DecryptedMessage.ApplicationMessage.instanceOf(
-                        decryptedByClient1
+                        decryptedByClient1,
                     ) &&
                     ccModule.DecryptedMessage.ApplicationMessage.instanceOf(
-                        decryptedByClient2
+                        decryptedByClient2,
                     )
                 ) {
                     const decoder = new TextDecoder();
                     const result1 = decoder.decode(
-                        decryptedByClient1.inner.plaintext
+                        decryptedByClient1.inner.plaintext,
                     );
                     const result2 = decoder.decode(
-                        decryptedByClient2.inner.plaintext
+                        decryptedByClient2.inner.plaintext,
                     );
                     return [result1, result2];
                 }
@@ -452,7 +484,7 @@ async function setHelpers() {
              */
             async proteusInit(): Promise<CoreCrypto> {
                 const database = await this.newDatabase();
-                const instance = ccModule.CoreCrypto.new(database);
+                const instance = await ccModule.CoreCrypto.new(database);
                 await instance.transaction((ctx) => ctx.proteusInit());
                 return instance;
             }
@@ -474,7 +506,7 @@ async function setHelpers() {
             async newProteusSessionFromPrekey(
                 cc1: CoreCrypto,
                 cc2: CoreCrypto,
-                sessionId: string
+                sessionId: string,
             ): Promise<void> {
                 const cc2Prekey = await cc2.transaction(async (ctx) => {
                     return await ctx.proteusNewPrekey(10);
@@ -483,7 +515,7 @@ async function setHelpers() {
                 await cc1.transaction(async (ctx) => {
                     return await ctx.proteusSessionFromPrekey(
                         sessionId,
-                        cc2Prekey
+                        cc2Prekey,
                     );
                 });
             }
@@ -509,7 +541,7 @@ async function setHelpers() {
                 cc1: CoreCrypto,
                 cc2: CoreCrypto,
                 sessionId: string,
-                message: string
+                message: string,
             ): Promise<string> {
                 const encoder = new TextEncoder();
                 const messageBytes = encoder.encode(message);
@@ -520,7 +552,7 @@ async function setHelpers() {
                 const decrypted = await cc2.transaction(async (ctx) => {
                     return await ctx.proteusSessionFromMessage(
                         sessionId,
-                        encrypted
+                        encrypted,
                     );
                 });
 
@@ -539,7 +571,7 @@ async function setDeliveryService() {
                 globalThis._latestCommitBundle = commitBundle;
             },
             async prepareForTransport(
-                secret: HistorySecret
+                secret: HistorySecret,
             ): Promise<MlsTransportData> {
                 return Promise.resolve(secret.clientId.copyBytes());
             },
@@ -552,28 +584,28 @@ async function setDeliveryService() {
 
 async function setLogger() {
     if (logLevel >= 2) {
-        await runOnPlatform(() => {
-            ccModule.setLogger({
+        await runOnPlatform(async () => {
+            await ccModule.setLogger({
                 log: (
                     _level: CoreCryptoLogLevel,
                     message: string,
-                    context: string | undefined
+                    context: string | undefined,
                 ) => {
                     console.log(message, context);
                 },
             });
-            ccModule.setMaxLogLevel(ccModule.CoreCryptoLogLevel.Debug);
+            await ccModule.setMaxLogLevel(ccModule.CoreCryptoLogLevel.Debug);
         });
     } else {
-        await runOnPlatform(() => {
-            ccModule.setLogger({
+        await runOnPlatform(async () => {
+            await ccModule.setLogger({
                 log: (
                     _level: CoreCryptoLogLevel,
                     _message: string,
-                    _context: string | undefined
-                ) => { },
+                    _context: string | undefined,
+                ) => {},
             });
-            ccModule.setMaxLogLevel(ccModule.CoreCryptoLogLevel.Off);
+            await ccModule.setMaxLogLevel(ccModule.CoreCryptoLogLevel.Off);
         });
     }
 }

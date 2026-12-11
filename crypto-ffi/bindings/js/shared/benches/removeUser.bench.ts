@@ -1,4 +1,4 @@
-import type { ClientId, KeyPackage } from "#core-crypto-ffi";
+import type { ClientId, KeyPackage } from "#core-crypto";
 import { runOnPlatform } from "#shared-utils";
 import { runBenchmark, userBenchmarkParameters } from "./utils";
 
@@ -31,7 +31,7 @@ export async function setupRemoveUserBench() {
                     const clientIdsToRemove: ClientId[] = [];
 
                     for (let i = 0; i < userCount; i++) {
-                        const bobId = helpers.newClientId();
+                        const bobId = await helpers.newClientId();
                         const bobCc = await helpers.ccInit({
                             withBasicCredential: true,
                             cipherSuite,
@@ -39,7 +39,7 @@ export async function setupRemoveUserBench() {
                         });
                         const kp = await helpers.generateKeyPackage(
                             bobCc,
-                            cipherSuite
+                            cipherSuite,
                         );
                         keyPackages.push(kp);
                         clientIdsToRemove.push(bobId);
@@ -49,8 +49,8 @@ export async function setupRemoveUserBench() {
                         async (ctx) =>
                             await ctx.addClientsToConversation(
                                 conversationId,
-                                keyPackages
-                            )
+                                keyPackages,
+                            ),
                     );
                     const start = bench.now();
 
@@ -58,13 +58,13 @@ export async function setupRemoveUserBench() {
                         async (ctx) =>
                             await ctx.removeClientsFromConversation(
                                 conversationId,
-                                clientIdsToRemove
-                            )
+                                clientIdsToRemove,
+                            ),
                     );
 
                     const end = bench.now();
                     return { overriddenDuration: end - start };
-                }
+                },
             );
         }
     }, parameters);

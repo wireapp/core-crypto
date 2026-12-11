@@ -8,12 +8,9 @@ mod idb_migration;
 #[cfg(target_os = "ios")]
 mod ios_wal_compat;
 #[cfg(target_os = "unknown")]
-mod jspi_test;
-pub(crate) mod managed_connection;
+mod legacy_opfs;
 mod migrations;
 mod mls;
-#[cfg(target_os = "unknown")]
-mod opfs_vfs;
 #[cfg(target_os = "unknown")]
 mod os_unknown;
 mod transaction;
@@ -28,14 +25,8 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 
 #[cfg(target_os = "unknown")]
 pub use self::idb_migration::{delete_legacy_idb, legacy_idb_exists};
-#[cfg(target_os = "unknown")]
-pub use self::jspi_test::run_in_jspi;
 use self::transaction_lock::TransactionLock;
-pub(crate) use self::{
-    filesystem::Filesystem,
-    managed_connection::{ManagedConnection, SqliteGuard},
-    transaction_lock::TransactionGuard,
-};
+pub(crate) use self::{filesystem::Filesystem, transaction_lock::TransactionGuard};
 pub use self::{
     migrations::migrate_db_key_type_to_bytes,
     mls::{deser, ser},
@@ -64,7 +55,7 @@ pub struct Database {
     // which is gone by the time `take` runs. For now I don't believe it's
     // worth the effort of making a `UniqueArc` work here, but if this proves
     // to be a problem, we might make that effort in the future.
-    conn: Arc<Mutex<ManagedConnection>>,
+    conn: Arc<Mutex<Connection>>,
     // handler with which to delete the database;
     // mutexed to provide `Sync`
     pub(crate) filesystem: Mutex<Box<dyn Filesystem>>,
@@ -72,6 +63,9 @@ pub struct Database {
     pub(crate) transaction: Mutex<Option<UniqueWeak<Transaction>>>,
     // ensures at most one transaction is in flight against this database at a time
     transaction_lock: TransactionLock,
+    // `PRAGMA data_version` as of the start of the last transaction, if there was one.
+    // Only `update_data_version` uses it, while the transaction holds the connection.
+    last_data_version: parking_lot::Mutex<Option<i64>>,
 }
 
 impl Database {
@@ -82,7 +76,7 @@ impl Database {
     async fn open_internal(
         path: &str,
         database_key: &DatabaseKey,
-    ) -> CryptoKeystoreResult<(ManagedConnection, Box<dyn Filesystem>)> {
+    ) -> CryptoKeystoreResult<(Connection, Box<dyn Filesystem>)> {
         #[cfg(target_os = "unknown")]
         let (conn, filesystem) = { os_unknown::open(path, database_key).await? };
 
@@ -105,7 +99,7 @@ impl Database {
                 ios_wal_compat::handle_ios_wal_compat(&conn, path)?;
             }
 
-            (conn.into(), filesystem::NativeFs)
+            (conn, filesystem::NativeFs)
         };
 
         let filesystem = Box::new(filesystem);
@@ -119,7 +113,7 @@ impl Database {
     /// Sets appropriate pragmas and performs migrations and general initialization work.
     #[cfg(test)]
     async fn init(
-        conn: ManagedConnection,
+        conn: Connection,
         filesystem: Box<dyn Filesystem>,
         migration_target: MigrationTarget,
     ) -> CryptoKeystoreResult<Self> {
@@ -132,12 +126,11 @@ impl Database {
 
     /// Initialize while holding `transaction_lock`, or with a private in-memory connection.
     fn init_with_lock(
-        mut conn: ManagedConnection,
+        mut conn: Connection,
         filesystem: Box<dyn Filesystem>,
         migration_target: MigrationTarget,
         transaction_lock: TransactionLock,
     ) -> CryptoKeystoreResult<Self> {
-        let _sqlite = SqliteGuard::lock();
         #[cfg(feature = "log-queries")]
         conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(log_query))?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -159,13 +152,14 @@ impl Database {
             filesystem: filesystem.into(),
             transaction: Default::default(),
             transaction_lock,
+            last_data_version: Default::default(),
         })
     }
 
     /// Open an encrypted Sqlite `Database` at the provided location.
     ///
     /// The database is encrypted via sqlcipher. When compiled with `target_os = "unknown"`,
-    /// it is stored in OPFS via JSPI, and WAL uses exclusive locking and an in-memory index.
+    /// it is stored in OPFS, and WAL uses exclusive locking and an in-memory index.
     /// Otherwise, it is stored at a path in the local filesystem.
     pub async fn open(path: &str, database_key: &DatabaseKey) -> CryptoKeystoreResult<Arc<Self>> {
         let transaction_lock = TransactionLock::new(path)?;
@@ -180,7 +174,7 @@ impl Database {
     ///
     /// In-memory databases are never encrypted.
     pub fn open_in_memory() -> CryptoKeystoreResult<Arc<Self>> {
-        let connection = ManagedConnection::from(Connection::open_in_memory()?);
+        let connection = Connection::open_in_memory()?;
         Self::init_with_lock(
             connection,
             Box::new(filesystem::Nop),
@@ -210,7 +204,6 @@ impl Database {
     /// Change the encryption key for this database.
     pub async fn update_key(&self, new_key: &DatabaseKey) -> CryptoKeystoreResult<()> {
         let mut guard = self.conn.lock().await;
-        let _sqlite = SqliteGuard::lock();
         encryption::rekey(&mut guard, new_key)
     }
 
@@ -219,17 +212,12 @@ impl Database {
     ///
     /// The returned guard keeps other processes out for as long as the caller holds it, so that
     /// teardown is not interleaved with somebody else's transaction.
-    async fn take(self) -> CryptoKeystoreResult<(ManagedConnection, Box<dyn Filesystem>, TransactionGuard)> {
+    async fn take(self) -> CryptoKeystoreResult<(Connection, Box<dyn Filesystem>, TransactionGuard)> {
         // Nobody ever clones `self.conn`; the Arc is only so we can have a lifetime-free guard over
-        // the interior mutex. Such a guard holds a clone, though, and on Wasm a dropped transaction
-        // defers its rollback together with its guard. Acquiring `SqliteGuard` runs that deferred
-        // cleanup and so releases the clone. After that, the strong count is 1.
-        let conn = {
-            let _sqlite = SqliteGuard::lock();
-            Arc::into_inner(self.conn)
-                .expect("nobody holds a guard over self.conn")
-                .into_inner()
-        };
+        // the interior mutex, so the strong count here is 1.
+        let conn = Arc::into_inner(self.conn)
+            .expect("nobody holds a guard over self.conn")
+            .into_inner();
         let guard = self.transaction_lock.acquire().await?;
         Ok((conn, self.filesystem.into_inner(), guard))
     }
@@ -237,8 +225,6 @@ impl Database {
     // Close this database connection
     pub async fn close(self) -> CryptoKeystoreResult<()> {
         let (conn, _fs, _guard) = self.take().await?;
-        #[cfg(not(target_os = "unknown"))]
-        let conn = conn.into_inner();
         conn.close().map_err(|(_conn, err)| err)?;
         Ok(())
     }
@@ -250,20 +236,15 @@ impl Database {
     /// simply open an empty database.
     pub async fn wipe(self) -> CryptoKeystoreResult<()> {
         let (conn, fs, _guard) = self.take().await?;
-        {
-            let _sqlite = SqliteGuard::lock();
-            conn.execute_batch(
-                "
+        conn.execute_batch(
+            "
             PRAGMA writable_schema = 1;
             DELETE FROM sqlite_master WHERE type IN ('table', 'index', 'trigger');
             PRAGMA writable_schema = 0;
             VACUUM;
         ",
-            )?;
-        }
+        )?;
         let location = conn.path().map(ToOwned::to_owned);
-        #[cfg(not(target_os = "unknown"))]
-        let conn = conn.into_inner();
         conn.close().map_err(|(_conn, err)| err)?;
         if let Some(path) = location {
             // not in-memory
@@ -281,8 +262,25 @@ impl Database {
     /// **CAUTION**: this will block until the in-flight transaction completes, if one exists.
     ///
     /// Most users should prefer [`Self::conn`].
-    pub(crate) async fn raw_conn(&self) -> MutexGuardArc<ManagedConnection> {
+    pub(crate) async fn raw_conn(&self) -> MutexGuardArc<Connection> {
         self.conn.lock_arc().await
+    }
+
+    /// Get the value of SQLite's `PRAGMA data_version` and compute `externally_modified` from it.
+    ///
+    /// Returns `true` when the database knows that an external connection changed database state
+    /// since the last time this was called.
+    ///
+    /// `conn` must be this database's connection.
+    ///
+    /// See: <https://www.sqlite.org/pragma.html#pragma_data_version>
+    pub(crate) fn update_data_version(&self, conn: &Connection) -> rusqlite::Result<bool> {
+        let data_version = conn.pragma_query_one(None, "data_version")?;
+        let mut last_data_version = self.last_data_version.lock();
+        let externally_modified =
+            last_data_version.is_some_and(|stored_data_version| stored_data_version != data_version);
+        *last_data_version = Some(data_version);
+        Ok(externally_modified)
     }
 
     /// Get the location of the database.

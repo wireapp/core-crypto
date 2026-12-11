@@ -17,12 +17,12 @@ describe("logger", () => {
             const { setMaxLogLevel, CoreCryptoLogLevel, setLogger } = ccModule;
 
             const logs: string[] = [];
-            setLogger({
+            await setLogger({
                 log: (_level, json_msg: string, _context) => {
                     logs.push(json_msg);
                 },
             });
-            setMaxLogLevel(CoreCryptoLogLevel.Debug);
+            await setMaxLogLevel(CoreCryptoLogLevel.Debug);
             await helpers.createConversation(cc);
             return logs;
         });
@@ -36,17 +36,17 @@ describe("logger", () => {
             const { setMaxLogLevel, CoreCryptoLogLevel, setLogger } = ccModule;
 
             const logs: string[] = [];
-            setLogger({
+            await setLogger({
                 log: (_level, _message, _context) => {
                     throw Error("Initial logger should not be active");
                 },
             });
-            setLogger({
+            await setLogger({
                 log: (_level, json_msg: string, _context) => {
                     logs.push(json_msg);
                 },
             });
-            setMaxLogLevel(CoreCryptoLogLevel.Debug);
+            await setMaxLogLevel(CoreCryptoLogLevel.Debug);
             await helpers.createConversation(cc);
             return logs;
         });
@@ -60,12 +60,12 @@ describe("logger", () => {
             const { setMaxLogLevel, CoreCryptoLogLevel, setLogger } = ccModule;
 
             const logs: string[] = [];
-            setLogger({
+            await setLogger({
                 log: (_level, json_msg: string, _context) => {
                     logs.push(json_msg);
                 },
             });
-            setMaxLogLevel(CoreCryptoLogLevel.Warn);
+            await setMaxLogLevel(CoreCryptoLogLevel.Warn);
             await helpers.createConversation(cc);
             return logs;
         });
@@ -80,7 +80,7 @@ describe("logger", () => {
             const conversationId = await helpers.createConversation(alice);
             await helpers.invite(alice, bob, conversationId);
 
-            helpers.recordLogs();
+            await helpers.recordLogs();
 
             const encoder = new TextEncoder();
             const messageText = "Hello world!";
@@ -88,25 +88,25 @@ describe("logger", () => {
 
             const encryptedMessage = await alice.transaction(
                 async (ctx) =>
-                    await ctx.encryptMessage(conversationId, messageBytes)
+                    await ctx.encryptMessage(conversationId, messageBytes),
             );
 
             await bob.transaction(
                 async (ctx) =>
-                    await ctx.decryptMessage(conversationId, encryptedMessage)
+                    await ctx.decryptMessage(conversationId, encryptedMessage),
             );
 
             return recordedLogs;
         });
 
         const proteusErrorLog = result.find(
-            (element) => element.message === "Application message"
+            (element) => element.message === "Application message",
         )!.context;
 
         expect(JSON.parse(proteusErrorLog)).to.have.keys(
             "group_id",
             "sender_client_id",
-            "epoch"
+            "epoch",
         );
     });
 
@@ -114,9 +114,9 @@ describe("logger", () => {
         const logs = await runOnPlatform(async () => {
             const alice = await helpers.ccInit();
             const bob = await helpers.ccInit();
-            const carolId = helpers.newClientId();
+            const carolId = await helpers.newClientId();
             const carol = await helpers.ccInit({ clientId: carolId });
-            helpers.recordLogs();
+            await helpers.recordLogs();
             const conversationId = await helpers.createConversation(alice);
             await helpers.invite(alice, bob, conversationId);
             await helpers.invite(alice, carol, conversationId);
@@ -127,10 +127,10 @@ describe("logger", () => {
         });
 
         const epochChangedContext1 = logs.find(
-            (element) => element.message === "Epoch advanced"
+            (element) => element.message === "Epoch advanced",
         )!.context;
         const epochChangedContext2 = logs.findLast(
-            (element) => element.message === "Epoch advanced"
+            (element) => element.message === "Epoch advanced",
         )!.context;
 
         const parsed1 = JSON.parse(epochChangedContext1);
@@ -139,7 +139,7 @@ describe("logger", () => {
             "group_id",
             "epoch",
             "added",
-            "proposals"
+            "proposals",
         );
         expect(parsed1.added).to.include("Member");
         expect(parsed1.removed).to.equal("[]");
@@ -150,7 +150,7 @@ describe("logger", () => {
             "group_id",
             "epoch",
             "added",
-            "proposals"
+            "proposals",
         );
         expect(parsed2.added).to.equal("[]");
         expect(parsed2.removed).to.include("Member");

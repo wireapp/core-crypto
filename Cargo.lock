@@ -774,8 +774,8 @@ dependencies = [
 
 [[package]]
 name = "certval"
-version = "0.2.0-rc.3"
-source = "git+https://github.com/carl-wallace/rust-pki.git?rev=b73fb148d82f18de8d884a1fb4dd4819acece035#b73fb148d82f18de8d884a1fb4dd4819acece035"
+version = "0.2.0-rc.4"
+source = "git+https://github.com/carl-wallace/rust-pki.git?rev=a70760a4913b15e2d95a752bcc3f13bd94b31b49#a70760a4913b15e2d95a752bcc3f13bd94b31b49"
 dependencies = [
  "base64ct",
  "cfg-if",
@@ -1200,7 +1200,9 @@ dependencies = [
  "tokio-util",
  "uniffi 0.29.5",
  "uniffi 0.31.0",
+ "uniffi-runtime-wasm",
  "uuid",
+ "wasm-bindgen-futures",
  "web-sys",
  "wire-e2e-identity",
  "x509-cert",
@@ -1239,7 +1241,6 @@ dependencies = [
  "proteus-wasm",
  "rand 0.10.3",
  "refinery",
- "rsqlite-vfs",
  "rstest",
  "rstest_reuse",
  "rusqlite",
@@ -1251,6 +1252,7 @@ dependencies = [
  "smol",
  "smol-macros",
  "sqlite-wasm-rs",
+ "sqlite-wasm-vfs",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -1259,6 +1261,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
+ "web-sys",
  "web-time",
  "x509-cert",
  "zeroize",
@@ -1657,9 +1660,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest 0.11.2",
@@ -1711,9 +1714,9 @@ checksum = "60b1af1c220855b6ceac025d3f6ecdd2b7c4894bfe9cd9bda4fbb4bc7c0d4cf0"
 
 [[package]]
 name = "elliptic-curve"
-version = "0.14.1"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d65aa39b3a5c1c9c1b745c9a019234bb7a21b77abcb4f4d266d706e2d577d65"
+checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
 dependencies = [
  "base16ct",
  "crypto-bigint",
@@ -3672,9 +3675,9 @@ dependencies = [
 
 [[package]]
 name = "p521"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449"
+checksum = "8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08"
 dependencies = [
  "base16ct",
  "ecdsa",
@@ -3947,7 +3950,7 @@ checksum = "d231b230927b5e4ad203db57bbcbee2802f6bce620b1e4a9024a07d94e2907ec"
 [[package]]
 name = "pkiprocmacros"
 version = "0.1.2"
-source = "git+https://github.com/carl-wallace/rust-pki.git?rev=b73fb148d82f18de8d884a1fb4dd4819acece035#b73fb148d82f18de8d884a1fb4dd4819acece035"
+source = "git+https://github.com/carl-wallace/rust-pki.git?rev=a70760a4913b15e2d95a752bcc3f13bd94b31b49#a70760a4913b15e2d95a752bcc3f13bd94b31b49"
 dependencies = [
  "quote",
  "syn 2.0.119",
@@ -4872,9 +4875,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -4903,18 +4906,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5293,6 +5296,20 @@ dependencies = [
  "rsqlite-vfs",
  "sqlcipher-src",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "sqlite-wasm-vfs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11859fbd5ce417c37e9e8c1993b55b9dc21ea7dd6452ba9097115f06e54a7e4a"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "rsqlite-vfs",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -6084,7 +6101,6 @@ dependencies = [
  "anyhow",
  "cargo_metadata",
  "uniffi_bindgen 0.29.5",
- "uniffi_build",
  "uniffi_core 0.29.5",
  "uniffi_macros 0.29.5",
  "uniffi_pipeline 0.29.5",
@@ -6103,6 +6119,12 @@ dependencies = [
  "uniffi_macros 0.31.0",
  "uniffi_pipeline 0.31.0",
 ]
+
+[[package]]
+name = "uniffi-runtime-wasm"
+version = "0.31.0-8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be469e9708e98309bf7639e11317c2fb308d46d7979d9cd29dd58f789cfe62d8"
 
 [[package]]
 name = "uniffi_bindgen"
@@ -6154,17 +6176,6 @@ dependencies = [
  "uniffi_meta 0.31.0",
  "uniffi_pipeline 0.31.0",
  "uniffi_udl 0.31.0",
-]
-
-[[package]]
-name = "uniffi_build"
-version = "0.29.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "025a05cba02ee22b6624ac3d257e59c7395319ea8fe1aae33a7cdb4e2a3016cc"
-dependencies = [
- "anyhow",
- "camino",
- "uniffi_bindgen 0.29.5",
 ]
 
 [[package]]
@@ -7087,7 +7098,6 @@ dependencies = [
  "uuid",
  "web-time",
  "x509-cert",
- "x509-ocsp",
  "zeroize",
 ]
 
@@ -7163,7 +7173,8 @@ dependencies = [
 [[package]]
 name = "x509-ocsp"
 version = "0.3.0-rc.1"
-source = "git+https://github.com/RustCrypto/formats.git#6a44b94a3d48506eca55ea641e533f8c39090c76"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9adad5e5ba07625d8c85ded0fcbc2bc20a7fc4d9f5db6fbde3141065e67befc"
 dependencies = [
  "const-oid",
  "der",
