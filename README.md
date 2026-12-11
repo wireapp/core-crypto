@@ -29,6 +29,7 @@ express prior written consent of Wire Swiss GmbH.
     - [iOS](#ios)
     - [MacOS](#macos)
     - [Linux](#linux)
+    - [Windows](#windows)
     - [WASM](#wasm)
     - [Bindings](#bindings)
   - [Testing](#testing)
@@ -147,7 +148,8 @@ make kmp-jvm-test  # run the JVM tests
 
 make builds the Rust libraries, and [OxiKT](https://oxikt.dev) packages them. Debug builds only need the host's
 libraries. Release builds (`RELEASE=1`) need the libraries of every platform the package ships, so they're made in CI,
-where each library is built by its own job. The Windows library is cross-compiled with mingw-w64 (`make jvm-windows`).
+where each library is built by its own job. The Windows library is cross-compiled with `mingw-w64`, see
+[Windows](#windows).
 
 ### iOS<a name="ios"></a>
 
@@ -179,6 +181,7 @@ Install macOS rust targets:
 
 ```sh
 rustup target add aarch64-apple-darwin
+rustup target add x86_64-apple-darwin  # for make jvm-darwin-x86
 ```
 
 ### Linux<a name="linux"></a>
@@ -191,6 +194,27 @@ Install Linux targets:
 
 ```sh
 rustup target add x86_64-unknown-linux-gnu
+```
+
+### Windows<a name="windows"></a>
+
+The Windows library for the JVM is cross-compiled from macOS or Linux with `mingw-w64`:
+
+```sh
+brew install mingw-w64                        # macOS
+sudo apt-get install gcc-mingw-w64-x86-64     # Debian, Ubuntu
+```
+
+Install Windows targets:
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+```
+
+Build the JVM Windows lib:
+
+```sh
+make jvm-windows
 ```
 
 ### WASM<a name="wasm"></a>
