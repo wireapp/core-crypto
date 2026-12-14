@@ -1,4 +1,6 @@
-import { rm } from "node:fs/promises";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
 import assert from "node:assert";
 import { DatabaseKey, Database } from "@wireapp/core-crypto-native";
 
@@ -19,7 +21,7 @@ export async function sharedTeardown() {
         locations.map((location) =>
             Promise.all(
                 SQLITE_SIDE_CAR_SUFFIXES.map((suffix) =>
-                    rm(`${location}${suffix}`, { force: true }),
+                    fs.rm(`${location}${suffix}`, { force: true }),
                 ),
             ),
         ),
@@ -35,10 +37,17 @@ class PlatformHelpersImpl implements PlatformHelpers {
      * Open a database that gets wiped after tests run.
      */
     async newDatabase(location?: string, key?: DatabaseKey) {
-        const finalKey = key ?? (await helpers.newDatabaseKey());
-        const finalLocation = location ?? crypto.randomUUID();
+        key = key ?? (await helpers.newDatabaseKey());
 
-        const database = await Database.open(finalLocation, finalKey);
+        if (location === undefined) {
+            const prefix = path.join(os.tmpdir(), "cc-test-");
+            const folderPath = await fs.mkdtemp(prefix);
+            location = path.join(folderPath, "keystore.db");
+        } else {
+            assert(location.startsWith(os.tmpdir()));
+        }
+
+        const database = await Database.open(location, key);
 
         const resolvedLocation = await database.getLocation();
         assert(resolvedLocation !== undefined);
