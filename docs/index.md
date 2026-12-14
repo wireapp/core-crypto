@@ -3,6 +3,8 @@
 ## CoreCrypto Book
 
 - [main](./book/main/)
+- [v12](./book/v12/)
+- [v11](./book/v11/)
 - [v10](./book/v10/)
 
 ## API Documentation
