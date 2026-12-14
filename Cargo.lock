@@ -1099,7 +1099,7 @@ dependencies = [
 
 [[package]]
 name = "core-crypto"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "core-crypto-ffi"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "async-lock",
  "async-trait",
@@ -1210,7 +1210,7 @@ dependencies = [
 
 [[package]]
 name = "core-crypto-keystore"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "aes-gcm",
  "async-fs",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "core-crypto-macros"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "darling 0.24.1",
  "heck",
@@ -2816,7 +2816,7 @@ dependencies = [
 
 [[package]]
 name = "interop"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3047,7 +3047,7 @@ dependencies = [
 
 [[package]]
 name = "keystore-dump"
-version = "11.0.6"
+version = "12.0.0"
 dependencies = [
  "anyhow",
  "clap",
