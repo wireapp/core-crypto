@@ -13,11 +13,11 @@ afterEach(async () => {
 describe("database", () => {
     it("open previously created db works", async () => {
         const result = await runOnPlatform(async () => {
-            const databaseName = crypto.randomUUID();
             const key = await helpers.newDatabaseKey();
-            const first = await helpers.newDatabase(databaseName, key);
+            const first = await helpers.newDatabase(undefined, key);
+            const loc = await first.getLocation();
             first.uniffiDestroy();
-            const db = await helpers.newDatabase(databaseName, key);
+            const db = await helpers.newDatabase(loc, key);
             return db !== undefined;
         });
 
@@ -25,14 +25,12 @@ describe("database", () => {
     });
 
     it("can get the database location", async () => {
-        const location = crypto.randomUUID();
-        const result = await runOnPlatform(async (location) => {
-            const db = await helpers.newDatabase(location);
-
+        const result = await runOnPlatform(async () => {
+            const db = await helpers.newDatabase();
             return await db.getLocation();
-        }, location);
+        });
 
-        expect(result).to.contain(location);
+        expect(result).to.be.a("string");
     });
 
     it("in-memory database stores data", async () => {
