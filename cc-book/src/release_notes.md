@@ -61,7 +61,7 @@
 
 ## CoreCrypto 12
 
-### Unreleased
+### v12.0.0 - 2026-12-14
 
 #### TypeScript (Browser)
 
