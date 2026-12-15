@@ -1,0 +1,75 @@
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}-benchmark-ts-browser-size"
+  cancel-in-progress: false
+
+on:
+  workflow_call:
+    inputs:
+      artifact_generation:
+        description: >
+          Artifact key generation suffix, pinned by the caller so that every job in a run
+          agrees on it. Falls back to `vars.ARTIFACT_GENERATION` when this workflow is
+          invoked directly.
+        required: false
+        type: string
+      publish:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      METRICS_WRITER_PASSWORD_NEXUS:
+        description: Password for the metrics writer used to publish to Prometheus on Nexus
+        required: false
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the sizes
+        required: false
+        type: boolean
+        default: true
+
+env:
+  RELEASE: 1
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: ./.github/actions/make/setup
+
+      - name: download web files
+        uses: ./.github/actions/make/ts/browser
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
+
+      - name: measure the package
+        run: |
+          filename=$(make ts-browser-package | tail -n 1)
+          tgz=crypto-ffi/bindings/js/packages/browser/$filename
+          scripts/artifact-size-to-openmetrics.sh "$tgz" > metrics.txt
+          cat metrics.txt
+
+      - name: publish the sizes to Prometheus
+        if: ${{ inputs.publish }}
+        env:
+          VM_PASSWORD_NEXUS: ${{ secrets.METRICS_WRITER_PASSWORD_NEXUS }}
+        run: |
+          COMMIT_HASH=$(git rev-parse --short HEAD)
+          curl -sS --fail-with-body -u "ci-writer:$VM_PASSWORD_NEXUS" --data-binary @metrics.txt \
+               --url-query extra_label=job=core-crypto-benchmark \
+               --url-query "extra_label=repo=$GITHUB_REPOSITORY" \
+               --url-query "extra_label=commit=$COMMIT_HASH" \
+               --url-query extra_label=target=ts-browser \
+              "https://monitoring.nexus.zinfra.io/prometheus/api/v1/import/prometheus?"
