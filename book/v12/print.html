@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3563c7eb.js";
+            window.path_to_searchindex_js = "searchindex-4fce359b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-7a89996e.js"></script>
@@ -866,6 +866,32 @@ page.</p>
 <p><code>initWasmModule()</code> compiles the wasm module and starts the worker from <code>worker.js</code>, which ships next to <code>corecrypto.js</code>
 in the package. If your bundler understands <code>new URL("./worker.js", import.meta.url)</code>, it picks the file up on its own.
 Otherwise, make sure <code>worker.js</code> is served from the same directory as <code>corecrypto.js</code>.</p>
+<h3 id="handling-worker-errors"><a class="header" href="#handling-worker-errors">Handling worker errors</a></h3>
+<p><code>initWasmModule()</code> now takes an options object instead of a path. Besides the optional <code>path</code>, it contains two async
+callbacks for errors in the worker:</p>
+<pre><code class="language-typescript">// before
+await initWasmModule(path);
+
+// after
+await initWasmModule({
+    path,
+    onFatal: async (error) =&gt; {
+        reportError(error);
+        askUserToReload();
+    },
+    onUncaughtWorkerError: async (error) =&gt; reportError(error),
+});
+</code></pre>
+<ul>
+<li><code>onFatal</code> is required. It’s called once CoreCrypto has stopped for good, either because it panicked or because the
+worker went away. Every pending or later call rejects, and calling <code>initWasmModule()</code> again doesn’t start a new
+worker. To use CoreCrypto again, reload the page.</li>
+<li><code>onUncaughtWorkerError</code> is optional. It’s called with errors that nothing in the worker caught, and with unhandled
+rejections there. CoreCrypto keeps running, unless the error is a panic, in which case <code>onFatal</code> is called as well. If
+you omit this callback, the errors are logged to the console.</li>
+</ul>
+<p>Neither callback replaces handling errors from individual calls, which still reject as usual. If the worker fails to
+start, <code>initWasmModule()</code> itself rejects, and <code>onFatal</code> isn’t called.</p>
 <h3 id="every-call-is-async"><a class="header" href="#every-call-is-async">Every call is async</a></h3>
 <p>Each call into CoreCrypto is now a message to the worker, so every call returns a promise. This includes calls that used
 to be synchronous, such as constructors, methods on FFI objects and module-level functions:</p>
@@ -892,6 +918,10 @@ and CoreCrypto doesn’t wait for your logger to handle it. Two things follow fr
 <li>A log message can arrive after the call that produced it has returned. Code that inspects logs straight after awaiting
 a call, for example in tests, may need to wait for them.</li>
 </ul>
+<h3 id="jspi-is-no-longer-needed"><a class="header" href="#jspi-is-no-longer-needed">JSPI is no longer needed</a></h3>
+<p>CC 11 only worked in browsers that support <em>JS Promise Integration</em> (JSPI). CC 12 doesn’t use it. If your application
+requires a minimum browser version, or checks for JSPI at runtime, only because CoreCrypto needed it, you can remove
+those measures.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="corecrypto-12"><a class="header" href="#corecrypto-12">CoreCrypto 12</a></h2>
