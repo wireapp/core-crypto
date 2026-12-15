@@ -18,8 +18,22 @@ jobs:
     secrets:
       METRICS_WRITER_PASSWORD_NEXUS: ${{ secrets.METRICS_WRITER_PASSWORD_NEXUS }}
 
-  benchmark-ts-browser:
+  benchmark-ts-browser-size:
     needs: artifact-generation
+    uses: ./.github/workflows/benchmark-ts-browser-size.yml
+    with:
+      artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
+    secrets:
+      METRICS_WRITER_PASSWORD_NEXUS: ${{ secrets.METRICS_WRITER_PASSWORD_NEXUS }}
+
+  # We wait for the size job, so that make skips the second artifact upload attempt of browser package and avoids
+  # conflicts.
+  benchmark-ts-browser:
+    needs:
+      - artifact-generation
+      - benchmark-ts-browser-size
+    # We want this to run even if the size benchmark failed
+    if: ${{ !cancelled() && needs.artifact-generation.result == 'success' }}
     uses: ./.github/workflows/benchmark-ts-browser.yml
     with:
       artifact_generation: ${{ needs.artifact-generation.outputs.generation }}
