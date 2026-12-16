@@ -17,9 +17,12 @@ mod clients;
 mod util;
 
 const MLS_CONVERSATION_ID: &[u8] = b"test_conversation";
+const MLS_SUCCESSOR_CONVERSATION_ID: &[u8] = b"test_conversation_successor";
 const ROUNDTRIP_MSG_COUNT: usize = 10;
 
 const CIPHERSUITE_IN_USE: MlsCiphersuite = MlsCiphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+/// The cipher suite the conversation is reinitialized with.
+const CIPHERSUITE_AFTER_REINIT: MlsCiphersuite = MlsCiphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 fn main() -> Result<()> {
     run_test()
@@ -126,7 +129,6 @@ fn run_test() -> Result<()> {
 #[cfg(not(target_os = "unknown"))]
 async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &std::net::SocketAddr) -> Result<()> {
     use core_crypto::{mls::conversation::TargetedMessagePolicy, *};
-    use rand::distr::SampleString as _;
 
     log::info!("Using cipher suite {CIPHERSUITE_IN_USE}");
 
@@ -166,7 +168,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     use tls_codec::Deserialize as _;
     let mut key_packages = vec![];
     for c in clients.iter() {
-        let kp = c.get_keypackage().await?;
+        let kp = c.get_keypackage(CIPHERSUITE_IN_USE).await?;
         let kp = KeyPackageIn::tls_deserialize(&mut kp.as_slice())?;
         key_packages.push(kp);
     }
@@ -191,81 +193,14 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
 
     spinner.success("[MLS] Step 2: Added clients [OK]");
 
-    let mut spinner = util::RunningProcess::new(
-        format!("[MLS] Step 3: Roundtripping messages [0/{ROUNDTRIP_MSG_COUNT}]"),
-        true,
-    );
-
-    let mut prng = rand::rng();
-    let mut message;
-    for i in 1..=ROUNDTRIP_MSG_COUNT {
-        message = rand::distr::Alphanumeric.sample_string(&mut prng, 16);
-
-        log::info!(
-            "Master client [{}] >>> {}",
-            hex::encode(master_client_id.as_slice()),
-            message
-        );
-
-        let mut message_to_decrypt = transaction
-            .conversation(&conversation_id)
-            .await?
-            .encrypt_message(&message)
-            .await?;
-
-        for c in clients.iter_mut() {
-            let decrypted_message_raw = c
-                .decrypt_message(conversation_id.as_ref().as_ref(), &message_to_decrypt)
-                .await?
-                .ok_or_else(|| {
-                    anyhow!(
-                        "[MLS] No message, something went very wrong [Client = {}]",
-                        c.client_type()
-                    )
-                })?;
-
-            let decrypted_message = String::from_utf8(decrypted_message_raw)?;
-
-            log::info!(
-                "{} [{}] <<< {}",
-                c.client_name(),
-                hex::encode(c.client_id()),
-                decrypted_message
-            );
-
-            assert_eq!(
-                decrypted_message,
-                message,
-                "[MLS] Messages differ [Client = {}]",
-                c.client_type()
-            );
-
-            message_to_decrypt = c
-                .encrypt_message(conversation_id.as_ref().as_ref(), decrypted_message.as_bytes())
-                .await?;
-        }
-
-        let decrypted_master_raw = transaction
-            .decrypt_message(&conversation_id, message_to_decrypt)
-            .await
-            .map_err(anyhow::Error::from)
-            .and_then(single_message)?
-            .into_application_message()
-            .map_err(|_| anyhow!("[MLS] No message received on master client"))?
-            .plaintext;
-
-        let decrypted_master = String::from_utf8(decrypted_master_raw)?;
-
-        assert_eq!(decrypted_master, message);
-
-        spinner.update(format!(
-            "[MLS] Step 3: Roundtripping messages... [{i}/{ROUNDTRIP_MSG_COUNT}]"
-        ));
-    }
-
-    spinner.success(format!(
-        "[MLS] Step 3: Roundtripping {ROUNDTRIP_MSG_COUNT} messages... [OK]"
-    ));
+    roundtrip_messages(
+        "[MLS] Step 3",
+        &transaction,
+        &master_client_id,
+        &conversation_id,
+        &mut clients,
+    )
+    .await?;
 
     const STEP_4_MESSAGE: &str =
         "[MLS] Step 4: Send and receive a transient targeted and persisted targeted message from/to each client...";
@@ -342,6 +277,164 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
         assert_eq!(plaintext, message);
     }
     spinner.success(format!("{} [OK]", STEP_5_MESSAGE));
+
+    let mut spinner = util::RunningProcess::new(
+        format!("[MLS] Step 6: Reinitializing the conversation with {CIPHERSUITE_AFTER_REINIT}..."),
+        true,
+    );
+    let successor_id: ConversationId = MLS_SUCCESSOR_CONVERSATION_ID.into();
+    transaction
+        .conversation(&conversation_id)
+        .await?
+        .reinit(successor_id.clone(), CIPHERSUITE_AFTER_REINIT.into())
+        .await?;
+    // The successor has to be created in a new transaction, after the one which sent the reinit commit.
+    transaction.finish().await?;
+    let transaction = cc.new_transaction().await?;
+
+    let reinit_commit = success_provider
+        .latest_commit_bundle()
+        .await
+        .commit
+        .tls_serialize_detached()?;
+    let mut key_packages = vec![];
+    for client in &clients {
+        spinner.update(format!(
+            "[MLS] Step 6: Reinitializing the conversation - {}",
+            client.client_name()
+        ));
+        let decrypted = client
+            .decrypt_message(conversation_id.as_ref().as_ref(), &reinit_commit)
+            .await?;
+        assert!(
+            decrypted.is_none(),
+            "[MLS] Reinit commit decrypted as a message with content [Client = {}]",
+            client.client_type()
+        );
+
+        client.add_credential(CIPHERSUITE_AFTER_REINIT).await?;
+        let key_package = client.get_keypackage(CIPHERSUITE_AFTER_REINIT).await?;
+        key_packages.push(KeyPackageIn::tls_deserialize(&mut key_package.as_slice())?);
+    }
+
+    let credential = Credential::basic(CIPHERSUITE_AFTER_REINIT.into(), master_client_id.clone())?;
+    let credential_ref = transaction.add_credential(credential).await?;
+    let completed_id = transaction
+        .conversation(&conversation_id)
+        .await?
+        .complete_reinit(&credential_ref, key_packages)
+        .await?;
+    assert_eq!(completed_id, successor_id);
+
+    let welcome = success_provider
+        .latest_welcome_message()
+        .await
+        .tls_serialize_detached()?;
+    for client in &clients {
+        let joined_id = client.process_welcome(&welcome).await?;
+        assert_eq!(joined_id, MLS_SUCCESSOR_CONVERSATION_ID);
+    }
+    spinner.success(format!(
+        "[MLS] Step 6: Reinitialized the conversation with {CIPHERSUITE_AFTER_REINIT} [OK]"
+    ));
+
+    roundtrip_messages(
+        "[MLS] Step 7",
+        &transaction,
+        &master_client_id,
+        &successor_id,
+        &mut clients,
+    )
+    .await?;
+
+    Ok(())
+}
+
+/// Send [`ROUNDTRIP_MSG_COUNT`] messages around the conversation.
+///
+/// The master client encrypts each message. Every client in turn decrypts it and encrypts it again for the next one,
+/// and the master client decrypts the last one.
+#[cfg(not(target_os = "unknown"))]
+async fn roundtrip_messages(
+    step: &str,
+    transaction: &core_crypto::transaction_context::TransactionContext,
+    master_client_id: &core_crypto::ClientId,
+    conversation_id: &core_crypto::ConversationId,
+    clients: &mut [Box<dyn clients::EmulatedMlsClient>],
+) -> Result<()> {
+    use rand::distr::SampleString as _;
+
+    let mut spinner = util::RunningProcess::new(
+        format!("{step}: Roundtripping messages [0/{ROUNDTRIP_MSG_COUNT}]"),
+        true,
+    );
+
+    let mut prng = rand::rng();
+    let mut message;
+    for i in 1..=ROUNDTRIP_MSG_COUNT {
+        message = rand::distr::Alphanumeric.sample_string(&mut prng, 16);
+
+        log::info!(
+            "Master client [{}] >>> {}",
+            hex::encode(master_client_id.as_slice()),
+            message
+        );
+
+        let mut message_to_decrypt = transaction
+            .conversation(conversation_id)
+            .await?
+            .encrypt_message(&message)
+            .await?;
+
+        for c in clients.iter_mut() {
+            let decrypted_message_raw = c
+                .decrypt_message(conversation_id.as_ref().as_ref(), &message_to_decrypt)
+                .await?
+                .ok_or_else(|| {
+                    anyhow!(
+                        "[MLS] No message, something went very wrong [Client = {}]",
+                        c.client_type()
+                    )
+                })?;
+
+            let decrypted_message = String::from_utf8(decrypted_message_raw)?;
+
+            log::info!(
+                "{} [{}] <<< {}",
+                c.client_name(),
+                hex::encode(c.client_id()),
+                decrypted_message
+            );
+
+            assert_eq!(
+                decrypted_message,
+                message,
+                "[MLS] Messages differ [Client = {}]",
+                c.client_type()
+            );
+
+            message_to_decrypt = c
+                .encrypt_message(conversation_id.as_ref().as_ref(), decrypted_message.as_bytes())
+                .await?;
+        }
+
+        let decrypted_master_raw = transaction
+            .decrypt_message(conversation_id, message_to_decrypt)
+            .await
+            .map_err(anyhow::Error::from)
+            .and_then(single_message)?
+            .into_application_message()
+            .map_err(|_| anyhow!("[MLS] No message received on master client"))?
+            .plaintext;
+
+        let decrypted_master = String::from_utf8(decrypted_master_raw)?;
+
+        assert_eq!(decrypted_master, message);
+
+        spinner.update(format!("{step}: Roundtripping messages... [{i}/{ROUNDTRIP_MSG_COUNT}]"));
+    }
+
+    spinner.success(format!("{step}: Roundtripping {ROUNDTRIP_MSG_COUNT} messages... [OK]"));
 
     Ok(())
 }
