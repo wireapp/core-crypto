@@ -7,6 +7,7 @@ enum InteropResponse: Codable {
 
 enum InteropAction {
     case initMLS(clientId: Data, deviceId: UInt64, cipherSuite: UInt16)
+    case addCredential(cipherSuite: UInt16)
     case getKeyPackage(cipherSuite: UInt16)
     case addClient(conversationId: Data, cipherSuite: UInt16, keyPackage: Data)
     case processWelcome(welcomePath: URL)
@@ -48,6 +49,18 @@ extension InteropAction {
 
             if let clientId, let deviceId, let cipherSuite {
                 self = .initMLS(clientId: clientId, deviceId: deviceId, cipherSuite: cipherSuite)
+            } else {
+                return nil
+            }
+
+        case "add-credential":
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let cipherSuite = components?.queryItems?.first(where: { item in
+                item.name == "cipherSuite"
+            })?.value.flatMap { UInt16($0) }
+
+            if let cipherSuite {
+                self = .addCredential(cipherSuite: cipherSuite)
             } else {
                 return nil
             }

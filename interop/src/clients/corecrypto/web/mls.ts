@@ -60,8 +60,24 @@ export async function ccNew() {
     };
 }
 
+export async function addCredential() {
+    const { Credential, cipherSuiteFromU16 } = await import("./corecrypto.js");
+    const [cipherSuiteId] = arguments;
+    const cipherSuite = await cipherSuiteFromU16(cipherSuiteId);
+
+    const [existingCredential] = await window.cc.findCredentials({ credentialType: window.credentialType });
+    const clientId = await existingCredential.clientId();
+    await window.cc.transaction(async (ctx) => {
+        await ctx.addCredential(await Credential.basic(cipherSuite, clientId));
+    });
+}
+
 export async function getKeyPackage() {
-    const credentials = await window.cc.findCredentials({ cipherSuite: window.cipherSuite, credentialType: window.credentialType });
+    const { cipherSuiteFromU16 } = await import("./corecrypto.js");
+    const [cipherSuiteId] = arguments;
+    const cipherSuite = await cipherSuiteFromU16(cipherSuiteId);
+
+    const credentials = await window.cc.findCredentials({ cipherSuite, credentialType: window.credentialType });
     const credential = credentials[0]
     const kp = await window.cc.transaction(async (ctx) => {
         return await ctx.generateKeyPackage(credential)

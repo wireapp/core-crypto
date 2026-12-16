@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use base64::{Engine as _, engine::general_purpose};
-use core_crypto::{ClientId, mls::conversation::TargetedMessagePolicy};
+use core_crypto::{ClientId, MlsCiphersuite, mls::conversation::TargetedMessagePolicy};
 use thiserror::Error;
 
 use crate::{
@@ -210,8 +210,15 @@ impl EmulatedClient for CoreCryptoIosClient {
 
 #[async_trait::async_trait(?Send)]
 impl EmulatedMlsClient for CoreCryptoIosClient {
-    async fn get_keypackage(&self) -> Result<Vec<u8>> {
-        let cipher_suite = CIPHERSUITE_IN_USE as u16;
+    async fn add_credential(&self, cipher_suite: MlsCiphersuite) -> Result<()> {
+        let cipher_suite = cipher_suite as u16;
+        self.driver
+            .execute(format!("add-credential?cipherSuite={cipher_suite}"))?;
+        Ok(())
+    }
+
+    async fn get_keypackage(&self, cipher_suite: MlsCiphersuite) -> Result<Vec<u8>> {
+        let cipher_suite = cipher_suite as u16;
         let start = std::time::Instant::now();
         let kp_base64 = self
             .driver

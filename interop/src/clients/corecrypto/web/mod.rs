@@ -5,7 +5,7 @@ use std::{collections::HashMap, net::SocketAddr, sync::LazyLock};
 #[cfg(feature = "proteus")]
 use anyhow::anyhow;
 use anyhow::{Context as _, Result};
-use core_crypto::{ClientId, mls::conversation::TargetedMessagePolicy};
+use core_crypto::{ClientId, MlsCiphersuite, mls::conversation::TargetedMessagePolicy};
 use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator as _};
 
 use crate::{
@@ -127,12 +127,20 @@ impl EmulatedClient for CoreCryptoWebClient {
 
 #[async_trait::async_trait(?Send)]
 impl EmulatedMlsClient for CoreCryptoWebClient {
-    async fn get_keypackage(&self) -> Result<Vec<u8>> {
+    async fn add_credential(&self, cipher_suite: MlsCiphersuite) -> Result<()> {
+        let js = MLS_FUNCTIONS
+            .get("addCredential")
+            .context("getting `addCredential` from `mls.ts`")?;
+        self.browser.execute(js, vec![(cipher_suite as u16).into()]).await?;
+        Ok(())
+    }
+
+    async fn get_keypackage(&self, cipher_suite: MlsCiphersuite) -> Result<Vec<u8>> {
         let js = MLS_FUNCTIONS
             .get("getKeyPackage")
             .context("getting `getKeyPackage` from `mls.ts`")?;
         let start = std::time::Instant::now();
-        let kp_raw = self.browser.execute(js, vec![]).await?;
+        let kp_raw = self.browser.execute(js, vec![(cipher_suite as u16).into()]).await?;
         let kp_raw = serde_json::from_value::<Vec<u8>>(kp_raw)?;
 
         let init_key = super::hex_init_key(&kp_raw)?;

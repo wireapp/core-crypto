@@ -56,6 +56,20 @@ class InteropActionHandler(val coreCrypto: CoreCrypto) {
                 return Result.success("MLS initialized")
             }
 
+            is InteropAction.MLS.AddCredential -> {
+                val clientId = coreCrypto.findCredentials().first().clientId()
+                coreCrypto.transaction { context ->
+                    context.addCredential(
+                        Credential.basic(
+                            clientId = clientId,
+                            cipherSuite = cipherSuiteFromU16(action.cipherSuite.toUShort())
+                        )
+                    )
+                }
+
+                return Result.success("Credential added")
+            }
+
             is InteropAction.MLS.AddClient -> {
                 coreCrypto.transaction { context ->
                     context.addClientsToConversation(

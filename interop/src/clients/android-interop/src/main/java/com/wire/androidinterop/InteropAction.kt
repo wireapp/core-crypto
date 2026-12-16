@@ -10,6 +10,8 @@ sealed class InteropAction {
     sealed class MLS : InteropAction() {
         class InitMLS(val clientId: ByteArray, val deviceId: String, val cipherSuite: Int) : MLS()
 
+        class AddCredential(val cipherSuite: Int) : MLS()
+
         class GetKeyPackage(val cipherSuite: Int) : MLS()
 
         class AddClient(val conversationId: ByteArray, val keyPackage: ByteArray) : MLS()
@@ -56,6 +58,11 @@ sealed class InteropAction {
                     val cipherSuite = intent.getIntExtra("cipherSuite", 0)
 
                     MLS.InitMLS(clientId = Base64.Default.decode(clientId), deviceId = deviceId, cipherSuite = cipherSuite)
+                }
+
+                "add-credential" -> {
+                    val cipherSuite = intent.getIntExtra("cipherSuite", 0)
+                    MLS.AddCredential(cipherSuite = cipherSuite)
                 }
 
                 "get-key-package" -> {

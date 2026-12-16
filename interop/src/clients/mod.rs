@@ -1,5 +1,5 @@
 use anyhow::Result;
-use core_crypto::{CipherSuite, ClientId, mls::conversation::TargetedMessagePolicy};
+use core_crypto::{CipherSuite, ClientId, MlsCiphersuite, mls::conversation::TargetedMessagePolicy};
 
 pub(crate) mod corecrypto;
 
@@ -41,7 +41,10 @@ pub(crate) trait EmulatedClient {
 
 #[async_trait::async_trait(?Send)]
 pub(crate) trait EmulatedMlsClient: EmulatedClient {
-    async fn get_keypackage(&self) -> Result<Vec<u8>>;
+    /// Add a basic credential in `cipher_suite`, for the client id the client was initialized with.
+    async fn add_credential(&self, cipher_suite: MlsCiphersuite) -> Result<()>;
+    /// Generate a key package in `cipher_suite`. The client must have a credential in that cipher suite.
+    async fn get_keypackage(&self, cipher_suite: MlsCiphersuite) -> Result<Vec<u8>>;
     async fn process_welcome(&self, welcome: &[u8]) -> Result<Vec<u8>>;
     async fn encrypt_message(&self, conversation_id: &[u8], message: &[u8]) -> Result<Vec<u8>>;
     async fn encrypt_targeted_message(

@@ -33,6 +33,7 @@ enum InteropError: String, Error {
 }
 
 @main
+// swiftlint:disable:next type_body_length
 struct InteropClientApp: App {
 
     @State var coreCrypto: CoreCrypto?
@@ -146,6 +147,18 @@ struct InteropClientApp: App {
             })
 
             return "Initialised MLS with cipherSuite: \(cipherSuite)"
+
+        case .addCredential(let cipherSuite):
+            guard let coreCrypto else { throw InteropError.notInitialised }
+            let cipherSuite = try cipherSuiteFromU16(discriminant: cipherSuite)
+            let clientId = try await coreCrypto.findCredentials(credentialType: .basic).first!
+                .clientId()
+            try await coreCrypto.transaction { context in
+                _ = try await context.addCredential(
+                    credential: Credential.basic(cipherSuite: cipherSuite, clientId: clientId))
+            }
+
+            return "Added credential with cipherSuite: \(cipherSuite)"
 
         case .getKeyPackage(let cipherSuite):
             guard let coreCrypto else { throw InteropError.notInitialised }
