@@ -59,6 +59,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.3",
  "once_cell",
  "version_check",
@@ -615,7 +616,7 @@ dependencies = [
  "log",
  "num",
  "pin-project-lite",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "rustls-native-certs",
  "rustls-pki-types",
@@ -1167,7 +1168,7 @@ dependencies = [
  "pem 4.0.0",
  "proteus-traits",
  "proteus-wasm",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
  "rmp-serde",
@@ -1265,7 +1266,7 @@ dependencies = [
  "paste",
  "postcard",
  "proteus-traits",
- "rand 0.10.4",
+ "rand 0.10.5",
  "refinery",
  "rstest",
  "rstest_reuse",
@@ -1907,7 +1908,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee93edf3c501f0035bbeffeccfed0b79e14c311f12195ec0e661e114a0f60da4"
 dependencies = [
  "portable-atomic",
- "rand 0.10.4",
+ "rand 0.10.5",
  "web-time",
 ]
 
@@ -2818,7 +2819,7 @@ dependencies = [
  "hex",
  "log",
  "openmls 0.10.0-rc.1",
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "spinoff",
@@ -3007,7 +3008,7 @@ dependencies = [
  "p384",
  "p521",
  "pem 3.0.6",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rsa",
  "serde",
  "serde_json",
@@ -3480,7 +3481,7 @@ dependencies = [
  "log",
  "openmls 0.10.0-rc.1",
  "openmls_basic_credential 0.7.0-rc.1",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rusty-jwt-tools",
  "sha2 0.11.3",
 ]
@@ -4283,9 +4284,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20 0.10.2",
  "getrandom 0.4.3",
@@ -5580,7 +5581,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -7020,7 +7021,7 @@ dependencies = [
  "p521",
  "password-hash",
  "pem 4.0.0",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "rsa",
  "rstest",
