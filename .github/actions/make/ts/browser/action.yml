@@ -16,6 +16,12 @@ runs:
   using: composite
 
   steps:
+      # Jobs rely on this for their own bun commands too, so they don't set up bun themselves.
+      - name: setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.12
+
       - name: Install wasm-bindgen-cli
         uses: ./.github/actions/setup-wasm-bindgen
 
