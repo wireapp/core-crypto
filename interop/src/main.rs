@@ -147,14 +147,14 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
 
     let user_id = uuid::Uuid::new_v4();
     let device_id = rand::random::<u64>();
-    let master_client_id = ClientId::new(user_id, device_id, "wire.com");
-    let credential = Credential::basic(CIPHERSUITE_IN_USE.into(), master_client_id.clone())?;
+    let main_client_id = ClientId::new(user_id, device_id, "wire.com");
+    let credential = Credential::basic(CIPHERSUITE_IN_USE.into(), main_client_id.clone())?;
     spinner.update("created credential...");
 
     let transaction = cc.new_transaction().await?;
     let success_provider = Arc::new(MlsTransportSuccessProvider::default());
     transaction
-        .mls_init(master_client_id.clone(), success_provider.clone())
+        .mls_init(main_client_id.clone(), success_provider.clone())
         .await?;
     let credential_ref = transaction.add_credential(credential).await?;
     transaction
@@ -196,7 +196,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     roundtrip_messages(
         "[MLS] Step 3",
         &transaction,
-        &master_client_id,
+        &main_client_id,
         &conversation_id,
         &mut clients,
     )
@@ -222,7 +222,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
             let encrypted = client
                 .encrypt_targeted_message(
                     conversation_id.as_ref().as_ref(),
-                    &master_client_id,
+                    &main_client_id,
                     policy,
                     message.as_bytes(),
                 )
@@ -317,7 +317,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
         key_packages.push(KeyPackageIn::tls_deserialize(&mut key_package.as_slice())?);
     }
 
-    let credential = Credential::basic(CIPHERSUITE_AFTER_REINIT.into(), master_client_id.clone())?;
+    let credential = Credential::basic(CIPHERSUITE_AFTER_REINIT.into(), main_client_id.clone())?;
     let credential_ref = transaction.add_credential(credential).await?;
     let completed_id = transaction
         .conversation(&conversation_id)
@@ -341,7 +341,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     roundtrip_messages(
         "[MLS] Step 7",
         &transaction,
-        &master_client_id,
+        &main_client_id,
         &successor_id,
         &mut clients,
     )
@@ -352,13 +352,13 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
 
 /// Send [`ROUNDTRIP_MSG_COUNT`] messages around the conversation.
 ///
-/// The master client encrypts each message. Every client in turn decrypts it and encrypts it again for the next one,
-/// and the master client decrypts the last one.
+/// The main client encrypts each message. Every client in turn decrypts it and encrypts it again for the next one,
+/// and the main client decrypts the last one.
 #[cfg(not(target_os = "unknown"))]
 async fn roundtrip_messages(
     step: &str,
     transaction: &core_crypto::transaction_context::TransactionContext,
-    master_client_id: &core_crypto::ClientId,
+    main_client_id: &core_crypto::ClientId,
     conversation_id: &core_crypto::ConversationId,
     clients: &mut [Box<dyn clients::EmulatedMlsClient>],
 ) -> Result<()> {
@@ -375,8 +375,8 @@ async fn roundtrip_messages(
         message = rand::distr::Alphanumeric.sample_string(&mut prng, 16);
 
         log::info!(
-            "Master client [{}] >>> {}",
-            hex::encode(master_client_id.as_slice()),
+            "Main client [{}] >>> {}",
+            hex::encode(main_client_id.as_slice()),
             message
         );
 
@@ -418,18 +418,18 @@ async fn roundtrip_messages(
                 .await?;
         }
 
-        let decrypted_master_raw = transaction
+        let decrypted_main_raw = transaction
             .decrypt_message(conversation_id, message_to_decrypt)
             .await
             .map_err(anyhow::Error::from)
             .and_then(single_message)?
             .into_application_message()
-            .map_err(|_| anyhow!("[MLS] No message received on master client"))?
+            .map_err(|_| anyhow!("[MLS] No message received on main client"))?
             .plaintext;
 
-        let decrypted_master = String::from_utf8(decrypted_master_raw)?;
+        let decrypted_main = String::from_utf8(decrypted_main_raw)?;
 
-        assert_eq!(decrypted_master, message);
+        assert_eq!(decrypted_main, message);
 
         spinner.update(format!("{step}: Roundtripping messages... [{i}/{ROUNDTRIP_MSG_COUNT}]"));
     }
@@ -467,11 +467,11 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
 
     let db = Database::open_in_memory().unwrap();
 
-    let master_client = CoreCrypto::new(db);
-    let transaction = master_client.new_transaction().await?;
+    let main_client = CoreCrypto::new(db);
+    let transaction = main_client.new_transaction().await?;
     transaction.proteus_init().await?;
 
-    let master_fingerprint = master_client.proteus_fingerprint().await?;
+    let main_fingerprint = main_client.proteus_fingerprint().await?;
 
     spinner.success("[Proteus] Step 0: Initializing clients [OK]");
 
@@ -493,12 +493,12 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
 
     let mut spinner = util::RunningProcess::new("[Proteus] Step 2: Creating sessions...", true);
 
-    let mut master_sessions = vec![];
+    let mut main_sessions = vec![];
     let mut messages = std::collections::HashMap::new();
     const PROTEUS_INITIAL_MESSAGE: &[u8] = b"Hello world!";
     for (fingerprint, prekey) in prekeys {
         spinner.update(format!(
-            "[Proteus] Step 2: Session master -> {fingerprint}@{}",
+            "[Proteus] Step 2: Session main -> {fingerprint}@{}",
             client_type_mapping[&fingerprint]
         ));
         transaction.proteus_session_from_prekey(&fingerprint, &prekey).await?;
@@ -508,18 +508,18 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
                 .proteus_encrypt(&fingerprint, PROTEUS_INITIAL_MESSAGE)
                 .await?,
         );
-        master_sessions.push(fingerprint);
+        main_sessions.push(fingerprint);
     }
 
-    let session_id_with_master = format!("session-{master_fingerprint}");
+    let session_id_with_main = format!("session-{main_fingerprint}");
     for c in clients.iter_mut() {
         let fingerprint = c.fingerprint().await?;
         spinner.update(format!(
-            "[Proteus] Step 2: Session {fingerprint}@{} -> master",
+            "[Proteus] Step 2: Session {fingerprint}@{} -> main",
             c.client_name()
         ));
         let message = messages.remove(&fingerprint).unwrap();
-        let message_recv = c.session_from_message(&session_id_with_master, &message).await?;
+        let message_recv = c.session_from_message(&session_id_with_main, &message).await?;
         assert_eq!(PROTEUS_INITIAL_MESSAGE, message_recv);
     }
 
@@ -534,19 +534,19 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
 
     let mut prng = rand::rng();
     let mut message = [0u8; 128];
-    let mut master_messages_to_decrypt = std::collections::HashMap::new();
+    let mut main_messages_to_decrypt = std::collections::HashMap::new();
     for i in 0..ROUNDTRIP_MSG_COUNT {
         use rand::Rng as _;
 
         prng.fill_bytes(&mut message);
 
-        let mut messages_to_decrypt = transaction.proteus_encrypt_batched(&master_sessions, &message).await?;
+        let mut messages_to_decrypt = transaction.proteus_encrypt_batched(&main_sessions, &message).await?;
 
         for c in clients.iter_mut() {
             let fingerprint = c.fingerprint().await?;
             let decrypted_message = c
                 .decrypt(
-                    &session_id_with_master,
+                    &session_id_with_main,
                     &messages_to_decrypt.remove(&fingerprint).unwrap(),
                 )
                 .await?;
@@ -559,11 +559,11 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
                 c.client_type(),
             );
 
-            let ciphertext = c.encrypt(&session_id_with_master, &decrypted_message).await?;
-            master_messages_to_decrypt.insert(fingerprint, ciphertext);
+            let ciphertext = c.encrypt(&session_id_with_main, &decrypted_message).await?;
+            main_messages_to_decrypt.insert(fingerprint, ciphertext);
         }
 
-        for (fingerprint, encrypted) in master_messages_to_decrypt.drain() {
+        for (fingerprint, encrypted) in main_messages_to_decrypt.drain() {
             let decrypted = transaction.proteus_decrypt(&fingerprint, &encrypted).await?;
             assert_eq!(decrypted, message);
         }
