@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9516f939.js";
+            window.path_to_searchindex_js = "searchindex-575745ec.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-7a89996e.js"></script>
@@ -178,8 +178,30 @@
                         <h1 id="release-notes"><a class="header" href="#release-notes">Release Notes</a></h1>
 <h2 id="unreleased"><a class="header" href="#unreleased">Unreleased</a></h2>
 <ul>
-<li><code>wipeConversation</code> now also wipes pending conversations instead of erroring if the conversation happens to be pending.</li>
-<li>There exists a new top-level function <code>supportedCipherSuites</code> exposing the list of supported cipher suites.</li>
+<li>
+<p><code>wipeConversation</code> now also wipes pending conversations instead of erroring if the conversation happens to be pending.</p>
+</li>
+<li>
+<p>There exists a new top-level function <code>supportedCipherSuites</code> exposing the list of supported cipher suites.</p>
+</li>
+<li>
+<p><code>DecryptedMessage</code> has a new variant, <code>Reinit</code>. A commit that reinitializes a conversation, for example to switch
+cipher suites, decrypts to it instead of <code>Commit</code>. It carries the ID and cipher suite of the conversation’s successor.
+The old conversation can’t be used any more; join the successor when its welcome arrives. If you match exhaustively on
+<code>DecryptedMessage</code>, handle the new variant.</p>
+</li>
+<li>
+<p>Conversations can be reinitialized, for example to switch cipher suites. <code>reinitConversation</code> sends the reinit commit
+and suspends the conversation. Commit that transaction, then call <code>completeConversationReinit</code> in a new one with a
+credential and a key package for every other member in the new cipher suite. It creates the successor, sends the
+welcome, and deletes the old conversation. The successor keeps the conversation’s external senders, so a conversation
+with external senders can only be reinitialized to a cipher suite with the same signature scheme.</p>
+</li>
+<li>
+<p><code>MlsError</code> has a new variant, <code>PredecessorNotReinitialized</code>. <code>processWelcomeMessage</code> raises it for a welcome to the
+successor of a conversation whose reinit commit hasn’t been decrypted yet. Keep the welcome, decrypt the pending
+messages of the old conversation, then process the welcome again.</p>
+</li>
 </ul>
 <h3 id="bug-fixes"><a class="header" href="#bug-fixes">Bug fixes</a></h3>
 <ul>
