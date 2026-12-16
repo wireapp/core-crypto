@@ -134,6 +134,7 @@ $dokka.location:com.wire.crypto/CoreCryptoContext/addCredential/#com.wire.crypto
 $dokka.location:com.wire.crypto/CoreCryptoContext/checkCredentials/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/check-credentials.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/close/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/close.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/commitPendingProposals/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/commit-pending-proposals.html
+$dokka.location:com.wire.crypto/CoreCryptoContext/completeConversationReinit/#com.wire.crypto.ConversationId#com.wire.crypto.CredentialRef#kotlin.collections.List[com.wire.crypto.KeyPackage]/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/complete-conversation-reinit.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/conversationCipherSuite/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/conversation-cipher-suite.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/conversationCredential/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/conversation-credential.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/conversationEpoch/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/conversation-epoch.html
@@ -175,6 +176,7 @@ $dokka.location:com.wire.crypto/CoreCryptoContext/proteusSessionFromMessage/#kot
 $dokka.location:com.wire.crypto/CoreCryptoContext/proteusSessionFromPrekey/#kotlin.String#kotlin.ByteArray/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/proteus-session-from-prekey.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/proteusSessionSave/#kotlin.String/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/proteus-session-save.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/randomBytes/#kotlin.UInt/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/random-bytes.html
+$dokka.location:com.wire.crypto/CoreCryptoContext/reinitConversation/#com.wire.crypto.ConversationId#com.wire.crypto.ConversationId#com.wire.crypto.CipherSuite/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/reinit-conversation.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/removeClientsFromConversation/#com.wire.crypto.ConversationId#kotlin.collections.List[com.wire.crypto.ClientId]/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/remove-clients-from-conversation.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/removeCredential/#com.wire.crypto.CredentialRef/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/remove-credential.html
 $dokka.location:com.wire.crypto/CoreCryptoContext/removeKeyPackage/#com.wire.crypto.KeyPackageRef/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context/remove-key-package.html
@@ -190,6 +192,7 @@ $dokka.location:com.wire.crypto/CoreCryptoContextInterface/addClientsToConversat
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/addCredential/#com.wire.crypto.Credential/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/add-credential.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/checkCredentials/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/check-credentials.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/commitPendingProposals/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/commit-pending-proposals.html
+$dokka.location:com.wire.crypto/CoreCryptoContextInterface/completeConversationReinit/#com.wire.crypto.ConversationId#com.wire.crypto.CredentialRef#kotlin.collections.List[com.wire.crypto.KeyPackage]/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/complete-conversation-reinit.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/conversationCipherSuite/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/conversation-cipher-suite.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/conversationCredential/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/conversation-credential.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/conversationEpoch/#com.wire.crypto.ConversationId/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/conversation-epoch.html
@@ -230,6 +233,7 @@ $dokka.location:com.wire.crypto/CoreCryptoContextInterface/proteusSessionFromMes
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/proteusSessionFromPrekey/#kotlin.String#kotlin.ByteArray/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/proteus-session-from-prekey.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/proteusSessionSave/#kotlin.String/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/proteus-session-save.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/randomBytes/#kotlin.UInt/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/random-bytes.html
+$dokka.location:com.wire.crypto/CoreCryptoContextInterface/reinitConversation/#com.wire.crypto.ConversationId#com.wire.crypto.ConversationId#com.wire.crypto.CipherSuite/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/reinit-conversation.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/removeClientsFromConversation/#com.wire.crypto.ConversationId#kotlin.collections.List[com.wire.crypto.ClientId]/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/remove-clients-from-conversation.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/removeCredential/#com.wire.crypto.CredentialRef/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/remove-credential.html
 $dokka.location:com.wire.crypto/CoreCryptoContextInterface/removeKeyPackage/#com.wire.crypto.KeyPackageRef/PointingToDeclaration/-core-crypto/com.wire.crypto/-core-crypto-context-interface/remove-key-package.html
@@ -427,6 +431,13 @@ $dokka.location:com.wire.crypto/DecryptedMessage.Proposal///PointingToDeclaratio
 $dokka.location:com.wire.crypto/DecryptedMessage.Proposal/Proposal/#kotlin.ULong?#com.wire.crypto.WireIdentity/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-proposal/-proposal.html
 $dokka.location:com.wire.crypto/DecryptedMessage.Proposal/delay/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-proposal/delay.html
 $dokka.location:com.wire.crypto/DecryptedMessage.Proposal/identity/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-proposal/identity.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit.Companion///PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/-companion/index.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit///PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/index.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit/Reinit/#com.wire.crypto.ConversationId#com.wire.crypto.ConversationId#com.wire.crypto.CipherSuite#com.wire.crypto.WireIdentity/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/-reinit.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit/cipherSuite/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/cipher-suite.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit/identity/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/identity.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit/newConversationId/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/new-conversation-id.html
+$dokka.location:com.wire.crypto/DecryptedMessage.Reinit/oldConversationId/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-reinit/old-conversation-id.html
 $dokka.location:com.wire.crypto/DecryptedMessage.Transient.Companion///PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-transient/-companion/index.html
 $dokka.location:com.wire.crypto/DecryptedMessage.Transient///PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-transient/index.html
 $dokka.location:com.wire.crypto/DecryptedMessage.Transient/Transient/#kotlin.ByteArray#com.wire.crypto.ClientId#com.wire.crypto.WireIdentity/PointingToDeclaration/-core-crypto/com.wire.crypto/-decrypted-message/-transient/-transient.html
@@ -690,6 +701,10 @@ $dokka.location:com.wire.crypto/MlsException.Other///PointingToDeclaration/-cor
 $dokka.location:com.wire.crypto/MlsException.Other/Other/#kotlin.String/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/-other.html
 $dokka.location:com.wire.crypto/MlsException.Other/message/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/message.html
 $dokka.location:com.wire.crypto/MlsException.Other/msg/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-other/msg.html
+$dokka.location:com.wire.crypto/MlsException.PredecessorNotReinitialized///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-predecessor-not-reinitialized/index.html
+$dokka.location:com.wire.crypto/MlsException.PredecessorNotReinitialized/PredecessorNotReinitialized/#kotlin.ByteArray/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-predecessor-not-reinitialized/-predecessor-not-reinitialized.html
+$dokka.location:com.wire.crypto/MlsException.PredecessorNotReinitialized/message/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-predecessor-not-reinitialized/message.html
+$dokka.location:com.wire.crypto/MlsException.PredecessorNotReinitialized/predecessorId/#/PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/-predecessor-not-reinitialized/predecessor-id.html
 $dokka.location:com.wire.crypto/MlsException///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-exception/index.html
 $dokka.location:com.wire.crypto/MlsGroupInfoEncryptionType.Companion///PointingToDeclaration/-core-crypto/com.wire.crypto/-mls-group-info-encryption-type/-companion/index.html
 $dokka.location:com.wire.crypto/MlsGroupInfoEncryptionType.JWE_ENCRYPTED///PointingToDeclaration/{"org.jetbrains.dokka.links.EnumEntryDRIExtra":{"key":"org.jetbrains.dokka.links.EnumEntryDRIExtra"}}-core-crypto/com.wire.crypto/-mls-group-info-encryption-type/-j-w-e_-e-n-c-r-y-p-t-e-d/index.html

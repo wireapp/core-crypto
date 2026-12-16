@@ -715,6 +715,44 @@
                 <li class="item">
                   <div>
                     <code>
+                    <a name="/s:20WireCoreCryptoUniffi0bC15ContextProtocolP26completeConversationReinit14conversationId13credentialRef11keyPackagesAA0hK0CAI_AA010CredentialM0CSayAA10KeyPackageCGtYaKF"></a>
+                    <a name="//apple_ref/swift/Method/completeConversationReinit(conversationId:credentialRef:keyPackages:)" class="dashAnchor"></a>
+                    <a class="token" href="#/s:20WireCoreCryptoUniffi0bC15ContextProtocolP26completeConversationReinit14conversationId13credentialRef11keyPackagesAA0hK0CAI_AA010CredentialM0CSayAA10KeyPackageCGtYaKF">completeConversationReinit(conversationId:<wbr>credentialRef:<wbr>keyPackages:<wbr>)</a>
+                    </code>
+                      <span class="declaration-note">
+                        Asynchronous
+                      </span>
+                  </div>
+                  <div class="height-container">
+                    <div class="pointer-container"></div>
+                    <section class="section">
+                      <div class="pointer"></div>
+                      <div class="abstract">
+                        <p>Creates the successor of a conversation this client reinitialized, sending the resulting commit and welcome
+ via the transport.</p>
+
+<p>Call this in a new transaction, once the transaction which called <code>reinit_conversation</code> has been committed.
+ <code>credential_ref</code> and <code>key_packages</code> must be in the successor&rsquo;s cipher suite, with one key package for each
+ client in the conversation other than this one.</p>
+
+<p>Once the successor exists, the old conversation is deleted. If this fails, the old conversation stays
+ suspended, and this can be retried. Returns the successor&rsquo;s ID.</p>
+
+                      </div>
+                      <div class="declaration">
+                        <h4>Declaration</h4>
+                        <div class="language">
+                          <p class="aside-title">Swift</p>
+                          <pre class="highlight swift"><code><span class="kd">func</span> <span class="nf">completeConversationReinit</span><span class="p">(</span><span class="nv">conversationId</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/ConversationId.html">ConversationId</a></span><span class="p">,</span> <span class="nv">credentialRef</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/CredentialRef.html">CredentialRef</a></span><span class="p">,</span> <span class="nv">keyPackages</span><span class="p">:</span> <span class="p">[</span><span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/KeyPackage.html">KeyPackage</a></span><span class="p">])</span> <span class="k">async</span> <span class="k">throws</span> <span class="o">-&gt;</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/ConversationId.html">ConversationId</a></span></code></pre>
+
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </li>
+                <li class="item">
+                  <div>
+                    <code>
                     <a name="/s:20WireCoreCryptoUniffi0bC15ContextProtocolP23conversationCipherSuite0G2IdAA0hI0OAA012ConversationJ0C_tYaKF"></a>
                     <a name="//apple_ref/swift/Method/conversationCipherSuite(conversationId:)" class="dashAnchor"></a>
                     <a class="token" href="#/s:20WireCoreCryptoUniffi0bC15ContextProtocolP23conversationCipherSuite0G2IdAA0hI0OAA012ConversationJ0C_tYaKF">conversationCipherSuite(conversationId:<wbr>)</a>
@@ -1337,12 +1375,53 @@
 <p>NOTE: Will retain the referenced key package in case of an error only if it was created in an earlier
  transaction.</p>
 
+<p>A welcome to the successor of a reinitialized conversation can only be processed after the commit which
+ reinitialized it. Until then, this fails with <code>MlsError.PredecessorNotReinitialized</code>.</p>
+
                       </div>
                       <div class="declaration">
                         <h4>Declaration</h4>
                         <div class="language">
                           <p class="aside-title">Swift</p>
                           <pre class="highlight swift"><code><span class="kd">func</span> <span class="nf">processWelcomeMessage</span><span class="p">(</span><span class="nv">welcomeMessage</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/Welcome.html">Welcome</a></span><span class="p">)</span> <span class="k">async</span> <span class="k">throws</span> <span class="o">-&gt;</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/ConversationId.html">ConversationId</a></span></code></pre>
+
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                </li>
+                <li class="item">
+                  <div>
+                    <code>
+                    <a name="/s:20WireCoreCryptoUniffi0bC15ContextProtocolP18reinitConversation14conversationId03newhJ011cipherSuiteyAA0hJ0C_AiA06CipherM0OtYaKF"></a>
+                    <a name="//apple_ref/swift/Method/reinitConversation(conversationId:newConversationId:cipherSuite:)" class="dashAnchor"></a>
+                    <a class="token" href="#/s:20WireCoreCryptoUniffi0bC15ContextProtocolP18reinitConversation14conversationId03newhJ011cipherSuiteyAA0hJ0C_AiA06CipherM0OtYaKF">reinitConversation(conversationId:<wbr>newConversationId:<wbr>cipherSuite:<wbr>)</a>
+                    </code>
+                      <span class="declaration-note">
+                        Asynchronous
+                      </span>
+                  </div>
+                  <div class="height-container">
+                    <div class="pointer-container"></div>
+                    <section class="section">
+                      <div class="pointer"></div>
+                      <div class="abstract">
+                        <p>Reinitializes the conversation, for example to switch cipher suites, sending the resulting commit via the
+ transport.</p>
+
+<p>This suspends the conversation: it can&rsquo;t be used any more, and waits for its successor, which gets the ID
+ <code>new_conversation_id</code> and uses <code>cipher_suite</code>. Commit this transaction, then create the successor with
+ <code>complete_conversation_reinit</code> in a new one.</p>
+
+<p>The successor keeps the conversation&rsquo;s external senders, so if there are any, <code>cipher_suite</code> must use the same
+ signature scheme as the current cipher suite.</p>
+
+                      </div>
+                      <div class="declaration">
+                        <h4>Declaration</h4>
+                        <div class="language">
+                          <p class="aside-title">Swift</p>
+                          <pre class="highlight swift"><code><span class="kd">func</span> <span class="nf">reinitConversation</span><span class="p">(</span><span class="nv">conversationId</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/ConversationId.html">ConversationId</a></span><span class="p">,</span> <span class="nv">newConversationId</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Classes/ConversationId.html">ConversationId</a></span><span class="p">,</span> <span class="nv">cipherSuite</span><span class="p">:</span> <span class="kt"><a href="../../WireCoreCryptoUniffi/Enums/CipherSuite.html">CipherSuite</a></span><span class="p">)</span> <span class="k">async</span> <span class="k">throws</span></code></pre>
 
                         </div>
                       </div>
@@ -2062,7 +2141,7 @@
           </section>
         </section>
         <section id="footer">
-          <p>&copy; 2026 <a class="link" href="" target="_blank" rel="external noopener"></a>. All rights reserved. (Last updated: 2026-12-15)</p>
+          <p>&copy; 2026 <a class="link" href="" target="_blank" rel="external noopener"></a>. All rights reserved. (Last updated: 2026-12-16)</p>
           <p>Generated by <a class="link" href="https://github.com/realm/jazzy" target="_blank" rel="external noopener">jazzy ♪♫ v0.15.5</a>, a <a class="link" href="https://realm.io" target="_blank" rel="external noopener">Realm</a> project.</p>
         </section>
       </article>
