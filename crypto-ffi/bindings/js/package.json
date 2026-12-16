@@ -46,7 +46,7 @@
         "oxfmt": "^0.82.0",
         "oxlint": "^1.97.0",
         "oxlint-tsgolint": "^7.0.2009",
-        "puppeteer": "^26.0.0",
+        "puppeteer": "^26.1.0",
         "tinybench": "^6.2.5",
         "ts-loader": "^9.6.2",
         "typedoc": "0.28.20",
