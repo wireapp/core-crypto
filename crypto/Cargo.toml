@@ -84,11 +84,6 @@ ml-dsa = { version = "0.1", default-features = false, features = [
 crypto-common = "0.2"
 blake3 = "1.8"
 
-[target.'cfg(target_os = "unknown")'.dependencies]
-# ahash, through schnellru, uses getrandom 0.2, which only supports wasm with its `js` feature.
-# jwt-simple used to enable it for us.
-getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
-
 [dev-dependencies]
 itertools.workspace = true
 uuid = { workspace = true, features = ["v4", "js"] }
