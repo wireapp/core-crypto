@@ -42,9 +42,8 @@ use super::{ConversationMut, Result};
 use crate::{
     E2eiConversationState, RecursiveError, Session,
     error::infrastructure::Infrastructural as _,
-    mls::{
-        conversation::Error,
-        credential::{self, ext::CredentialExt as _, identity::credential_client_id, validation::validate_credentials},
+    mls::credential::{
+        self, ext::CredentialExt as _, identity::credential_client_id, validation::validate_credentials,
     },
 };
 
@@ -116,7 +115,6 @@ impl ConversationMut {
                             ParsedMessage::Tnt(tnt_message) => self.decrypt_tnt_message(tnt_message).await,
                         }
                     },
-                    Error::savepoint,
                     // deferred and rejected messages, and errors, all roll back the savepoint
                     // (deferred messages get sent to the inbox later on; this just clears potential side effects)
                     |maybe_outcome| matches!(maybe_outcome, Ok(DecryptionOutcome::Decrypted(_))),

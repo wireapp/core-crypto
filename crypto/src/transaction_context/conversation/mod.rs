@@ -98,29 +98,25 @@ impl TransactionContext {
         // openmls writes the new group's state into its row, so the row has to exist first, and either both happen
         // or neither: failing to build the group must not leave the row behind.
         self.inner()?
-            .with_savepoint(
-                "new_conversation",
-                async || {
-                    self.insert_group_row(id, &credential_ref.keystore_pk(), PendingStatus::Operational)?;
+            .with_savepoint("new_conversation", async || {
+                self.insert_group_row(id, &credential_ref.keystore_pk(), PendingStatus::Operational)?;
 
-                    let inner = self.inner()?;
-                    let group = MlsGroup::new_with_group_id(
-                        &provider.with_transaction(inner.transaction()),
-                        &credential.signer(),
-                        &config,
-                        openmls::prelude::GroupId::from_slice(id.as_ref()),
-                        credential.to_mls_credential_with_key(),
-                    )
-                    .map_err(OpenMlsError::wrap("creating group with id"))?;
-                    drop(inner);
+                let inner = self.inner()?;
+                let group = MlsGroup::new_with_group_id(
+                    &provider.with_transaction(inner.transaction()),
+                    &credential.signer(),
+                    &config,
+                    openmls::prelude::GroupId::from_slice(id.as_ref()),
+                    credential.to_mls_credential_with_key(),
+                )
+                .map_err(OpenMlsError::wrap("creating group with id"))?;
+                drop(inner);
 
-                    self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                        .await?;
+                self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
+                    .await?;
 
-                    Ok(())
-                },
-                Error::savepoint,
-            )
+                Ok(())
+            })
             .await
     }
 }

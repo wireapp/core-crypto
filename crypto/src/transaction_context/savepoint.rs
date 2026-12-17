@@ -90,14 +90,10 @@ mod tests {
             .transaction
             .inner()
             .unwrap()
-            .with_savepoint(
-                "rolled_back_savepoint",
-                async move || {
-                    operation().await;
-                    Err::<(), _>(Error::CallerError("rolling back the savepoint"))
-                },
-                Error::savepoint,
-            )
+            .with_savepoint("rolled_back_savepoint", async move || {
+                operation().await;
+                Err::<(), _>(Error::CallerError("rolling back the savepoint"))
+            })
             .await;
         assert!(matches!(result, Err(Error::CallerError(_))));
     }

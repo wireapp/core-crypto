@@ -33,14 +33,10 @@ impl TransactionContext {
 
         let inner = self.inner()?;
         let conversation = inner
-            .with_savepoint(
-                "process_welcome_message_savepoint",
-                async || {
-                    self.persist_conversation_from_welcome_message(welcome, configuration)
-                        .await
-                },
-                Error::savepoint,
-            )
+            .with_savepoint("process_welcome_message_savepoint", async || {
+                self.persist_conversation_from_welcome_message(welcome, configuration)
+                    .await
+            })
             .await?;
 
         let id = conversation.id().to_owned();

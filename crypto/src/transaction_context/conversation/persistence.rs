@@ -182,17 +182,13 @@ impl TransactionContext {
 
         // Join and delete in one savepoint, so if deleting the predecessor fails, we don't keep the successor either.
         self.inner()?
-            .with_savepoint(
-                "join_successor",
-                async || {
-                    let conversation = self.join_by_welcome(mls_provider, join_builder, configuration).await?;
-                    predecessor.wipe().await.map_err(RecursiveError::context(
-                        "deleting the predecessor of a reinitialized conversation",
-                    ))?;
-                    Ok(conversation)
-                },
-                Error::savepoint,
-            )
+            .with_savepoint("join_successor", async || {
+                let conversation = self.join_by_welcome(mls_provider, join_builder, configuration).await?;
+                predecessor.wipe().await.map_err(RecursiveError::context(
+                    "deleting the predecessor of a reinitialized conversation",
+                ))?;
+                Ok(conversation)
+            })
             .await
     }
 
@@ -253,18 +249,14 @@ impl TransactionContext {
         // Joining writes the group's row and its state. Bundle them, so a failed join leaves neither behind even if
         // the caller carries on with this transaction.
         inner
-            .with_savepoint(
-                "join_by_welcome",
-                async || {
-                    self.insert_group_row(&id, &credential, PendingStatus::Operational)?;
-                    let group = staged_welcome
-                        .into_group(&provider)
-                        .map_err(OpenMlsError::wrap("joining group from staged welcome"))?;
-                    self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                        .await
-                },
-                Error::savepoint,
-            )
+            .with_savepoint("join_by_welcome", async || {
+                self.insert_group_row(&id, &credential, PendingStatus::Operational)?;
+                let group = staged_welcome
+                    .into_group(&provider)
+                    .map_err(OpenMlsError::wrap("joining group from staged welcome"))?;
+                self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
+                    .await
+            })
             .await
     }
 }

@@ -75,43 +75,39 @@ impl ConversationMut {
         // Creating the successor writes its row and state before the commit is sent. Bundle them, so that a failure
         // leaves neither behind, and the caller can retry even if they carry on with this transaction.
         context_inner
-            .with_savepoint(
-                "complete_reinit",
-                async || {
-                    if tx_context
-                        .conversation_exists(&new_id, None)
-                        .await
-                        .map_err(RecursiveError::transaction("checking whether the successor exists"))?
-                    {
-                        return Err(Error::CallerError("the successor of this conversation already exists"));
-                    }
-                    tx_context
-                        .insert_group_row(&new_id, &credential_ref.keystore_pk(), PendingStatus::Operational)
-                        .map_err(RecursiveError::transaction("inserting the row of the successor"))?;
+            .with_savepoint("complete_reinit", async || {
+                if tx_context
+                    .conversation_exists(&new_id, None)
+                    .await
+                    .map_err(RecursiveError::transaction("checking whether the successor exists"))?
+                {
+                    return Err(Error::CallerError("the successor of this conversation already exists"));
+                }
+                tx_context
+                    .insert_group_row(&new_id, &credential_ref.keystore_pk(), PendingStatus::Operational)
+                    .map_err(RecursiveError::transaction("inserting the row of the successor"))?;
 
-                    let (group, bundle) = ConversationConfiguration::as_openmls_reinit_builder()
-                        .reinit(reinit_info)
-                        .build_reinit(
-                            &mls_provider.with_transaction(context_inner.transaction()),
-                            &credential.signature_key_pair,
-                            credential.to_mls_credential_with_key(),
-                            key_packages,
-                        )
-                        .map_err(OpenMlsError::wrap("creating the successor of a reinitialized group"))?;
-                    let commit = Self::commit_bundle(bundle)?;
+                let (group, bundle) = ConversationConfiguration::as_openmls_reinit_builder()
+                    .reinit(reinit_info)
+                    .build_reinit(
+                        &mls_provider.with_transaction(context_inner.transaction()),
+                        &credential.signature_key_pair,
+                        credential.to_mls_credential_with_key(),
+                        key_packages,
+                    )
+                    .map_err(OpenMlsError::wrap("creating the successor of a reinitialized group"))?;
+                let commit = Self::commit_bundle(bundle)?;
 
-                    let mut successor = tx_context
-                        .persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                        .await
-                        .map_err(RecursiveError::transaction("persisting the successor"))?;
+                let mut successor = tx_context
+                    .persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
+                    .await
+                    .map_err(RecursiveError::transaction("persisting the successor"))?;
 
-                    // Once the commit is sent, the delivery service has the successor, and a retry would fail. So wipe
-                    // first: if sending fails, the savepoint brings this conversation back.
-                    self.wipe().await?;
-                    successor.send_and_merge_commit(commit).await
-                },
-                Error::savepoint,
-            )
+                // Once the commit is sent, the delivery service has the successor, and a retry would fail. So wipe
+                // first: if sending fails, the savepoint brings this conversation back.
+                self.wipe().await?;
+                successor.send_and_merge_commit(commit).await
+            })
             .await?;
 
         Ok(new_id)

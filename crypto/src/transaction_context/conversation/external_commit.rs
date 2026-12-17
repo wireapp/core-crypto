@@ -56,67 +56,59 @@ impl TransactionContext {
         // savepoint here: creating external join commit may overwrite an existing conversation, but we need to be able
         // to roll that back
         let mut pending_conversation = inner
-            .with_savepoint(
-                "create_external_join_commit",
-                async || {
-                    let (commit_bundle, pending_conversation) =
-                        self.create_external_join_commit(group_info, credential_ref).await?;
-                    let transport = self.mls_transport().await?;
-                    // We want to rollback on exactly one outcome of sending the commit bundle: an explicit rejection.
-                    // Everything else gets propagated, because it allows for the possibility that the DS received
-                    // the commit bundle and then the response got lost.
-                    //
-                    // However, as we don't know ahead of time where in the error chain that rejection
-                    // woudld be reported, we have to just walk the whole chain.
-                    let outcome = transport
-                        .send_commit_bundle(commit_bundle)
-                        .await
-                        .map(|()| pending_conversation)
-                        .map_err(RecursiveError::context(
-                            "sending commit bundle for external join commit",
-                        ))
-                        .map_err(Error::from);
-                    if let Err(outcome_err) = &outcome {
-                        let mut err: &dyn std::error::Error = outcome_err;
-                        let was_rejected = loop {
-                            if let Some(err) = err.downcast_ref()
-                                && matches!(err, mls::conversation::Error::MessageRejected { .. })
-                            {
-                                break true;
-                            }
-                            let Some(inner) = err.source() else {
-                                break false;
-                            };
-                            err = inner;
-                        };
-                        if was_rejected {
-                            // outcome is definitely an error in this branch, so this will never trigger,
-                            // but this map is necessary for the types to work out.
-                            return outcome.map(Ok);
+            .with_savepoint("create_external_join_commit", async || {
+                let (commit_bundle, pending_conversation) =
+                    self.create_external_join_commit(group_info, credential_ref).await?;
+                let transport = self.mls_transport().await?;
+                // We want to rollback on exactly one outcome of sending the commit bundle: an explicit rejection.
+                // Everything else gets propagated, because it allows for the possibility that the DS received
+                // the commit bundle and then the response got lost.
+                //
+                // However, as we don't know ahead of time where in the error chain that rejection
+                // woudld be reported, we have to just walk the whole chain.
+                let outcome = transport
+                    .send_commit_bundle(commit_bundle)
+                    .await
+                    .map(|()| pending_conversation)
+                    .map_err(RecursiveError::context(
+                        "sending commit bundle for external join commit",
+                    ))
+                    .map_err(Error::from);
+                if let Err(outcome_err) = &outcome {
+                    let mut err: &dyn std::error::Error = outcome_err;
+                    let was_rejected = loop {
+                        if let Some(err) = err.downcast_ref()
+                            && matches!(err, mls::conversation::Error::MessageRejected { .. })
+                        {
+                            break true;
                         }
+                        let Some(inner) = err.source() else {
+                            break false;
+                        };
+                        err = inner;
+                    };
+                    if was_rejected {
+                        // outcome is definitely an error in this branch, so this will never trigger,
+                        // but this map is necessary for the types to work out.
+                        return outcome.map(Ok);
                     }
-                    // We already checked if the outcome was a rejection, so now we can just Ok-wrap it
-                    // so that nothing else causes a savepoint rollback. This ensures we have the capability
-                    // to restore it later if the DS did receive it and then later delivers it to us.
-                    Ok(outcome)
-                },
-                Error::savepoint,
-            )
+                }
+                // We already checked if the outcome was a rejection, so now we can just Ok-wrap it
+                // so that nothing else causes a savepoint rollback. This ensures we have the capability
+                // to restore it later if the DS did receive it and then later delivers it to us.
+                Ok(outcome)
+            })
             .await??;
 
         // savepoint here: if merge fails, rollback recovers pending state for recovery
         inner
-            .with_savepoint(
-                "merge_pending_commit",
-                async || {
-                    pending_conversation
-                        .merge_commit()
-                        .await
-                        .map_err(RecursiveError::context("merging pending commit"))
-                        .map_err(Error::from)
-                },
-                Error::savepoint,
-            )
+            .with_savepoint("merge_pending_commit", async || {
+                pending_conversation
+                    .merge_commit()
+                    .await
+                    .map_err(RecursiveError::context("merging pending commit"))
+                    .map_err(Error::from)
+            })
             .await?;
 
         Ok(pending_conversation.id().to_owned())
