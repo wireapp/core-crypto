@@ -182,102 +182,94 @@
 <a href=#182 id=182 data-nosnippet>182</a>
 <a href=#183 id=183 data-nosnippet>183</a>        <span class="comment">// Join and delete in one savepoint, so if deleting the predecessor fails, we don't keep the successor either.
 <a href=#184 id=184 data-nosnippet>184</a>        </span><span class="self">self</span>.inner()<span class="question-mark">?
-<a href=#185 id=185 data-nosnippet>185</a>            </span>.with_savepoint(
-<a href=#186 id=186 data-nosnippet>186</a>                <span class="string">"join_successor"</span>,
-<a href=#187 id=187 data-nosnippet>187</a>                <span class="kw">async </span>|| {
-<a href=#188 id=188 data-nosnippet>188</a>                    <span class="kw">let </span>conversation = <span class="self">self</span>.join_by_welcome(mls_provider, join_builder, configuration).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#189 id=189 data-nosnippet>189</a>                    predecessor.wipe().<span class="kw">await</span>.map_err(RecursiveError::context(
-<a href=#190 id=190 data-nosnippet>190</a>                        <span class="string">"deleting the predecessor of a reinitialized conversation"</span>,
-<a href=#191 id=191 data-nosnippet>191</a>                    ))<span class="question-mark">?</span>;
-<a href=#192 id=192 data-nosnippet>192</a>                    <span class="prelude-val">Ok</span>(conversation)
-<a href=#193 id=193 data-nosnippet>193</a>                },
-<a href=#194 id=194 data-nosnippet>194</a>                Error::savepoint,
-<a href=#195 id=195 data-nosnippet>195</a>            )
-<a href=#196 id=196 data-nosnippet>196</a>            .<span class="kw">await
-<a href=#197 id=197 data-nosnippet>197</a>    </span>}
-<a href=#198 id=198 data-nosnippet>198</a>
-<a href=#199 id=199 data-nosnippet>199</a>    <span class="doccomment">/// Join the group a welcome is for.
-<a href=#200 id=200 data-nosnippet>200</a>    ///
-<a href=#201 id=201 data-nosnippet>201</a>    /// Returns [`Error::ConversationAlreadyExists`] if we already have it.
-<a href=#202 id=202 data-nosnippet>202</a>    </span><span class="kw">async fn </span>join_by_welcome(
-<a href=#203 id=203 data-nosnippet>203</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#204 id=204 data-nosnippet>204</a>        mls_provider: <span class="kw-2">&amp;</span>MlsProvider,
-<a href=#205 id=205 data-nosnippet>205</a>        join_builder: JoinBuilder&lt;<span class="lifetime">'_</span>, MlsProviderRef&lt;<span class="lifetime">'_</span>&gt;&gt;,
-<a href=#206 id=206 data-nosnippet>206</a>        configuration: ConversationConfiguration,
-<a href=#207 id=207 data-nosnippet>207</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;ConversationMut&gt; {
-<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">let </span>inner = <span class="self">self</span>.inner()<span class="question-mark">?</span>;
-<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">let </span>provider = mls_provider.with_transaction(inner.transaction());
-<a href=#210 id=210 data-nosnippet>210</a>
-<a href=#211 id=211 data-nosnippet>211</a>        <span class="comment">// openmls refuses to stage a welcome to a group it already has, without telling us which group. So we check
-<a href=#212 id=212 data-nosnippet>212</a>        // first, with the group id from the welcome's group info. That isn't verified yet, but staging only goes ahead
-<a href=#213 id=213 data-nosnippet>213</a>        // for the group this names.
-<a href=#214 id=214 data-nosnippet>214</a>        </span><span class="kw">let </span>id = ConversationId::from(
-<a href=#215 id=215 data-nosnippet>215</a>            join_builder
-<a href=#216 id=216 data-nosnippet>216</a>                .processed_welcome()
-<a href=#217 id=217 data-nosnippet>217</a>                .unverified_group_info()
-<a href=#218 id=218 data-nosnippet>218</a>                .group_id()
-<a href=#219 id=219 data-nosnippet>219</a>                .as_slice(),
-<a href=#220 id=220 data-nosnippet>220</a>        );
-<a href=#221 id=221 data-nosnippet>221</a>        <span class="kw">if </span><span class="self">self</span>.conversation_exists(<span class="kw-2">&amp;</span>id, <span class="prelude-val">None</span>).<span class="kw">await</span><span class="question-mark">? </span>{
-<a href=#222 id=222 data-nosnippet>222</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::ConversationAlreadyExists(id));
-<a href=#223 id=223 data-nosnippet>223</a>        }
-<a href=#224 id=224 data-nosnippet>224</a>
-<a href=#225 id=225 data-nosnippet>225</a>        <span class="kw">let </span>staged_welcome = join_builder
-<a href=#226 id=226 data-nosnippet>226</a>            .build()
-<a href=#227 id=227 data-nosnippet>227</a>            .map_err(OpenMlsError::wrap(<span class="string">"staging the welcome"</span>))
-<a href=#228 id=228 data-nosnippet>228</a>            .map_err(ConversationError::from)
-<a href=#229 id=229 data-nosnippet>229</a>            .map_err(RecursiveError::context(<span class="string">"creating mls group from welcome message"</span>))<span class="question-mark">?</span>;
-<a href=#230 id=230 data-nosnippet>230</a>
-<a href=#231 id=231 data-nosnippet>231</a>        validate_credentials(
-<a href=#232 id=232 data-nosnippet>232</a>            mls_provider.authentication_service(),
-<a href=#233 id=233 data-nosnippet>233</a>            <span class="kw-2">&amp;</span>staged_welcome
-<a href=#234 id=234 data-nosnippet>234</a>                .members()
-<a href=#235 id=235 data-nosnippet>235</a>                .map(|member| member.credential)
-<a href=#236 id=236 data-nosnippet>236</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#237 id=237 data-nosnippet>237</a>        )
-<a href=#238 id=238 data-nosnippet>238</a>        .<span class="kw">await
-<a href=#239 id=239 data-nosnippet>239</a>        </span>.map_err(RecursiveError::mls_credential(
-<a href=#240 id=240 data-nosnippet>240</a>            <span class="string">"checking the credentials of the group we're welcomed to"</span>,
-<a href=#241 id=241 data-nosnippet>241</a>        ))<span class="question-mark">?</span>;
-<a href=#242 id=242 data-nosnippet>242</a>
-<a href=#243 id=243 data-nosnippet>243</a>        <span class="kw">let </span>own_leaf = staged_welcome
-<a href=#244 id=244 data-nosnippet>244</a>            .own_leaf_node()
-<a href=#245 id=245 data-nosnippet>245</a>            .ok_or(ConversationError::MlsGroupInvalidState(
-<a href=#246 id=246 data-nosnippet>246</a>                <span class="string">"the group we were welcomed to has no leaf of ours"</span>,
-<a href=#247 id=247 data-nosnippet>247</a>            ))
-<a href=#248 id=248 data-nosnippet>248</a>            .map_err(RecursiveError::context(<span class="string">"finding our own leaf in the welcome"</span>))<span class="question-mark">?</span>;
-<a href=#249 id=249 data-nosnippet>249</a>        <span class="kw">let </span>credential =
-<a href=#250 id=250 data-nosnippet>250</a>            StoredCredentialPk::from_mls_credential(own_leaf.signature_key().as_slice(), own_leaf.credential())
-<a href=#251 id=251 data-nosnippet>251</a>                .map_err(KeystoreError::wrap(<span class="string">"computing the primary key of our credential"</span>))<span class="question-mark">?</span>;
-<a href=#252 id=252 data-nosnippet>252</a>
-<a href=#253 id=253 data-nosnippet>253</a>        <span class="comment">// Joining writes the group's row and its state. Bundle them, so a failed join leaves neither behind even if
-<a href=#254 id=254 data-nosnippet>254</a>        // the caller carries on with this transaction.
-<a href=#255 id=255 data-nosnippet>255</a>        </span>inner
-<a href=#256 id=256 data-nosnippet>256</a>            .with_savepoint(
-<a href=#257 id=257 data-nosnippet>257</a>                <span class="string">"join_by_welcome"</span>,
-<a href=#258 id=258 data-nosnippet>258</a>                <span class="kw">async </span>|| {
-<a href=#259 id=259 data-nosnippet>259</a>                    <span class="self">self</span>.insert_group_row(<span class="kw-2">&amp;</span>id, <span class="kw-2">&amp;</span>credential, PendingStatus::Operational)<span class="question-mark">?</span>;
-<a href=#260 id=260 data-nosnippet>260</a>                    <span class="kw">let </span>group = staged_welcome
-<a href=#261 id=261 data-nosnippet>261</a>                        .into_group(<span class="kw-2">&amp;</span>provider)
-<a href=#262 id=262 data-nosnippet>262</a>                        .map_err(OpenMlsError::wrap(<span class="string">"joining group from staged welcome"</span>))<span class="question-mark">?</span>;
-<a href=#263 id=263 data-nosnippet>263</a>                    <span class="self">self</span>.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-<a href=#264 id=264 data-nosnippet>264</a>                        .<span class="kw">await
-<a href=#265 id=265 data-nosnippet>265</a>                </span>},
-<a href=#266 id=266 data-nosnippet>266</a>                Error::savepoint,
-<a href=#267 id=267 data-nosnippet>267</a>            )
-<a href=#268 id=268 data-nosnippet>268</a>            .<span class="kw">await
-<a href=#269 id=269 data-nosnippet>269</a>    </span>}
-<a href=#270 id=270 data-nosnippet>270</a>}
-<a href=#271 id=271 data-nosnippet>271</a>
-<a href=#272 id=272 data-nosnippet>272</a><span class="kw">fn </span>welcome_error(err: WelcomeError&lt;CryptoKeystoreError&gt;) -&gt; Error {
-<a href=#273 id=273 data-nosnippet>273</a>    <span class="kw">let </span>err = <span class="kw">if </span><span class="macro">matches!</span>(
-<a href=#274 id=274 data-nosnippet>274</a>        err,
-<a href=#275 id=275 data-nosnippet>275</a>        WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
-<a href=#276 id=276 data-nosnippet>276</a>    ) {
-<a href=#277 id=277 data-nosnippet>277</a>        ConversationError::OrphanWelcome
-<a href=#278 id=278 data-nosnippet>278</a>    } <span class="kw">else </span>{
-<a href=#279 id=279 data-nosnippet>279</a>        OpenMlsError::wrap(<span class="string">"group could not be created from welcome"</span>)(err).into()
-<a href=#280 id=280 data-nosnippet>280</a>    };
-<a href=#281 id=281 data-nosnippet>281</a>    RecursiveError::context(<span class="string">"creating mls group from welcome message"</span>)(err).into()
-<a href=#282 id=282 data-nosnippet>282</a>}
+<a href=#185 id=185 data-nosnippet>185</a>            </span>.with_savepoint(<span class="string">"join_successor"</span>, <span class="kw">async </span>|| {
+<a href=#186 id=186 data-nosnippet>186</a>                <span class="kw">let </span>conversation = <span class="self">self</span>.join_by_welcome(mls_provider, join_builder, configuration).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#187 id=187 data-nosnippet>187</a>                predecessor.wipe().<span class="kw">await</span>.map_err(RecursiveError::context(
+<a href=#188 id=188 data-nosnippet>188</a>                    <span class="string">"deleting the predecessor of a reinitialized conversation"</span>,
+<a href=#189 id=189 data-nosnippet>189</a>                ))<span class="question-mark">?</span>;
+<a href=#190 id=190 data-nosnippet>190</a>                <span class="prelude-val">Ok</span>(conversation)
+<a href=#191 id=191 data-nosnippet>191</a>            })
+<a href=#192 id=192 data-nosnippet>192</a>            .<span class="kw">await
+<a href=#193 id=193 data-nosnippet>193</a>    </span>}
+<a href=#194 id=194 data-nosnippet>194</a>
+<a href=#195 id=195 data-nosnippet>195</a>    <span class="doccomment">/// Join the group a welcome is for.
+<a href=#196 id=196 data-nosnippet>196</a>    ///
+<a href=#197 id=197 data-nosnippet>197</a>    /// Returns [`Error::ConversationAlreadyExists`] if we already have it.
+<a href=#198 id=198 data-nosnippet>198</a>    </span><span class="kw">async fn </span>join_by_welcome(
+<a href=#199 id=199 data-nosnippet>199</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#200 id=200 data-nosnippet>200</a>        mls_provider: <span class="kw-2">&amp;</span>MlsProvider,
+<a href=#201 id=201 data-nosnippet>201</a>        join_builder: JoinBuilder&lt;<span class="lifetime">'_</span>, MlsProviderRef&lt;<span class="lifetime">'_</span>&gt;&gt;,
+<a href=#202 id=202 data-nosnippet>202</a>        configuration: ConversationConfiguration,
+<a href=#203 id=203 data-nosnippet>203</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;ConversationMut&gt; {
+<a href=#204 id=204 data-nosnippet>204</a>        <span class="kw">let </span>inner = <span class="self">self</span>.inner()<span class="question-mark">?</span>;
+<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">let </span>provider = mls_provider.with_transaction(inner.transaction());
+<a href=#206 id=206 data-nosnippet>206</a>
+<a href=#207 id=207 data-nosnippet>207</a>        <span class="comment">// openmls refuses to stage a welcome to a group it already has, without telling us which group. So we check
+<a href=#208 id=208 data-nosnippet>208</a>        // first, with the group id from the welcome's group info. That isn't verified yet, but staging only goes ahead
+<a href=#209 id=209 data-nosnippet>209</a>        // for the group this names.
+<a href=#210 id=210 data-nosnippet>210</a>        </span><span class="kw">let </span>id = ConversationId::from(
+<a href=#211 id=211 data-nosnippet>211</a>            join_builder
+<a href=#212 id=212 data-nosnippet>212</a>                .processed_welcome()
+<a href=#213 id=213 data-nosnippet>213</a>                .unverified_group_info()
+<a href=#214 id=214 data-nosnippet>214</a>                .group_id()
+<a href=#215 id=215 data-nosnippet>215</a>                .as_slice(),
+<a href=#216 id=216 data-nosnippet>216</a>        );
+<a href=#217 id=217 data-nosnippet>217</a>        <span class="kw">if </span><span class="self">self</span>.conversation_exists(<span class="kw-2">&amp;</span>id, <span class="prelude-val">None</span>).<span class="kw">await</span><span class="question-mark">? </span>{
+<a href=#218 id=218 data-nosnippet>218</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::ConversationAlreadyExists(id));
+<a href=#219 id=219 data-nosnippet>219</a>        }
+<a href=#220 id=220 data-nosnippet>220</a>
+<a href=#221 id=221 data-nosnippet>221</a>        <span class="kw">let </span>staged_welcome = join_builder
+<a href=#222 id=222 data-nosnippet>222</a>            .build()
+<a href=#223 id=223 data-nosnippet>223</a>            .map_err(OpenMlsError::wrap(<span class="string">"staging the welcome"</span>))
+<a href=#224 id=224 data-nosnippet>224</a>            .map_err(ConversationError::from)
+<a href=#225 id=225 data-nosnippet>225</a>            .map_err(RecursiveError::context(<span class="string">"creating mls group from welcome message"</span>))<span class="question-mark">?</span>;
+<a href=#226 id=226 data-nosnippet>226</a>
+<a href=#227 id=227 data-nosnippet>227</a>        validate_credentials(
+<a href=#228 id=228 data-nosnippet>228</a>            mls_provider.authentication_service(),
+<a href=#229 id=229 data-nosnippet>229</a>            <span class="kw-2">&amp;</span>staged_welcome
+<a href=#230 id=230 data-nosnippet>230</a>                .members()
+<a href=#231 id=231 data-nosnippet>231</a>                .map(|member| member.credential)
+<a href=#232 id=232 data-nosnippet>232</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#233 id=233 data-nosnippet>233</a>        )
+<a href=#234 id=234 data-nosnippet>234</a>        .<span class="kw">await
+<a href=#235 id=235 data-nosnippet>235</a>        </span>.map_err(RecursiveError::mls_credential(
+<a href=#236 id=236 data-nosnippet>236</a>            <span class="string">"checking the credentials of the group we're welcomed to"</span>,
+<a href=#237 id=237 data-nosnippet>237</a>        ))<span class="question-mark">?</span>;
+<a href=#238 id=238 data-nosnippet>238</a>
+<a href=#239 id=239 data-nosnippet>239</a>        <span class="kw">let </span>own_leaf = staged_welcome
+<a href=#240 id=240 data-nosnippet>240</a>            .own_leaf_node()
+<a href=#241 id=241 data-nosnippet>241</a>            .ok_or(ConversationError::MlsGroupInvalidState(
+<a href=#242 id=242 data-nosnippet>242</a>                <span class="string">"the group we were welcomed to has no leaf of ours"</span>,
+<a href=#243 id=243 data-nosnippet>243</a>            ))
+<a href=#244 id=244 data-nosnippet>244</a>            .map_err(RecursiveError::context(<span class="string">"finding our own leaf in the welcome"</span>))<span class="question-mark">?</span>;
+<a href=#245 id=245 data-nosnippet>245</a>        <span class="kw">let </span>credential =
+<a href=#246 id=246 data-nosnippet>246</a>            StoredCredentialPk::from_mls_credential(own_leaf.signature_key().as_slice(), own_leaf.credential())
+<a href=#247 id=247 data-nosnippet>247</a>                .map_err(KeystoreError::wrap(<span class="string">"computing the primary key of our credential"</span>))<span class="question-mark">?</span>;
+<a href=#248 id=248 data-nosnippet>248</a>
+<a href=#249 id=249 data-nosnippet>249</a>        <span class="comment">// Joining writes the group's row and its state. Bundle them, so a failed join leaves neither behind even if
+<a href=#250 id=250 data-nosnippet>250</a>        // the caller carries on with this transaction.
+<a href=#251 id=251 data-nosnippet>251</a>        </span>inner
+<a href=#252 id=252 data-nosnippet>252</a>            .with_savepoint(<span class="string">"join_by_welcome"</span>, <span class="kw">async </span>|| {
+<a href=#253 id=253 data-nosnippet>253</a>                <span class="self">self</span>.insert_group_row(<span class="kw-2">&amp;</span>id, <span class="kw-2">&amp;</span>credential, PendingStatus::Operational)<span class="question-mark">?</span>;
+<a href=#254 id=254 data-nosnippet>254</a>                <span class="kw">let </span>group = staged_welcome
+<a href=#255 id=255 data-nosnippet>255</a>                    .into_group(<span class="kw-2">&amp;</span>provider)
+<a href=#256 id=256 data-nosnippet>256</a>                    .map_err(OpenMlsError::wrap(<span class="string">"joining group from staged welcome"</span>))<span class="question-mark">?</span>;
+<a href=#257 id=257 data-nosnippet>257</a>                <span class="self">self</span>.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
+<a href=#258 id=258 data-nosnippet>258</a>                    .<span class="kw">await
+<a href=#259 id=259 data-nosnippet>259</a>            </span>})
+<a href=#260 id=260 data-nosnippet>260</a>            .<span class="kw">await
+<a href=#261 id=261 data-nosnippet>261</a>    </span>}
+<a href=#262 id=262 data-nosnippet>262</a>}
+<a href=#263 id=263 data-nosnippet>263</a>
+<a href=#264 id=264 data-nosnippet>264</a><span class="kw">fn </span>welcome_error(err: WelcomeError&lt;CryptoKeystoreError&gt;) -&gt; Error {
+<a href=#265 id=265 data-nosnippet>265</a>    <span class="kw">let </span>err = <span class="kw">if </span><span class="macro">matches!</span>(
+<a href=#266 id=266 data-nosnippet>266</a>        err,
+<a href=#267 id=267 data-nosnippet>267</a>        WelcomeError::NoMatchingKeyPackage | WelcomeError::NoMatchingEncryptionKey
+<a href=#268 id=268 data-nosnippet>268</a>    ) {
+<a href=#269 id=269 data-nosnippet>269</a>        ConversationError::OrphanWelcome
+<a href=#270 id=270 data-nosnippet>270</a>    } <span class="kw">else </span>{
+<a href=#271 id=271 data-nosnippet>271</a>        OpenMlsError::wrap(<span class="string">"group could not be created from welcome"</span>)(err).into()
+<a href=#272 id=272 data-nosnippet>272</a>    };
+<a href=#273 id=273 data-nosnippet>273</a>    RecursiveError::context(<span class="string">"creating mls group from welcome message"</span>)(err).into()
+<a href=#274 id=274 data-nosnippet>274</a>}
 </code></pre></div></section></main></body></html>
