@@ -5,6 +5,7 @@
 WASM_TARGET_DIR := $(abspath target/wasm)
 WASM_BUILD_ENV := CARGO_TARGET_DIR=$(WASM_TARGET_DIR)
 WASM_TARGET_TRIPLE := wasm32-unknown-unknown
+NODE_MODULES_DIR := $(JS_DIR)/node_modules
 BROWSER_OUT_DIR := $(TS_BROWSER_DIR)/dist
 TS_NATIVE_OUT_DIR := $(TS_NATIVE_DIR)/dist
 BROWSER_OUT := $(BROWSER_OUT_DIR)/corecrypto.d.ts $(BROWSER_OUT_DIR)/corecrypto.js $(BROWSER_OUT_DIR)/worker.js
@@ -50,7 +51,8 @@ ts-clean: ## Cleanup old TypeScript build outputs
 	@rm -rf $(BROWSER_OUT_DIR) $(TS_NATIVE_OUT_DIR) \
 	&& rm -rf $(BROWSER_GEN_DIR) \
 	&& rm -rf $(TS_NATIVE_GEN_DIR) \
-	&& rm -rf $(WASM_TARGET_DIR)
+	&& rm -rf $(WASM_TARGET_DIR) \
+	&& rm -rf $(NODE_MODULES_DIR)
 
 # The wasm build compiles a C shim (sqlite-wasm-rs), so it needs a clang whose WebAssembly
 # backend was compiled in. Apple clang's was not, which is why CI restores $(WASM_GEN) from an
