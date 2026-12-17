@@ -39,12 +39,13 @@ class PlatformHelpersImpl implements PlatformHelpers {
     async newDatabase(location?: string, key?: DatabaseKey) {
         key = key ?? (await helpers.newDatabaseKey());
 
+        const tmpdir = await fs.realpath(os.tmpdir());
         if (location === undefined) {
-            const prefix = path.join(os.tmpdir(), "cc-test-");
+            const prefix = path.join(tmpdir, "cc-test-");
             const folderPath = await fs.mkdtemp(prefix);
             location = path.join(folderPath, "keystore.db");
         } else {
-            assert(location.startsWith(os.tmpdir()));
+            assert(location.startsWith(tmpdir));
         }
 
         const database = await Database.open(location, key);
