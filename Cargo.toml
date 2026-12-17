@@ -87,10 +87,10 @@ typed-builder = "0.24.1"
 uniffi = "=0.32.2"
 url = "2.5"
 uuid = "1.23"
-x509-cert = "0.3"
+x509-cert = "0.3.2"
 zeroize = "1.8"
 
-certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "a70760a4913b15e2d95a752bcc3f13bd94b31b49", package = "certval", default-features = false, features = [
+certval = { git = "https://github.com/carl-wallace/rust-pki.git", rev = "ebc0a775c928b792a7cd8f3ff54cc1188435350f", package = "certval", default-features = false, features = [
   "eddsa",
   "revocation",
 ] }
