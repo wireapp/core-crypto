@@ -1,7 +1,5 @@
-use core_crypto_keystore::CryptoKeystoreError;
-
 use super::TransactionContextInner;
-use crate::{RecursiveError, mls::conversation::ConversationIdRef};
+use crate::{KeystoreError, RecursiveError, mls::conversation::ConversationIdRef};
 
 impl TransactionContextInner {
     /// Run `operation` inside a savepoint of this transaction.
@@ -16,12 +14,11 @@ impl TransactionContextInner {
         &self,
         savepoint_name: &str,
         operation: impl AsyncFnOnce() -> Result<T, E>,
-        map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
     ) -> Result<T, E>
     where
-        E: From<RecursiveError>,
+        E: From<RecursiveError> + From<KeystoreError>,
     {
-        self.with_savepoint_with_outcome_check(savepoint_name, operation, map_err, Result::is_ok)
+        self.with_savepoint_with_outcome_check(savepoint_name, operation, Result::is_ok)
             .await
     }
 
@@ -35,11 +32,10 @@ impl TransactionContextInner {
         &self,
         savepoint_name: &str,
         operation: impl AsyncFnOnce() -> Result<T, E>,
-        map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
         outcome_check: impl Fn(&Result<T, E>) -> bool,
     ) -> Result<T, E>
     where
-        E: From<RecursiveError>,
+        E: From<RecursiveError> + From<KeystoreError>,
     {
         let epoch_changes_before = self.pending_epoch_changes.lock().await.len();
         let touched_before = self.touched_conversations.lock().await.len();
@@ -47,7 +43,12 @@ impl TransactionContextInner {
         #[expect(clippy::disallowed_methods, reason = "this is the wrapper")]
         let result = self
             .transaction
-            .with_savepoint_with_outcome_check(savepoint_name, operation, map_err, &outcome_check)
+            .with_savepoint_with_outcome_check(
+                savepoint_name,
+                operation,
+                |context| Box::new(move |err| KeystoreError::wrap(context)(err).into()),
+                &outcome_check,
+            )
             .await;
 
         if !outcome_check(&result) {
