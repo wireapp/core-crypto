@@ -15,7 +15,7 @@ use crate::{Error, OpenMlsError, Result, mls_provider::CRYPTO};
 
 const WIRE_SERVER_IDENTITY: &str = "wire-server";
 
-/// A RFC 9420 External Sender
+/// An RFC 9420 External Sender
 ///
 /// This can be used to initialize a subconversation.
 #[derive(Debug, Clone, PartialEq, Eq, derive_more::From, derive_more::Into)]
