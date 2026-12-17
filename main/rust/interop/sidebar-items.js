@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["CIPHERSUITE_IN_USE","MLS_CONVERSATION_ID","ROUNDTRIP_MSG_COUNT"],"fn":["create_mls_clients","create_proteus_clients","main","run_mls_test","run_proteus_test","run_test","single_message"],"mod":["clients","util"]};
+window.SIDEBAR_ITEMS = {"constant":["CIPHERSUITE_AFTER_REINIT","CIPHERSUITE_IN_USE","MLS_CONVERSATION_ID","MLS_SUCCESSOR_CONVERSATION_ID","ROUNDTRIP_MSG_COUNT"],"fn":["create_mls_clients","create_proteus_clients","main","roundtrip_messages","run_mls_test","run_proteus_test","run_test","single_message"],"mod":["clients","util"]};
