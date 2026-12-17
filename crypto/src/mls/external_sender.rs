@@ -18,9 +18,7 @@ const WIRE_SERVER_IDENTITY: &str = "wire-server";
 /// A RFC 9420 External Sender
 ///
 /// This can be used to initialize a subconversation.
-#[derive(
-    Debug, Clone, PartialEq, Eq, derive_more::From, derive_more::Into, derive_more::Deref, derive_more::DerefMut,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, derive_more::From, derive_more::Into)]
 pub struct ExternalSender(pub(crate) MlsExternalSender);
 
 impl ExternalSender {
