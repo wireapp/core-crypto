@@ -75,7 +75,7 @@ impl TransactionContext {
                         .map_err(RecursiveError::context(
                             "sending commit bundle for external join commit",
                         ))
-                        .map_err(Into::into);
+                        .map_err(Error::from);
                     if let Err(outcome_err) = &outcome {
                         let mut err: &dyn std::error::Error = outcome_err;
                         let was_rejected = loop {
@@ -113,7 +113,7 @@ impl TransactionContext {
                         .merge_commit()
                         .await
                         .map_err(RecursiveError::context("merging pending commit"))
-                        .map_err(Into::into)
+                        .map_err(Error::from)
                 },
                 Error::savepoint,
             )
