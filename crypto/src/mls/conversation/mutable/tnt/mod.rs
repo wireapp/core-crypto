@@ -97,6 +97,15 @@ impl TntMessageBody {
         };
         ConversationIdRef::new(slice)
     }
+
+    /// The label used when signing a message with this body, and when verifying its signature.
+    fn label(&self) -> &'static str {
+        match self {
+            TntMessageBody::Transient(_) => TransientMessage::SIGN_LABEL,
+            TntMessageBody::Targeted(_) => TargetedMessage::SIGN_LABEL_PERSISTED,
+            TntMessageBody::TransientTargeted(_) => TargetedMessage::SIGN_LABEL_TRANSIENT,
+        }
+    }
 }
 
 #[derive(Clone, Copy, TlsSize, TlsDeserialize, TlsSerialize, derive_more::From, PartialEq, Eq)]
@@ -241,11 +250,7 @@ impl openmls::prelude::Signable for TntMessageTBS {
     }
 
     fn label(&self) -> &str {
-        match self.body {
-            TntMessageBody::Transient(_) => TransientMessage::SIGN_LABEL,
-            TntMessageBody::Targeted(_) => TargetedMessage::SIGN_LABEL_PERSISTED,
-            TntMessageBody::TransientTargeted(_) => TargetedMessage::SIGN_LABEL_TRANSIENT,
-        }
+        self.body.label()
     }
 }
 
@@ -290,11 +295,7 @@ impl openmls::prelude::Verifiable for TntMessage {
     }
 
     fn label(&self) -> &str {
-        match self.content.body {
-            TntMessageBody::Transient(_) => TransientMessage::SIGN_LABEL,
-            TntMessageBody::Targeted(_) => TargetedMessage::SIGN_LABEL_PERSISTED,
-            TntMessageBody::TransientTargeted(_) => TargetedMessage::SIGN_LABEL_TRANSIENT,
-        }
+        self.content.body.label()
     }
 }
 
