@@ -120,38 +120,12 @@ impl TransactionContext {
     }
 
     pub(crate) async fn mls_transport(&self) -> Result<Arc<dyn MlsTransport + 'static>> {
-        let inner = self.inner()?;
-        inner
-            .core_crypto
-            .mls
-            .read()
-            .await
-            .as_ref()
-            .map(|s| s.transport.clone())
-            .ok_or(
-                RecursiveError::context("Getting mls session from transaction context")(
-                    mls::session::Error::MlsNotInitialized,
-                )
-                .into(),
-            )
+        Ok(self.session().await?.transport.clone())
     }
 
     /// Clones the [MlsProvider].
     pub async fn mls_provider(&self) -> Result<MlsProvider> {
-        let inner = self.inner()?;
-        inner
-            .core_crypto
-            .mls
-            .read()
-            .await
-            .as_ref()
-            .map(|s| s.mls_provider.clone())
-            .ok_or(
-                RecursiveError::context("Getting mls session from transaction context")(
-                    mls::session::Error::MlsNotInitialized,
-                )
-                .into(),
-            )
+        Ok(self.session().await?.mls_provider.clone())
     }
 
     pub(crate) fn database(&self) -> Result<Arc<Database>> {
@@ -172,21 +146,7 @@ impl TransactionContext {
     }
 
     pub(crate) async fn mls_groups(&self) -> Result<MutexGuardArc<ConversationCache>> {
-        let inner = self.inner()?;
-        let cache = inner
-            .core_crypto
-            .mls
-            .read()
-            .await
-            .as_ref()
-            .map(|session| session.conversation_cache.clone())
-            .ok_or_else(|| {
-                RecursiveError::context("getting mls session from transaction context")(
-                    mls::session::Error::MlsNotInitialized,
-                )
-            })?;
-
-        Ok(cache.lock_arc().await)
+        Ok(self.session().await?.conversation_cache.lock_arc().await)
     }
 
     pub(crate) async fn queue_epoch_changed(&self, conversation_id: ConversationId, epoch: u64) -> Result<()> {
