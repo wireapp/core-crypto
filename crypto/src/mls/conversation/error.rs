@@ -59,3 +59,20 @@ pub enum Error {
     #[error(transparent)]
     Recursive(#[from] crate::RecursiveError),
 }
+
+impl Error {
+    /// Whether the delivery service rejected the message, according to this error or any of its sources.
+    ///
+    /// Any other transport error leaves open whether the delivery service accepted the message.
+    pub(crate) fn was_rejected_by_ds(mut err: &(dyn std::error::Error + 'static)) -> bool {
+        loop {
+            if matches!(err.downcast_ref(), Some(Self::MessageRejected { .. })) {
+                return true;
+            }
+            match err.source() {
+                Some(inner) => err = inner,
+                None => return false,
+            }
+        }
+    }
+}

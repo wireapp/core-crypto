@@ -63,9 +63,6 @@ impl TransactionContext {
                 // We want to rollback on exactly one outcome of sending the commit bundle: an explicit rejection.
                 // Everything else gets propagated, because it allows for the possibility that the DS received
                 // the commit bundle and then the response got lost.
-                //
-                // However, as we don't know ahead of time where in the error chain that rejection
-                // woudld be reported, we have to just walk the whole chain.
                 let outcome = transport
                     .send_commit_bundle(commit_bundle)
                     .await
@@ -74,24 +71,12 @@ impl TransactionContext {
                         "sending commit bundle for external join commit",
                     ))
                     .map_err(Error::from);
-                if let Err(outcome_err) = &outcome {
-                    let mut err: &dyn std::error::Error = outcome_err;
-                    let was_rejected = loop {
-                        if let Some(err) = err.downcast_ref()
-                            && matches!(err, mls::conversation::Error::MessageRejected { .. })
-                        {
-                            break true;
-                        }
-                        let Some(inner) = err.source() else {
-                            break false;
-                        };
-                        err = inner;
-                    };
-                    if was_rejected {
-                        // outcome is definitely an error in this branch, so this will never trigger,
-                        // but this map is necessary for the types to work out.
-                        return outcome.map(Ok);
-                    }
+                if let Err(outcome_err) = &outcome
+                    && mls::conversation::Error::was_rejected_by_ds(outcome_err)
+                {
+                    // outcome is definitely an error in this branch, so this will never trigger,
+                    // but this map is necessary for the types to work out.
+                    return outcome.map(Ok);
                 }
                 // We already checked if the outcome was a rejection, so now we can just Ok-wrap it
                 // so that nothing else causes a savepoint rollback. This ensures we have the capability
