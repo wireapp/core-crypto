@@ -30,8 +30,12 @@ impl ConversationMut {
         }
 
         if let Err(send_err) = self.send_commit(commit).await {
-            // on error, cleanup, but don't let that cleanup result override the outer result
-            if let Err(cleanup_error) = self.clear_pending_commit().await {
+            // If the delivery service may have accepted the commit, keep it pending: its commit for this epoch arrives
+            // later, and either matches ours and merges it, or replaces it. On a rejection, clean up, but don't let
+            // that cleanup result override the outer result.
+            if Error::was_rejected_by_ds(&send_err)
+                && let Err(cleanup_error) = self.clear_pending_commit().await
+            {
                 log::warn!(
                     cleanup_error:err;
                     "failed to clear the pending commit after the delivery service rejected it"
