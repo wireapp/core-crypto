@@ -27,7 +27,7 @@ jobs:
           rustflags: ''
       - uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
         with:
-          tool: cargo-deny@0.19
+          tool: cargo-deny
       - name: "check licenses / supply chain"
         run: |
           cargo deny --all-features check >> "$GITHUB_STEP_SUMMARY"
