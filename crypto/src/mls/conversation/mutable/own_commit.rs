@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use crate::{CredentialRef, RejectionReason, test_utils::*};
 
     // If there’s a pending commit & it matches the incoming commit: mark pending commit as accepted
@@ -260,5 +262,78 @@ mod tests {
             ));
         })
         .await
+    }
+
+    // The delivery service accepted Alice's commit, but she never got its response. She must still be able to merge the
+    // commit once the delivery service fans it out.
+    #[apply(all_cred_cipher)]
+    async fn own_commit_is_merged_after_a_lost_commit_response(case: TestContext) {
+        let [mut alice, bob] = case.sessions().await;
+        let conversation = case.create_conversation([&alice, &bob]).await;
+        let id = conversation.id().clone();
+        let transport = Arc::new(TransportWithLostCommitResponse::default());
+        alice.replace_transport(transport.clone()).await;
+
+        // An update commit has an update path, so openmls can't stage it as Alice's own without the pending commit.
+        let err = conversation.guard().await.update_key_material().await.unwrap_err();
+        assert!(innermost_source_matches!(
+            err,
+            crate::Error::ErrorDuringMlsTransport(message) if message == "commit response lost"
+        ));
+        let commit = transport.latest_commit().await.to_bytes().unwrap();
+
+        let outcome = conversation
+            .guard_of(&bob)
+            .await
+            .decrypt_message(&commit)
+            .await
+            .unwrap();
+        assert!(outcome.into_single_decrypted().is_commit());
+        let epoch = conversation.guard_of(&bob).await.epoch().await;
+        drop(conversation);
+
+        // Alice handles the send error and commits her transaction before receiving her own commit.
+        alice.commit_transaction().await;
+        let mut alice_conversation = alice.transaction.conversation(&id).await.unwrap();
+
+        let outcome = alice_conversation.decrypt_message(&commit).await.unwrap();
+        assert!(outcome.into_single_decrypted().is_commit());
+        assert_eq!(alice_conversation.epoch().await, epoch);
+        // This checks that Alice and Bob can talk to each other.
+        TestConversation::new_from_existing(&case, id, [&alice, &bob]).await;
+    }
+
+    // The delivery service may have accepted another member's commit for the epoch instead of Alice's, whose response
+    // she never got. That commit must replace hers.
+    #[apply(all_cred_cipher)]
+    async fn another_members_commit_replaces_own_commit_after_a_lost_commit_response(case: TestContext) {
+        let [mut alice, bob] = case.sessions().await;
+        let conversation = case.create_conversation([&alice, &bob]).await;
+        let id = conversation.id().clone();
+        alice
+            .replace_transport(Arc::new(TransportWithLostCommitResponse::default()))
+            .await;
+
+        conversation.guard().await.update_key_material().await.unwrap_err();
+
+        conversation.guard_of(&bob).await.update_key_material().await.unwrap();
+        let bobs_commit = bob.mls_transport().await.latest_commit().await.to_bytes().unwrap();
+        let epoch = conversation.guard_of(&bob).await.epoch().await;
+        drop(conversation);
+
+        // Alice handles the send error and commits her transaction before receiving Bob's commit.
+        alice.commit_transaction().await;
+        let mut alice_conversation = alice.transaction.conversation(&id).await.unwrap();
+        assert!(
+            alice_conversation.group().await.pending_commit().is_some(),
+            "a lost commit response must leave the commit pending"
+        );
+
+        let outcome = alice_conversation.decrypt_message(&bobs_commit).await.unwrap();
+        assert!(outcome.into_single_decrypted().is_commit());
+        assert_eq!(alice_conversation.epoch().await, epoch);
+        assert!(alice_conversation.group().await.pending_commit().is_none());
+        // This checks that Alice and Bob can talk to each other.
+        TestConversation::new_from_existing(&case, id, [&alice, &bob]).await;
     }
 }
