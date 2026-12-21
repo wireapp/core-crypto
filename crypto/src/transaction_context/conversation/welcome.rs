@@ -156,4 +156,39 @@ mod tests {
             })
         .await;
     }
+
+    #[apply(all_cred_cipher)]
+    async fn can_retry_joining_via_welcome_when_conversation_already_exists(case: TestContext) {
+        let [alice, bob] = case.sessions().await;
+        let commit = case.create_conversation([&alice]).await.invite([&bob]).await;
+        let conversation = commit.conversation();
+        let id = conversation.id().clone();
+        bob.transaction
+            .new_conversation(&id, case.credential_type, case.cfg.clone())
+            .await
+            .unwrap();
+
+        let before = bob.transaction.count_entities().await;
+        let welcome = conversation.transport().await.latest_welcome_message().await;
+        bob.transaction
+            .process_welcome_message(welcome.clone().into(), case.custom_cfg())
+            .await
+            .unwrap_err();
+
+        let after = bob.transaction.count_entities().await;
+        assert_eq!(after.key_package, before.key_package);
+        assert_eq!(after.hpke_private_key, before.hpke_private_key);
+        assert_eq!(after.encryption_keypair, before.encryption_keypair);
+
+        // The retained key material is enough to join once the local conversation is gone
+        bob.transaction.conversation(&id).await.unwrap().wipe().await.unwrap();
+        bob.transaction
+            .process_welcome_message(welcome.into(), case.custom_cfg())
+            .await
+            .unwrap();
+
+        let joined = bob.transaction.count_entities().await;
+        assert_eq!(joined.key_package, before.key_package - 1);
+        assert_eq!(joined.hpke_private_key, before.hpke_private_key - 1);
+    }
 }
