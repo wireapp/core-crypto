@@ -28,6 +28,9 @@
 - CC now checks the conversation ID of transient and targeted messages during decryption; non-matches are rejected.
 - The epoch observer now receives epoch change notifications in several cases for which those notifications were
   accidentally omitted in the past.
+- A commit is no longer discarded when sending it fails with an error other than `MessageRejected`, such as a timeout.
+  If the delivery service accepted it, the client merges it when it arrives, instead of falling behind the conversation.
+  This needs the transaction to be committed after the error.
 - The JVM, Android and KMP packages are now compiled with Kotlin 2.4. Projects using them need at least Kotlin 2.3 to
   read them.
 - We've removed the `exportDatabaseCopy` function from Android/iOS as no client was using it.
