@@ -533,8 +533,8 @@ use wire_e2e_identity::pki_env::hooks::{
 };
 
 /// Dummy struct for tests
-#[derive(Debug, Default)]
-pub struct DummyPkiEnvironmentHooks;
+#[derive(derive_more::Debug)]
+pub struct DummyPkiEnvironmentHooks(#[debug(skip)] pub Arc<RwLock<Option<X509TestChain>>>);
 
 #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
