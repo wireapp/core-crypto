@@ -55,6 +55,14 @@ impl KeystoreTransaction {
         // For `MlsCredential`, `id_raw()` is the `CLientId`.
         // For `MlsPendingMessage` it's the id of the group it belongs to.
         table.insert(entity.merge_key(), Zeroizing::new(serialized));
+
+        // Saving a record supersedes its removal earlier in this transaction. Only for records identified by
+        // their id alone: for others, like pending messages, the removal may cover more than this record.
+        if entity.merge_key() == entity.id_raw()
+            && let Ok(id) = EntityId::from_collection_name(E::COLLECTION_NAME, entity.id_raw())
+        {
+            self.deleted.write().await.retain(|deleted| *deleted != id);
+        }
         Ok(entity)
     }
 

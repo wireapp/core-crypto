@@ -17,6 +17,39 @@ mod tests {
         // just runs the setup and teardown, which creates the store and wipes it afterward.
     }
 
+    #[apply(all_storage_types)]
+    pub async fn saving_after_removing_in_the_same_transaction_keeps_the_record(context: KeystoreTestContext) {
+        use core_crypto_keystore::{connection::FetchFromDatabase as _, entities::MlsEncryptionKeyPair};
+
+        let store = context.store();
+        let keypair = |sk: &[u8]| MlsEncryptionKeyPair {
+            pk: b"public key".to_vec(),
+            sk: sk.to_vec(),
+        };
+        store.save(keypair(b"secret key 1")).await.unwrap();
+        store.commit_transaction().await.unwrap();
+
+        store.new_transaction().await.unwrap();
+        store.remove::<MlsEncryptionKeyPair, _>(b"public key").await.unwrap();
+        store.save(keypair(b"secret key 2")).await.unwrap();
+        let found = store
+            .find::<MlsEncryptionKeyPair>(b"public key")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.sk, b"secret key 2");
+        assert_eq!(store.count::<MlsEncryptionKeyPair>().await.unwrap(), 1);
+        store.commit_transaction().await.unwrap();
+
+        store.new_transaction().await.unwrap();
+        let found = store
+            .find::<MlsEncryptionKeyPair>(b"public key")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.sk, b"secret key 2");
+    }
+
     #[cfg(target_os = "ios")]
     #[cfg_attr(not(target_family = "wasm"), macro_rules_attribute::apply(smol_macros::test))]
     async fn can_preserve_wal_compat_for_ios() {
