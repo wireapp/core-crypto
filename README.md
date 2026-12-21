@@ -179,7 +179,6 @@ Install macOS rust targets:
 
 ```sh
 rustup target add aarch64-apple-darwin
-rustup target add x86_64-apple-darwin  # for make jvm-darwin-x86
 ```
 
 ### Linux<a name="linux"></a>

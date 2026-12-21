@@ -1,7 +1,7 @@
 name: Fetch the KMP package's libraries
 description: |
   Download the release libraries the KMP package ships into `target`, where `make kmp` and OxiKT
-  take them from: three Android ABIs and five JVM platforms, and on macOS also the Apple static
+  take them from: three Android ABIs and four JVM platforms, and on macOS also the Apple static
   libraries with their linker options. Also the unstripped host library the bindings are generated
   from.
 

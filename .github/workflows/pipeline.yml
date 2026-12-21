@@ -145,25 +145,6 @@ jobs:
 
   # Only shipped in the KMP package, see `make/kmp.mk`.
 
-  build-jvm-darwin-x86:
-    needs: artifact-generation
-    if: github.repository == 'wireapp/core-crypto'
-    runs-on: [self-hosted, core-crypto]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - uses: ./.github/actions/make/setup
-      - uses: ./.github/actions/make
-        with:
-          key: jvm-darwin-x86
-          make-rule: jvm-darwin-x86
-          target-path: target/x86_64-apple-darwin/release/libcore_crypto_ffi.dylib
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
-          uses-rust: true
-          rust-target: x86_64-apple-darwin
-          artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
-
   build-jvm-linux-arm:
     needs: artifact-generation
     runs-on: ubuntu-26.04-arm
@@ -281,7 +262,6 @@ jobs:
       - artifact-generation
       - ffi-library-linux
       - build-jvm-darwin
-      - build-jvm-darwin-x86
       - build-jvm-linux
       - build-jvm-linux-arm
       - build-jvm-windows
@@ -317,7 +297,6 @@ jobs:
       - ffi-library-macos
       - build-android
       - build-jvm-darwin
-      - build-jvm-darwin-x86
       - build-jvm-linux
       - build-jvm-linux-arm
       - build-jvm-windows
@@ -640,7 +619,6 @@ jobs:
       - bindings-ts-native-darwin
       - build-jvm-linux
       - build-jvm-darwin
-      - build-jvm-darwin-x86
       - build-jvm-linux-arm
       - build-jvm-windows
       - oxikt-bindgen

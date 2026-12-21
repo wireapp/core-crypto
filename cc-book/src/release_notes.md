@@ -42,8 +42,8 @@
 
 - Android projects need to compile against at least SDK 37 (`compileSdk = 37`), which the OxiKT runtime requires.
 
-- The JVM jar now contains the native library for aarch64 and x86_64 macOS, aarch64 and x86_64 Linux, and x86_64
-  Windows. Before, it only contained aarch64 macOS and x86_64 Linux.
+- The JVM jar now contains the native library for aarch64 macOS, aarch64 and x86_64 Linux, and x86_64 Windows. Before,
+  it only contained aarch64 macOS and x86_64 Linux.
 
 ### MLS
 

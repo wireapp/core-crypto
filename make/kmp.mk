@@ -4,18 +4,6 @@
 
 # JVM libraries that only the KMP package ships
 
-# darwin x86_64 build
-JVM_DARWIN_X86_LIB := target/x86_64-apple-darwin/$(RELEASE_MODE)/libcore_crypto_ffi.dylib
-jvm-darwin-x86-deps := $(RUST_SOURCES)
-$(JVM_DARWIN_X86_LIB): $(jvm-darwin-x86-deps)
-	cargo rustc --locked \
-	  --target x86_64-apple-darwin \
-	  --package core-crypto-ffi \
-	  --crate-type=cdylib \
-	  $(DARWIN_CARGO_BUILD_ARGS) -- $(RUST_STRIP_FLAGS)
-.PHONY: jvm-darwin-x86
-jvm-darwin-x86: $(JVM_DARWIN_X86_LIB) ## Build core-crypto-ffi for JVM on x86_64-apple-darwin (macOS only)
-
 # linux aarch64 build
 JVM_LINUX_ARM_LIB := target/aarch64-unknown-linux-gnu/$(RELEASE_MODE)/libcore_crypto_ffi.so
 jvm-linux-arm-deps := $(RUST_SOURCES)
@@ -77,7 +65,7 @@ $(foreach lib,$(KMP_APPLE_LIBS),$(eval $(call kmp-apple-files,$(lib)): $(lib) ;)
 
 KMP_SIMULATOR_FILES := $(call kmp-apple-files,$(IOS_SIMULATOR_ARM))
 
-KMP_JVM_RELEASE_LIBS := $(JVM_DARWIN_LIB) $(JVM_DARWIN_X86_LIB) $(JVM_LINUX_LIB) $(JVM_LINUX_ARM_LIB) $(JVM_WINDOWS_LIB)
+KMP_JVM_RELEASE_LIBS := $(JVM_DARWIN_LIB) $(JVM_LINUX_LIB) $(JVM_LINUX_ARM_LIB) $(JVM_WINDOWS_LIB)
 KMP_RELEASE_LIBS := $(KMP_JVM_RELEASE_LIBS) $(ANDROID_ARMv7) $(ANDROID_ARMv8) $(ANDROID_X86)
 KMP_LIBS := $(if $(RELEASE),$(KMP_RELEASE_LIBS),$(JVM_LIB) $(ANDROID_TEST_LIB)) \
 	$(if $(filter Darwin,$(UNAME_S)),$(foreach lib,$(IOS_DEVICE) $(JVM_DARWIN_LIB),$(call kmp-apple-files,$(lib))) \
