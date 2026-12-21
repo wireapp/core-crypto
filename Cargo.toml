@@ -63,7 +63,7 @@ futures-util = "0.3"
 hex = "0.4"
 idb = { version = "0.6", git = "https://github.com/wireapp/idb.git", rev = "d400d8d35c3899da85d08c07a358eaf8d2bcbbae" }
 js-sys = "0.3"
-itertools = "0.15"
+itertools = "0.16"
 log = { version = "0.4", features = ["kv_serde"] }
 log-reload = "0.1.3"
 macro_rules_attribute = "0.2"
