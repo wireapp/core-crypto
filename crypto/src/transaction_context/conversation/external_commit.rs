@@ -245,33 +245,6 @@ mod tests {
         HistorySecret, MlsTransport, RejectionReason, TransportData, test_utils::*, transaction_context::Error,
     };
 
-    #[derive(Debug, Default)]
-    struct TransportWithLostCommitResponse {
-        sent_bundle: Mutex<Option<CommitBundle>>,
-    }
-
-    #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
-    #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
-    impl MlsTransport for TransportWithLostCommitResponse {
-        async fn send_commit_bundle(&self, commit_bundle: CommitBundle) -> crate::Result<()> {
-            let replaced = self.sent_bundle.lock().await.replace(commit_bundle);
-            assert!(replaced.is_none(), "this provider only tests sending a single bundle");
-            Err(crate::Error::ErrorDuringMlsTransport("commit response lost".into()))
-        }
-
-        async fn prepare_for_transport(&self, _secret: &HistorySecret) -> crate::Result<TransportData> {
-            unreachable!("this test transport only sends commits")
-        }
-    }
-
-    #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
-    #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
-    impl MlsTransportTestExt for TransportWithLostCommitResponse {
-        async fn latest_commit_bundle(&self) -> CommitBundle {
-            self.sent_bundle.lock().await.clone().expect("a commit was sent")
-        }
-    }
-
     #[macro_rules_attribute::apply(smol_macros::test)]
     async fn external_join_can_complete_after_a_lost_commit_response() {
         let case = TestContext::default();
