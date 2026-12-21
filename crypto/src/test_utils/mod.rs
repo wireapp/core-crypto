@@ -17,6 +17,7 @@ pub mod proteus_utils;
 use std::sync::Arc;
 
 use async_lock::RwLock;
+use der::Encode as _;
 use openmls::framing::MlsMessageOut;
 pub use openmls_traits::types::SignatureScheme;
 use uuid::Uuid;
@@ -542,10 +543,32 @@ impl PkiEnvironmentHooks for DummyPkiEnvironmentHooks {
     async fn http_request(
         &self,
         _method: HttpMethod,
-        _url: String,
+        url: String,
         _headers: Vec<HttpHeader>,
         _body: Vec<u8>,
     ) -> Result<HttpResponse, PkiEnvironmentHooksError> {
+        if url.ends_with(".crl.der") {
+            // Check if the URL points to a CRL issuing distribution point that was
+            // registered with the test chain.
+            let guard = self.0.read().await;
+            if let Some(chain) = guard.as_ref()
+                && let Some(der) = chain.crls.get(&url)
+            {
+                let der = der.to_der().unwrap();
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: vec![],
+                    body: der,
+                });
+            }
+            // We could not find the CRL, return HTTP 503 Service Unavailable
+            // to exercise HTTP response error handling.
+            return Ok(HttpResponse {
+                status: 503,
+                headers: vec![],
+                body: vec![],
+            });
+        }
         Ok(HttpResponse {
             status: 200,
             headers: vec![],
