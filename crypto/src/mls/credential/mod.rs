@@ -569,7 +569,7 @@ mod tests {
 
         let crl = intermediate
             .pki_keypair
-            .revoke_certs(&intermediate.certificate, vec![serial.as_bytes().to_vec()])
+            .revoke_certs(intermediate, vec![serial.as_bytes().to_vec()])
             .unwrap();
         let pki_env = alice
             .session
@@ -580,7 +580,7 @@ mod tests {
             .pki_env()
             .await
             .unwrap();
-        let dp = &intermediate.crl_dps[0];
+        let dp = intermediate.crl_dp.as_ref().unwrap();
 
         let inner = alice.transaction.inner().unwrap();
         pki_env
@@ -602,7 +602,7 @@ mod tests {
         let serial = cert.tbs_certificate().serial_number();
         let crl = intermediate
             .pki_keypair
-            .revoke_certs(&intermediate.certificate, vec![serial.as_bytes().to_vec()])
+            .revoke_certs(intermediate, vec![serial.as_bytes().to_vec()])
             .unwrap();
         let pki_env = alice
             .session
@@ -616,7 +616,11 @@ mod tests {
 
         let inner = alice.transaction.inner().unwrap();
         pki_env
-            .save_crl(inner.transaction(), &intermediate.crl_dps[0], &crl.to_der().unwrap())
+            .save_crl(
+                inner.transaction(),
+                intermediate.crl_dp.as_ref().unwrap(),
+                &crl.to_der().unwrap(),
+            )
             .await
             .unwrap();
         drop(inner);

@@ -3,11 +3,17 @@ use std::{
     sync::atomic::{AtomicU16, Ordering},
 };
 
+use der::asn1::Ia5String;
 use ecdsa::SignatureEncoding as _;
 use openmls_traits::types::SignatureScheme;
 use spki::{SignatureAlgorithmIdentifier, der::referenced::RefToOwned};
 use x509_cert::{
     builder::{Builder as _, CertificateBuilder, profile::BuilderProfile},
+    ext::pkix::{
+        CrlDistributionPoints,
+        crl::{IssuingDistributionPoint, dp::DistributionPoint},
+        name::{DistributionPointName, GeneralName},
+    },
     name::Name,
     time::Validity,
 };
@@ -75,7 +81,7 @@ pub struct CertificateGenerationArgs<'a> {
     pub common_name: Option<&'a str>,
     pub alternative_names: Option<&'a [&'a str]>,
     pub domain: Option<&'a str>,
-    pub crl_dps: Option<&'a [&'a str]>,
+    pub crl_dps: Option<Vec<String>>,
     pub signer: Option<&'a PkiKeypair>,
     pub is_ca: bool,
     pub is_root: bool,
@@ -122,22 +128,22 @@ fn add_crl_distribution_points<P: BuilderProfile>(
     builder: &mut CertificateBuilder<P>,
     args: &CertificateGenerationArgs,
 ) -> Result<(), ()> {
-    if let Some(crl_dps) = args.crl_dps {
+    if let Some(ref crl_dps) = args.crl_dps {
         let mut crl_distribution_points = vec![];
         for dp in crl_dps {
-            crl_distribution_points.push(x509_cert::ext::pkix::crl::dp::DistributionPoint {
-                distribution_point: Some(x509_cert::ext::pkix::name::DistributionPointName::FullName(vec![
-                    x509_cert::ext::pkix::name::GeneralName::UniformResourceIdentifier(
-                        dp.to_string().try_into().map_err(|_| ())?,
-                    ),
+            crl_distribution_points.push(DistributionPoint {
+                distribution_point: Some(DistributionPointName::FullName(vec![
+                    GeneralName::UniformResourceIdentifier(dp.to_string().try_into().unwrap()),
                 ])),
                 crl_issuer: None,
                 reasons: None,
             });
         }
-        builder
-            .add_extension(&x509_cert::ext::pkix::CrlDistributionPoints(crl_distribution_points))
-            .map_err(|_| ())?;
+        if !crl_distribution_points.is_empty() {
+            builder
+                .add_extension(&CrlDistributionPoints(crl_distribution_points))
+                .unwrap();
+        }
     }
     Ok(())
 }
@@ -396,7 +402,7 @@ impl PkiKeypair {
 
     pub fn revoke_certs(
         &self,
-        issuer_cert: &x509_cert::Certificate,
+        issuer: &super::X509Certificate,
         revoked_cert_serial_numbers: Vec<Vec<u8>>,
     ) -> Result<x509_cert::crl::CertificateList, ()> {
         let signature_algorithm = self.signature_algorithm();
@@ -417,14 +423,28 @@ impl PkiKeypair {
             .collect();
 
         let mut crl_extensions = x509_cert::ext::Extensions::new();
-        let issuer_name = issuer_cert.tbs_certificate().subject();
+        let issuer_name = issuer.certificate.tbs_certificate().subject();
         let crl_number = x509_cert::ext::pkix::CrlNumber::try_from(allocate_crl_number()).unwrap();
         crl_extensions.push(crl_number.to_extension(issuer_name, &crl_extensions).unwrap());
+
+        let issuer_crl_dp = issuer.crl_dp.as_ref().unwrap();
+        let uri = Ia5String::new(issuer_crl_dp).unwrap();
+
+        let dp_name = DistributionPointName::FullName(vec![GeneralName::UniformResourceIdentifier(uri)]);
+        let issuing_dp = IssuingDistributionPoint {
+            distribution_point: Some(dp_name),
+            only_contains_user_certs: false,
+            only_contains_ca_certs: false,
+            only_some_reasons: None,
+            only_contains_attribute_certs: false,
+            indirect_crl: false,
+        };
+        crl_extensions.push(issuing_dp.to_extension(issuer_name, &crl_extensions).unwrap());
 
         let tbs_cert_list = x509_cert::crl::TbsCertList {
             version: x509_cert::Version::V3,
             signature: signature_algorithm.ref_to_owned(),
-            issuer: issuer_cert.tbs_certificate().subject().clone(),
+            issuer: issuer.certificate.tbs_certificate().subject().clone(),
             this_update: now,
             next_update: None,
             revoked_certificates: Some(revoked_certificates),

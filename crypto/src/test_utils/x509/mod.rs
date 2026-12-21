@@ -42,14 +42,14 @@ impl Default for CertificateParams {
 }
 
 impl CertificateParams {
-    fn get_crl_dp(&self) -> String {
+    fn get_crl_dp(&self, type_: &str) -> String {
         let crl_domain = if let Some(domain) = self.domain.as_deref() {
             domain
         } else {
             DEFAULT_CRL_DOMAIN
         };
 
-        format!("http://{crl_domain}/crl.der")
+        format!("http://{crl_domain}/{type_}.crl.der")
     }
 }
 
@@ -227,14 +227,16 @@ impl X509TestChain {
             })
             .collect();
 
-        let local_crl_dp = local_intermediate.crl_dps.first().unwrap().clone();
+        if !revoked_serial_numbers.is_empty() {
+            let local_crl_dp = local_intermediate.crl_dp.as_ref().unwrap().clone();
 
-        let crl = local_intermediate
-            .pki_keypair
-            .revoke_certs(&local_intermediate.certificate, revoked_serial_numbers)
-            .unwrap();
+            let crl = local_intermediate
+                .pki_keypair
+                .revoke_certs(&local_intermediate, revoked_serial_numbers)
+                .unwrap();
 
-        crls.insert(local_crl_dp, crl);
+            crls.insert(local_crl_dp, crl);
+        }
 
         Self {
             trust_anchor,
@@ -328,14 +330,15 @@ pub struct X509Certificate {
     #[debug("<elided>")]
     pub certificate: x509_cert::Certificate,
     pub cert_type: X509CertificateType,
-    pub crl_dps: Vec<String>,
+    /// CRL distribution point if this is a root or intermediate CA, otherwise None.
+    pub crl_dp: Option<String>,
 }
 
 impl X509Certificate {
     pub fn create_root_cert_ta(params: CertificateParams, signature_scheme: SignatureScheme) -> Self {
         let serial = u16::from_le_bytes(CRYPTO.random_array().unwrap());
 
-        let crl_dps = vec![params.get_crl_dp()];
+        let crl_dp = params.get_crl_dp("root");
         let pki_keypair = params.cert_keypair.unwrap_or_else(|| {
             let (sk, _) = CRYPTO.signature_key_gen(signature_scheme).unwrap();
             PkiKeypair::new(signature_scheme, sk).unwrap()
@@ -364,7 +367,7 @@ impl X509Certificate {
             signature_scheme,
             certificate,
             cert_type: X509CertificateType::Root,
-            crl_dps,
+            crl_dp: Some(crl_dp),
         }
     }
 
@@ -373,7 +376,8 @@ impl X509Certificate {
 
         let serial = u16::from_le_bytes(CRYPTO.random_array().unwrap());
 
-        let crl_dps = vec![params.get_crl_dp()];
+        let issuer_crl_dp = params.get_crl_dp("root");
+        let crl_dp = params.get_crl_dp("intermediate");
         let pki_keypair = params.cert_keypair.unwrap_or_else(|| {
             let (sk, _) = CRYPTO.signature_key_gen(signature_scheme).unwrap();
             PkiKeypair::new(signature_scheme, sk).unwrap()
@@ -392,7 +396,7 @@ impl X509Certificate {
                 common_name: params.common_name.as_deref(),
                 domain: params.domain.as_deref(),
                 alternative_names: None,
-                crl_dps: None,
+                crl_dps: Some(vec![issuer_crl_dp]),
                 signer: Some(&self.pki_keypair),
                 is_ca: true,
                 is_root: false,
@@ -404,7 +408,7 @@ impl X509Certificate {
             signature_scheme,
             certificate,
             cert_type: X509CertificateType::IntermediateCA,
-            crl_dps,
+            crl_dp: Some(crl_dp),
         }
     }
 
@@ -436,7 +440,7 @@ impl X509Certificate {
         let signature_scheme = self.signature_scheme;
         let serial = u64::from_le_bytes(CRYPTO.random_array().unwrap());
 
-        let crl_dps = vec![params.get_crl_dp()];
+        let issuer_crl_dp = params.get_crl_dp("intermediate");
         let pki_keypair = params.cert_keypair.unwrap_or_else(|| {
             let (sk, _) = CRYPTO.signature_key_gen(signature_scheme).unwrap();
             PkiKeypair::new(signature_scheme, sk).unwrap()
@@ -476,7 +480,7 @@ impl X509Certificate {
                 common_name: params.common_name.as_deref(),
                 domain: params.domain.as_deref(),
                 alternative_names: Some(&alternative_names_ref),
-                crl_dps: None,
+                crl_dps: Some(vec![issuer_crl_dp]),
                 signer: Some(&self.pki_keypair),
                 is_ca: false,
                 is_root: false,
@@ -488,7 +492,7 @@ impl X509Certificate {
             signature_scheme,
             certificate,
             cert_type: X509CertificateType::EndIdentity,
-            crl_dps,
+            crl_dp: None,
         }
     }
 }
