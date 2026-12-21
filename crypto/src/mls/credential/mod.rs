@@ -588,7 +588,10 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(alice.transaction.check_credentials().await.is_err());
+        std::assert_matches!(
+            alice.transaction.check_credentials().await,
+            Err(crate::transaction_context::Error::InvalidCredentials(_))
+        );
     }
 
     #[macro_rules_attribute::apply(smol_macros::test)]
