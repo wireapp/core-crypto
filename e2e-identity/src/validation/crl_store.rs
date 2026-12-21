@@ -7,7 +7,12 @@ use certval::{
     CrlInfo, CrlScope, CrlSource, ExtensionProcessing, PDVCertificate, PDVExtension, get_crl_info, name_to_string,
 };
 use const_oid::db::rfc5912::ID_CE_AUTHORITY_KEY_IDENTIFIER;
-use x509_cert::{certificate::Raw, crl::CertificateList, der::Encode};
+use x509_cert::{
+    certificate::Raw,
+    crl::CertificateList,
+    der::{Decode as _, Encode as _},
+    ext::pkix::IssuingDistributionPoint,
+};
 
 use super::misc::get_dps_from_cert;
 
@@ -36,10 +41,17 @@ impl TryFrom<&[CertificateList<Raw>]> for CrlStore {
     }
 }
 
+fn get_crl_distribution_point_der(info: &CrlInfo) -> Option<Vec<u8>> {
+    info.idp_blob
+        .as_deref()
+        .and_then(|blob| IssuingDistributionPoint::from_der(blob).ok())
+        .and_then(|idp| idp.distribution_point.to_der().ok())
+}
+
 impl CrlStore {
     /// Update maps that are used when searching for CRLs matching a given certificate.
     fn populate_maps(&self, index: usize, info: &CrlInfo) {
-        if let Some(dp) = info.idp_blob.clone() {
+        if let Some(dp) = get_crl_distribution_point_der(info) {
             self.dps
                 .lock()
                 .expect("not poisoned")
