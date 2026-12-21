@@ -16,7 +16,7 @@ pub mod proteus_utils;
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, RwLock};
+use async_lock::RwLock;
 use openmls::framing::MlsMessageOut;
 pub use openmls_traits::types::SignatureScheme;
 use uuid::Uuid;
@@ -498,16 +498,19 @@ impl MlsTransportTestExt for CoreCryptoTransportAbortProvider {
     }
 }
 
+/// Delivers a single commit bundle, then fails as if the delivery service's response was lost.
+///
+/// The failure is not a rejection, so the caller can't tell whether the delivery service accepted the commit.
 #[derive(Debug, Default)]
 pub struct TransportWithLostCommitResponse {
-    sent_bundle: Mutex<Option<CommitBundle>>,
+    sent_bundle: RwLock<Option<CommitBundle>>,
 }
 
 #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransport for TransportWithLostCommitResponse {
     async fn send_commit_bundle(&self, commit_bundle: CommitBundle) -> crate::Result<()> {
-        let replaced = self.sent_bundle.lock().await.replace(commit_bundle);
+        let replaced = self.sent_bundle.write().await.replace(commit_bundle);
         assert!(replaced.is_none(), "this provider only tests sending a single bundle");
         Err(crate::Error::ErrorDuringMlsTransport("commit response lost".into()))
     }
@@ -521,7 +524,7 @@ impl MlsTransport for TransportWithLostCommitResponse {
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransportTestExt for TransportWithLostCommitResponse {
     async fn latest_commit_bundle(&self) -> CommitBundle {
-        self.sent_bundle.lock().await.clone().expect("a commit was sent")
+        self.sent_bundle.read().await.clone().expect("a commit was sent")
     }
 }
 
