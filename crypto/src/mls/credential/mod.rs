@@ -624,7 +624,8 @@ mod tests {
         assert!(pki_env.validate_cert(cert).await.is_err());
         alice.transaction.finish().await.unwrap();
 
-        let restored = PkiEnvironment::new(Arc::new(DummyPkiEnvironmentHooks), pki_env.database_arc())
+        let chain = case.chain.clone();
+        let restored = PkiEnvironment::new(Arc::new(DummyPkiEnvironmentHooks(chain)), pki_env.database_arc())
             .await
             .unwrap();
         let result = restored.validate_cert(cert).await;

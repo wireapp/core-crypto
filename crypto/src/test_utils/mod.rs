@@ -129,7 +129,7 @@ impl SessionContext {
         let maybe_chain = context.chain.read().await.clone();
         if let Some(chain) = maybe_chain.as_ref() {
             // Setup the X509 PKI environment
-            let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks);
+            let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks(context.chain.clone()));
             let pki_env = PkiEnvironment::new(dummy_hooks, db.clone())
                 .await
                 .expect("Constructing pki environment");
@@ -169,7 +169,7 @@ impl SessionContext {
         let maybe_chain = context.chain.read().await.clone();
         // Setup the X509 PKI environment
         if let Some(chain) = maybe_chain.as_ref() {
-            let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks);
+            let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks(context.chain.clone()));
             let pki_env = PkiEnvironment::new(dummy_hooks, core_crypto.database.clone())
                 .await
                 .expect("Constructing pki environment");

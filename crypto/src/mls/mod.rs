@@ -92,7 +92,7 @@ mod tests {
             let cc = CoreCrypto::new(db.clone());
             let context = cc.new_transaction().await.unwrap();
 
-            let hooks = Arc::new(DummyPkiEnvironmentHooks);
+            let hooks = Arc::new(DummyPkiEnvironmentHooks(case.chain.clone()));
             let pki_env = PkiEnvironment::new(hooks, db).await.expect("creating pki environment");
             cc.set_pki_environment(Some(Arc::new(pki_env))).await;
 
