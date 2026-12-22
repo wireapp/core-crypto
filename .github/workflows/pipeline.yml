@@ -171,8 +171,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: ./.github/actions/make/setup
-      - name: install mingw-w64
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
       - uses: ./.github/actions/make
         with:
           key: jvm-windows
@@ -181,6 +179,7 @@ jobs:
           gh-token: ${{ secrets.GITHUB_TOKEN }}
           uses-rust: true
           rust-target: x86_64-pc-windows-gnu
+          uses-mingw: true
           artifact-generation: ${{ needs.artifact-generation.outputs.generation }}
 
   oxikt-bindgen:

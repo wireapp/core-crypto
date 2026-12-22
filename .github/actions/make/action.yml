@@ -40,6 +40,9 @@ inputs:
   uses-jazzy:
     description: Whether to run setup-jazzy if no artifact was found
     required: false
+  uses-mingw:
+    description: Whether to install mingw-w64 (on Ubuntu) if no artifact was found
+    required: false
   artifact-generation:
     description: suffix for artifact names that allows us to easily invalidate artifacts
     required: true
@@ -148,6 +151,11 @@ runs:
     - name: setup-jazzy
       if: steps.download.outputs.found != 'true' && inputs.uses-jazzy == 'true'
       uses: ./.github/actions/setup-jazzy
+
+    - name: install mingw-w64
+      if: steps.download.outputs.found != 'true' && inputs.uses-mingw == 'true'
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      shell: bash -euo pipefail {0}
 
     - name: Run make ${{ inputs.make-rule }} if needed
       if: steps.download.outputs.found != 'true' || inputs.always-run == 'true'
