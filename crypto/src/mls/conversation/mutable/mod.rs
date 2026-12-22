@@ -22,7 +22,7 @@ use super::{Error, Result};
 use crate::{
     GroupInfoBundle, MlsProvider, MlsTransport, RecursiveError, Session,
     mls::{conversation::Conversation, credential::Credential},
-    transaction_context::TransactionContext,
+    transaction_context::{TransactionContext, inner_guard::InnerGuard},
 };
 
 /// A mutable view of an MLS conversation.
@@ -34,11 +34,15 @@ use crate::{
 /// More generally, the conversation guard gives us convenient mutable accesses to a single
 /// conversation. This in turn means that we don't have to duplicate the entire
 /// conversation API on `TransactionContext`.
+///
+/// Finishing the transaction waits until this is dropped.
 #[derive(Debug, derive_more::Constructor, derive_more::Deref)]
 pub struct ConversationMut {
     #[deref(forward)]
     inner: Arc<Conversation>,
     tx_context: TransactionContext,
+    /// Most operations on a conversation use the transaction several times, and some send something in between.
+    _running_operation: InnerGuard,
 }
 
 impl ConversationMut {

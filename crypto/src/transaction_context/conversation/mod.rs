@@ -48,7 +48,7 @@ impl TransactionContext {
             .await
             .map_err(RecursiveError::context("fetching conversation from mls groups by id"))?
             .ok_or_else(|| Error::ConversationNotFound(id.to_owned()))?;
-        Ok(ConversationMut::new(conversation, self.clone()))
+        Ok(ConversationMut::new(conversation, self.clone(), inner))
     }
 
     /// Acquire a conversation guard.

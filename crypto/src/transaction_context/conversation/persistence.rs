@@ -58,7 +58,7 @@ impl TransactionContext {
 
         context_inner.conversation_touched(conversation.id()).await;
         let inner = group_store.insert(conversation);
-        let conversation = ConversationMut::new(inner, self.clone());
+        let conversation = ConversationMut::new(inner, self.clone(), context_inner);
 
         if pending_status == PendingStatus::Operational {
             // this place is a convergence point where every path to a new group gets saved,

@@ -25,7 +25,7 @@ mod credential;
 mod decrypt;
 pub mod e2e_identity;
 mod error;
-mod inner_guard;
+pub(crate) mod inner_guard;
 pub mod key_package;
 #[cfg(feature = "proteus")]
 pub mod proteus;
@@ -166,7 +166,10 @@ impl TransactionContext {
     /// the keystore. After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
     ///
-    /// Waits for operations which are still running on this transaction.
+    /// Waits for operations which are still running on this transaction. They include every [`ConversationMut`],
+    /// so drop those first.
+    ///
+    /// [`ConversationMut`]: crate::mls::conversation::ConversationMut
     pub async fn finish(&self) -> Result<()> {
         let inner = self.take_unused_inner().await?;
         let TransactionContextInner {

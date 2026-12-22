@@ -591,7 +591,8 @@ mod tests {
 
         let second = {
             let loaded = session.conversation_cache.lock().await.insert(loaded);
-            let mut loaded = ConversationMut::new(loaded, alice.transaction.clone());
+            let mut loaded =
+                ConversationMut::new(loaded, alice.transaction.clone(), alice.transaction.inner().unwrap());
             loaded.encrypt_message(b"ordinary MLS message").await.unwrap();
             assert_eq!(loaded.epoch().await, epoch);
 
