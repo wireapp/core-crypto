@@ -15,7 +15,7 @@ impl TransactionContext {
     pub(crate) fn add_credential_without_clientid_check(&self, mut credential: Credential) -> Result<Arc<Credential>> {
         let inner = self.inner()?;
         let _credential_ref = credential
-            .save(&inner.transaction)
+            .save(inner.transaction())
             .map_err(RecursiveError::context("saving credential"))?;
 
         Ok(Arc::new(credential))
@@ -51,7 +51,7 @@ impl TransactionContext {
 
         let inner = self.inner()?;
 
-        let removed = credential_ref.delete(&inner.transaction).map_err(|err| -> Error {
+        let removed = credential_ref.delete(inner.transaction()).map_err(|err| -> Error {
             let crate::KeystoreError { source, .. } = &err;
             let Some(core_crypto_keystore::CryptoKeystoreError::DbError(rusqlite_err)) = source.downcast_ref() else {
                 return err.into();

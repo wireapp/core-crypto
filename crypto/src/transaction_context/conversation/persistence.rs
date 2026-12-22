@@ -43,7 +43,7 @@ impl TransactionContext {
 
         let context_inner = self.inner()?;
         group_state
-            .persist(&context_inner.transaction)
+            .persist(context_inner.transaction())
             .await
             .map_err(RecursiveError::context("persisting group state for new group"))?;
 

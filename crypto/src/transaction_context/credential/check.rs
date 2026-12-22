@@ -23,7 +23,7 @@ impl TransactionContext {
         let inner = self.inner()?;
         let env = self.pki_environment().await?;
 
-        let credentials = Credential::get_all(&inner.transaction)
+        let credentials = Credential::get_all(inner.transaction())
             .await
             .map_err(RecursiveError::context("getting all credentials"))?;
         let trust_anchors = env.get_trust_anchors().await;
@@ -44,7 +44,7 @@ impl TransactionContext {
 
         // store fresh CRLs
         for (crl_uri, crl) in crls {
-            env.save_crl(&inner.transaction, &crl_uri, &crl)
+            env.save_crl(inner.transaction(), &crl_uri, &crl)
                 .await
                 .map_err(RecursiveError::e2e_identity("saving CRL"))?;
         }
