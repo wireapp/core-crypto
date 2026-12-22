@@ -96,6 +96,11 @@ impl<T> Clone for UniqueWeak<T> {
 }
 
 impl<T> UniqueWeak<T> {
+    /// Whether the wrapped member still exists.
+    pub(crate) fn is_alive(&self) -> bool {
+        self.weak.strong_count() > 0
+    }
+
     /// Gain access to the wrapped member if it is available.
     ///
     /// Prefer [`Self::upgrade`] except where critical. You'll know if you have to have

@@ -10,14 +10,15 @@ use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
 use crate::{
-    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction, UniqueArc, transaction::TransactionConnection,
-    unique_arc::ArcWithReadGuard,
+    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction, UniqueArc,
+    transaction::TransactionConnection,
+    unique_arc::{ArcWithReadGuard, UniqueWeak},
 };
 
-/// A connection to the database: the in-flight transaction's, or the database's own.
+/// A connection to the database: reached through a transaction or directly.
 #[derive(derive_more::From)]
 pub(crate) enum ConnectionGuard<'a> {
-    Transaction(TransactionConnection),
+    Transaction(TransactionConnection<'a>),
     Database(MutexGuard<'a, Connection>),
     Borrowed(&'a Connection),
 }
@@ -85,38 +86,38 @@ impl Database {
 
     /// The connection on which to perform a database operation.
     ///
-    /// When a transaction is in flight this is the transaction's connection.
-    /// Otherwise it is the database's internal connection.
-    /// If SQLite rolled the transaction back by itself, this fails until its owner lets go of it.
+    /// There is only one connection, so when a transaction is in flight, this sees its uncommitted
+    /// writes. If SQLite rolled that transaction back by itself, this fails until its owner lets go of it.
     ///
     /// It is the caller's responsibility to ensure that mutating operations are only performed
     /// via a transaction!
     ///
     /// The returned type is deliberately `!Send` because it guards a synchronous lock;
     /// holding that lock across an await point would wedge the database.
+    ///
+    /// The lock is not reentrant: drop the guard before using or dropping a transaction on the
+    /// same thread.
     pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
-        let transaction = self.transaction.lock().clone();
-        if let Some(weak) = transaction
-            && let Some(wrapper) = weak.upgrade_without_type_erasure().await
-        {
-            Ok(TransactionConnection::shared(wrapper)?.into())
-        } else {
-            Ok(self.conn.lock().into())
-        }
+        self.check_conn(self.conn.lock())
     }
 
     /// The connection on which to perform a read, without waiting for a lock.
     ///
-    /// This picks the connection the same way [`Self::conn`] does. Where that would wait for a lock, this fails with
-    /// [`CryptoKeystoreError::Busy`] instead, for example while a transaction is being committed.
+    /// This is the same connection as [`Self::conn`]. Where that would wait for a lock, this fails with
+    /// [`CryptoKeystoreError::Busy`] instead.
     pub(crate) fn try_conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
-        let transaction = self.transaction.lock().clone();
-        if let Some(weak) = transaction
-            && let Some(wrapper) = weak.upgrade_sync_without_type_erasure()
-        {
-            return Ok(TransactionConnection::shared(wrapper)?.into());
+        self.check_conn(self.conn.try_lock().ok_or(CryptoKeystoreError::Busy)?)
+    }
+
+    fn check_conn<'a>(&self, conn: MutexGuard<'a, Connection>) -> CryptoKeystoreResult<ConnectionGuard<'a>> {
+        let transaction_exists = || {
+            let transaction = self.transaction.lock();
+            transaction.as_ref().is_some_and(UniqueWeak::is_alive)
+        };
+        if conn.is_autocommit() && transaction_exists() {
+            return Err(CryptoKeystoreError::UnexpectedRollback);
         }
-        self.conn.try_lock().map(Into::into).ok_or(CryptoKeystoreError::Busy)
+        Ok(conn.into())
     }
 
     /// Ensure a transaction exists, passing it to the operation.
