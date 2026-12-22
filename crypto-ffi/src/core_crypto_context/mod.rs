@@ -47,7 +47,7 @@ impl CoreCryptoContext {
     }
 
     /// Generates `len` random bytes from the cryptographically secure RNG.
-    pub async fn random_bytes(&self, len: u32) -> CoreCryptoResult<Vec<u8>> {
+    pub fn random_bytes(&self, len: u32) -> CoreCryptoResult<Vec<u8>> {
         self.inner.random_bytes(len as _).map_err(Into::into)
     }
 }

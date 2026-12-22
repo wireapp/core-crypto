@@ -125,9 +125,9 @@ final class WireCoreCryptoTests: XCTestCase {
         let credential = try Credential.basic(cipherSuite: cipherSuite, clientId: clientId)
 
         let pubkey1 = try await coreCrypto.transaction { ctx in
-            try await ctx.mlsInit(
+            try ctx.mlsInit(
                 clientId: clientId, transport: self.mockMlsTransport)
-            let credentialRef = try await ctx.addCredential(credential: credential)
+            let credentialRef = try ctx.addCredential(credential: credential)
             return credentialRef.publicKeyHash()
         }
 
@@ -136,7 +136,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         coreCrypto = try CoreCrypto(database: database)
         try await coreCrypto.transaction { ctx in
-            try await ctx.mlsInit(
+            try ctx.mlsInit(
                 clientId: clientId, transport: self.mockMlsTransport)
         }
         let pubkey2 = try await coreCrypto.getCredentials().first?.publicKeyHash()
@@ -178,7 +178,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let clientId = genClientId()
         let conversationId = ConversationId(bytes: Data("conversation1".utf8))
         let epoch = try await bob.transaction { ctx in
-            try await ctx.mlsInit(clientId: clientId, transport: self.mockMlsTransport)
+            try ctx.mlsInit(clientId: clientId, transport: self.mockMlsTransport)
             return try await ctx.conversationEpoch(conversationId: conversationId)
         }
         XCTAssertEqual(1, epoch)
@@ -231,7 +231,7 @@ final class WireCoreCryptoTests: XCTestCase {
         try await coreCrypto.transaction { context = $0 }
 
         await XCTAssertThrowsErrorAsync {
-            try await context?.mlsInit(
+            try context?.mlsInit(
                 clientId: aliceId,
                 transport: mockMlsTransport
             )
@@ -350,7 +350,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let pkiEnvironment = try await PkiEnvironment(
             hooks: longRunningCallbacks, database: database)
-        await coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
+        coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
         let acquisition = try X509CredentialAcquisition(
             pkiEnvironment: pkiEnvironment,
             config: X509CredentialAcquisitionConfiguration(
@@ -372,8 +372,8 @@ final class WireCoreCryptoTests: XCTestCase {
         )
 
         try await coreCrypto.transaction { context in
-            try await context.mlsInit(clientId: clientId, transport: longRunningCallbacks)
-            let credentialRef = try await context.addCredential(credential: credential)
+            try context.mlsInit(clientId: clientId, transport: longRunningCallbacks)
+            let credentialRef = try context.addCredential(credential: credential)
             try await context.createConversation(
                 conversationId: conversationId,
                 credentialRef: credentialRef,
@@ -524,7 +524,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let ref = try await alice.getCredentials().first!
         try await alice.transaction { ctx in
-            try await ctx.removeCredential(credentialRef: ref)
+            try ctx.removeCredential(credentialRef: ref)
         }
 
         let allCredentials = try await alice.getCredentials()
@@ -545,7 +545,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let credential2 = try Credential.basic(cipherSuite: cipherSuite2, clientId: clientId)
 
         try await alice.transaction { ctx in
-            _ = try await ctx.addCredential(credential: credential2)
+            _ = try ctx.addCredential(credential: credential2)
         }
 
         let results1 = try await alice.findCredentials(cipherSuite: cipherSuite1)
@@ -742,7 +742,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         // register the observer
         let epochRecorder = EpochRecorder()
-        try await coreCrypto.registerEpochObserver(epochObserver: epochRecorder)
+        try coreCrypto.registerEpochObserver(epochObserver: epochRecorder)
 
         // in another transaction, change the epoch
         try await coreCrypto.transaction { context in
@@ -776,7 +776,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         // register the observer
         let historyRecorder = HistoryRecorder()
-        try await coreCrypto.registerHistoryObserver(historyObserver: historyRecorder)
+        try coreCrypto.registerHistoryObserver(historyObserver: historyRecorder)
 
         // in another transaction, enable history sharing
         try await coreCrypto.transaction { ctx in
@@ -862,8 +862,8 @@ final class WireCoreCryptoTests: XCTestCase {
             ))
 
         try await alice.transaction { ctx in
-            let cref1 = try await ctx.addCredential(credential: credential1)
-            let cref2 = try await ctx.addCredential(credential: credential2)
+            let cref1 = try ctx.addCredential(credential: credential1)
+            let cref2 = try ctx.addCredential(credential: credential2)
 
             let keypackagesPerCredential = 2
             for cref in [cref1, cref2] {
@@ -889,12 +889,12 @@ final class WireCoreCryptoTests: XCTestCase {
         let pkiEnvironment = try await PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
         let coreCrypto = try CoreCrypto(database: database)
-        await coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
-        let pkiEnvironment2 = await coreCrypto.getPkiEnvironment()
+        coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
+        let pkiEnvironment2 = coreCrypto.getPkiEnvironment()
         XCTAssertNotNil(pkiEnvironment2)
 
-        await coreCrypto.setPkiEnvironment(pkiEnvironment: nil)
-        let pkiEnvironment3 = await coreCrypto.getPkiEnvironment()
+        coreCrypto.setPkiEnvironment(pkiEnvironment: nil)
+        let pkiEnvironment3 = coreCrypto.getPkiEnvironment()
         XCTAssertNil(pkiEnvironment3)
     }
 
@@ -905,7 +905,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem)
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem2)
-        let pems = try await pkiEnvironment.getTrustAnchors()
+        let pems = try pkiEnvironment.getTrustAnchors()
 
         XCTAssertEqual(pems.count, 2)
         XCTAssertEqual(pems[0], Self.testCaPem)
@@ -926,7 +926,7 @@ final class WireCoreCryptoTests: XCTestCase {
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem)
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem2)
         try await pkiEnvironment.removeTrustAnchor(fingerprint: fingerprintBytes)
-        let pems = try await pkiEnvironment.getTrustAnchors()
+        let pems = try pkiEnvironment.getTrustAnchors()
 
         XCTAssertEqual(pems.count, 1)
         XCTAssertEqual(pems[0], Self.testCaPem)
@@ -985,7 +985,7 @@ final class WireCoreCryptoTests: XCTestCase {
             options: CcInitOptions(
                 clientId: clientId, withPkiEnvironment: true
             ))
-        let pkiEnvironment = await coreCrypto.getPkiEnvironment()!
+        let pkiEnvironment = coreCrypto.getPkiEnvironment()!
 
         let credentialRef = try await coreCrypto.findCredentials(clientId: clientId).first!
 
@@ -1266,13 +1266,13 @@ final class WireCoreCryptoTests: XCTestCase {
                 hooks: MockPkiEnvironmentHooks(),
                 database: database
             )
-            await coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
+            coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
         }
 
         let clientId = options.clientId ?? genClientId()
 
         try await coreCrypto.transaction { ctx in
-            try await ctx.mlsInit(
+            try ctx.mlsInit(
                 clientId: clientId,
                 transport: self.mockMlsTransport
             )
@@ -1280,7 +1280,7 @@ final class WireCoreCryptoTests: XCTestCase {
             switch options.mode {
 
             case .withBasicCredential(let cipherSuite):
-                _ = try await ctx.addCredential(
+                _ = try ctx.addCredential(
                     credential: Credential.basic(
                         cipherSuite: cipherSuite,
                         clientId: clientId

@@ -363,7 +363,7 @@ impl PkiEnvironment {
     }
 
     /// Get all trust anchors as PEM-encoded certificates.
-    pub async fn get_trust_anchors(&self) -> CoreCryptoResult<Vec<String>> {
+    pub fn get_trust_anchors(&self) -> CoreCryptoResult<Vec<String>> {
         self.inner
             .get_trust_anchors()
             .iter()
@@ -413,7 +413,7 @@ pub async fn create_pki_environment(
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Set the PKI environment of the CoreCrypto instance.
-    pub async fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
+    pub fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
         #[cfg(feature = "cancellable-transactions")]
         let mut current = self.pki_environment.write();
         self.inner
@@ -427,7 +427,7 @@ impl CoreCryptoFfi {
     /// Get the PKI environment of the CoreCrypto instance.
     ///
     /// Returns null if it is not set.
-    pub async fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
+    pub fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
         #[cfg(feature = "cancellable-transactions")]
         {
             return self.pki_environment.read().clone();

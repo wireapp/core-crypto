@@ -223,13 +223,13 @@ mod tests {
     #[async_trait::async_trait]
     impl CoreCryptoCommand for Setup {
         async fn execute(&self, context: Arc<CoreCryptoContext>) -> CoreCryptoResult<()> {
-            context.mls_init(&self.client_id, Arc::new(AcceptingTransport)).await?;
+            context.mls_init(&self.client_id, Arc::new(AcceptingTransport))?;
 
             let credential = CryptoCredential::basic(
                 CryptoCipherSuite::from(cipher_suite_default()),
                 self.client_id.as_ref().as_ref().to_owned(),
             )?;
-            let credential_ref = context.add_credential(Arc::new(Credential::from(credential))).await?;
+            let credential_ref = context.add_credential(Arc::new(Credential::from(credential)))?;
 
             context
                 .create_conversation(&self.conversation_id, &credential_ref, None)
@@ -298,7 +298,6 @@ mod tests {
             .register_epoch_observer(Arc::new(ParkingEpochObserver {
                 release: release.clone(),
             }))
-            .await
             .unwrap();
 
         // A single-threaded executor polls these in order, so the interleaving is deterministic:

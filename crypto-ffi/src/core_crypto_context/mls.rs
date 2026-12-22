@@ -99,7 +99,7 @@ impl CoreCryptoContext {
     /// a supported or tested mode of operation.
     /// Calling it multiple times with varying parameters might succeed, but this is not a supported or tested mode of
     /// operation.
-    pub async fn mls_init(&self, client_id: &Arc<ClientId>, transport: Arc<dyn MlsTransport>) -> CoreCryptoResult<()> {
+    pub fn mls_init(&self, client_id: &Arc<ClientId>, transport: Arc<dyn MlsTransport>) -> CoreCryptoResult<()> {
         #[cfg(feature = "cancellable-transactions")]
         let transport = callback_shim(transport, self.cancellation_slot.clone());
         #[cfg(not(feature = "cancellable-transactions"))]
@@ -436,14 +436,14 @@ impl CoreCryptoContext {
     }
 
     /// Adds a `Credential` to this client.
-    pub async fn add_credential(&self, credential: Arc<Credential>) -> CoreCryptoResult<CredentialRef> {
+    pub fn add_credential(&self, credential: Arc<Credential>) -> CoreCryptoResult<CredentialRef> {
         let credential = std::sync::Arc::unwrap_or_clone(credential);
         let credential_ref = self.inner.add_credential(credential.0)?;
         Ok(credential_ref.into())
     }
 
     /// Removes a `Credential` from this client.
-    pub async fn remove_credential(&self, credential_ref: &Arc<CredentialRef>) -> CoreCryptoResult<()> {
+    pub fn remove_credential(&self, credential_ref: &Arc<CredentialRef>) -> CoreCryptoResult<()> {
         let credential_ref = credential_ref.as_ref();
         self.inner.remove_credential(&credential_ref.0)?;
         Ok(())
