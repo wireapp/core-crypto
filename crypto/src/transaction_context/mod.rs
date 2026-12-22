@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_lock::{Mutex, MutexGuardArc, RwLock};
 use core_crypto_keystore::{
-    CryptoKeystoreError, Database, UniqueArc,
+    CryptoKeystoreError, Database,
     entities::ConsumerData,
     traits::{EntityDatabaseMutation as _, FetchFromDatabase as _},
 };
@@ -54,7 +54,7 @@ pub(crate) struct TransactionContextInner {
     /// repeats. A savepoint rollback restores the ones added after the savepoint started.
     touched_conversations: Mutex<Vec<ConversationId>>,
     #[debug(skip)]
-    transaction: UniqueArc<core_crypto_keystore::Transaction>,
+    transaction: Arc<core_crypto_keystore::Transaction>,
 }
 
 impl CoreCrypto {

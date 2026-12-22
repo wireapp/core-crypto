@@ -29,7 +29,7 @@ use std::{
     sync::Arc,
 };
 
-use core_crypto_keystore::{Database, Transaction, UniqueArc};
+use core_crypto_keystore::{Database, Transaction};
 use openmls_traits::types::Ciphersuite;
 use rstest::rstest;
 use rusty_jwt_tools::prelude::*;
@@ -138,7 +138,7 @@ fn test_env() -> TestEnvironment {
 async fn prepare_pki_env_and_config(
     test_env: &TestEnvironment,
     sign_alg: JwsAlgorithm,
-) -> (PkiEnvironment, X509CredentialConfiguration, UniqueArc<Transaction>) {
+) -> (PkiEnvironment, X509CredentialConfiguration, Arc<Transaction>) {
     let wire_server_key = JwtKey::new_key(sign_alg);
     let template = r#"{{.DeviceID}}"#;
     let wire_server_uri = test_env.wire_server.uri();

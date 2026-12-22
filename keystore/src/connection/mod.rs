@@ -15,7 +15,7 @@ mod os_unknown;
 mod transaction;
 mod transaction_lock;
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use rusqlite::Connection;
@@ -32,7 +32,7 @@ pub(crate) use self::{
     transaction_lock::{TransactionGuard, TransactionLock},
 };
 pub use crate::migrations::migrate_db_key_type_to_bytes;
-use crate::{CryptoKeystoreResult, DatabaseKey, Transaction, migrations::MigrationTarget, unique_arc::UniqueWeak};
+use crate::{CryptoKeystoreResult, DatabaseKey, Transaction, migrations::MigrationTarget};
 
 #[cfg(feature = "log-queries")]
 fn log_query(event: TraceEvent) {
@@ -56,7 +56,7 @@ pub struct Database {
     // mutexed to provide `Sync`
     pub(crate) filesystem: Mutex<Box<dyn Filesystem>>,
     #[debug(skip)]
-    pub(crate) transaction: Mutex<Option<UniqueWeak<Transaction>>>,
+    pub(crate) transaction: Mutex<Option<Weak<Transaction>>>,
     // ensures at most one transaction is in flight against this database at a time
     transaction_lock: TransactionLock,
     // `PRAGMA data_version` as of the start of the last transaction, if there was one.

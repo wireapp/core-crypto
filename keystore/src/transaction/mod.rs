@@ -16,7 +16,7 @@ pub(crate) use self::{
     conn::{TransactionConnection, TransactionUse},
     mls::MigrationStorage,
 };
-use crate::{CryptoKeystoreResult, Database, UniqueArc, connection::TransactionGuard, entities::InboxMessage};
+use crate::{CryptoKeystoreResult, Database, connection::TransactionGuard, entities::InboxMessage};
 
 /// This is a guard over an in-flight transaction.
 ///
@@ -26,11 +26,8 @@ use crate::{CryptoKeystoreResult, Database, UniqueArc, connection::TransactionGu
 ///
 /// Dropping the transaction without committing performs an implicit rollback.
 ///
-/// This type is always wrapped in a [`UniqueArc`], which keeps things efficient,
-/// at the cost of prohibiting `Clone`. In case you need to share this around,
-/// there are weak references available via [`UniqueArc::downgrade`].
-/// Alternately, wrap the entire thing in an `Arc<Mutex<Option<UniqueArc<Self>>>>` or similar.
-/// Just be aware that you'll need to take the unique arc out in order to commit.
+/// It can also end while there are still handles on it. After that, using it fails with
+/// [`CryptoKeystoreError::TransactionEnded`][crate::CryptoKeystoreError::TransactionEnded].
 pub struct Transaction {
     /// Ensures that only one transaction is ever live simultaneously. Sqlite already gives us that
     /// protection, but we can `.await` this guard instead of just catching the error if we try to double-up.
@@ -66,10 +63,7 @@ impl Transaction {
     /// Instantiate a new transaction.
     ///
     /// Requires a transaction lock guard to ensure that only one exists at a time.
-    pub(crate) async fn new(
-        lock_guard: TransactionGuard,
-        database: Arc<Database>,
-    ) -> CryptoKeystoreResult<UniqueArc<Self>> {
+    pub(crate) async fn new(lock_guard: TransactionGuard, database: Arc<Database>) -> CryptoKeystoreResult<Arc<Self>> {
         let inbox_message_max_arrival_sequence = {
             let conn = database.conn.lock();
             // initialize the DB-level transaction before doing any construction work on the type-level
@@ -94,16 +88,16 @@ impl Transaction {
             let conn = transaction.conn()?;
             transaction.database.update_data_version(&conn)?
         };
-        let transaction = UniqueArc::from(transaction);
+        let transaction = Arc::new(transaction);
 
-        let weak = UniqueArc::downgrade(&transaction);
+        let weak = Arc::downgrade(&transaction);
 
         {
             let mut transaction_guard = transaction.database.transaction.lock();
             // this transaction guard may be `None` if the database is new or the previous transaction
             // was committed.
             // it may be `Some(_)` if the previous transaction was rolled back by means of dropping the
-            // `UniqueArc<Transaction>`. either way, it's correct to simply replace it without checking the
+            // `Arc<Transaction>`. either way, it's correct to simply replace it without checking the
             // previous value.
             *transaction_guard = Some(weak);
         }
