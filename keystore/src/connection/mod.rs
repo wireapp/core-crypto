@@ -293,3 +293,33 @@ impl Database {
             .map(ToString::to_string)
     }
 }
+
+#[cfg(all(test, not(target_os = "unknown")))]
+mod tests {
+    use futures_lite::future;
+
+    use crate::{Database, DatabaseKey, entities::ConsumerData, traits::EntityDatabaseMutation as _};
+
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn update_key_waits_for_the_transaction_in_flight() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keystore.db");
+        let path = path.to_str().expect("temp dir path is utf-8");
+        let new_key = DatabaseKey::generate();
+        let database = Database::open(path, &DatabaseKey::generate()).await.unwrap();
+
+        let transaction = database.new_transaction().await.unwrap();
+        let mut update_key = Box::pin(database.update_key(&new_key));
+        assert!(
+            future::poll_once(&mut update_key).await.is_none(),
+            "the key changed while a transaction was in flight"
+        );
+
+        ConsumerData::from(b"some data".to_vec()).save(&*transaction).unwrap();
+        transaction.commit().await.unwrap();
+        update_key.await.unwrap();
+
+        drop(database);
+        Database::open(path, &new_key).await.unwrap();
+    }
+}
