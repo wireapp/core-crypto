@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use async_lock::Mutex;
 use core_crypto::RecursiveError;
+use parking_lot::Mutex;
 
 use crate::{
     CoreCryptoError, CoreCryptoResult, CredentialRef, Database, PkiEnvironment, X509CredentialAcquisition,

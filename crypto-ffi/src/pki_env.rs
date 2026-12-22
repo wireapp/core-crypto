@@ -421,7 +421,7 @@ impl CoreCryptoFfi {
     /// Set the PKI environment of the CoreCrypto instance.
     pub async fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
         #[cfg(feature = "cancellable-transactions")]
-        let mut current = self.pki_environment.write().await;
+        let mut current = self.pki_environment.write();
         self.inner
             .set_pki_environment(pki_environment.as_ref().map(|env| env.inner.clone()))
             .await;
@@ -437,7 +437,7 @@ impl CoreCryptoFfi {
     pub async fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
         #[cfg(feature = "cancellable-transactions")]
         {
-            return self.pki_environment.read().await.clone();
+            return self.pki_environment.read().clone();
         }
 
         #[cfg(not(feature = "cancellable-transactions"))]
