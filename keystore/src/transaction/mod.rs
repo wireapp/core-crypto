@@ -88,25 +88,25 @@ impl Transaction {
     ) -> CryptoKeystoreResult<UniqueArc<Self>> {
         let conn = database.raw_conn().await;
 
-        {
+        let inbox_message_max_arrival_sequence = {
             // initialize the DB-level transaction before doing any construction work on the type-level
             // transaction; failure here invalidates everything to follow. We don't need to worry about
             // concurrency; we already hold the lock guard.
             let mut stmt = conn.prepare_cached("BEGIN IMMEDIATE TRANSACTION")?;
             stmt.execute([])?;
-        }
 
-        let inbox_message_max_arrival_sequence = InboxMessage::max_arrival_sequence(&conn)?.into();
+            InboxMessage::max_arrival_sequence(&conn)
+        };
 
         let mut transaction = Self {
             _lock_guard: lock_guard,
             database,
             conn: Arc::new(parking_lot::Mutex::new(Some(conn))),
             externally_modified: false,
-            inbox_message_max_arrival_sequence,
+            inbox_message_max_arrival_sequence: Default::default(),
         };
-        // we have to set this after initialization so that a sqlite failure when querying the pragma
-        // causes a rollback.
+        // we have to set these after initialization so that a sqlite failure causes a rollback
+        transaction.inbox_message_max_arrival_sequence = inbox_message_max_arrival_sequence?.into();
         transaction.externally_modified = {
             let conn = transaction.conn.as_ref().lock();
             let conn = conn.as_ref().expect("mutex was just initialized with Some");
