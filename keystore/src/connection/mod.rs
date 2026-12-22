@@ -200,8 +200,9 @@ impl Database {
         Self::init(conn, filesystem, migration_target).await
     }
 
-    /// Change the encryption key for this database.
+    /// Wait for any running transaction to finish, then change the encryption key for this database.
     pub async fn update_key(&self, new_key: &DatabaseKey) -> CryptoKeystoreResult<()> {
+        let _transaction_guard = self.transaction_lock.acquire().await?;
         let mut guard = self.conn.lock().await;
         encryption::rekey(&mut guard, new_key)
     }
