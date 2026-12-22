@@ -48,6 +48,7 @@ itertools.workspace = true
 uuid.workspace = true
 base64.workspace = true
 log.workspace = true
+parking_lot.workspace = true
 proteus-wasm = { workspace = true, features = ["hazmat"], optional = true }
 proteus-traits = { workspace = true, optional = true }
 core-crypto-keystore.workspace = true

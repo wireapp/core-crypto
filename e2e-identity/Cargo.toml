@@ -39,6 +39,7 @@ log.workspace = true
 p256.workspace = true
 p384.workspace = true
 p521.workspace = true
+parking_lot.workspace = true
 pem.workspace = true
 web-time.workspace = true
 hex.workspace = true
