@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use async_lock::RwLock;
 pub use openmls_traits::types::SignatureScheme;
+use parking_lot::RwLock;
 pub use rstest::*;
 pub use rstest_reuse::{self, *};
 

@@ -8,11 +8,11 @@ mod persistence;
 
 use std::sync::{Arc, Weak};
 
-use async_lock::{RwLock, RwLockReadGuard};
 use core_crypto_keystore::{
     Transaction, ancillary::ConversationIdRef as KeystoreConversationIdRef, entities::PersistedMlsGroup,
 };
 use openmls::group::MlsGroup;
+use parking_lot::{RwLock, RwLockReadGuard};
 
 use super::{ConversationIdRef, Error, Result, SecretKey, group_metadata};
 use crate::{

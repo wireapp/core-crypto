@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, MutexGuardArc};
 use core_crypto_keystore::{
     CryptoKeystoreError, Database,
     entities::ConsumerData,
@@ -12,7 +11,7 @@ use core_crypto_keystore::{
 pub use error::{Error, Result};
 use event_listener::Event;
 use log::info;
-use parking_lot::RwLock;
+use parking_lot::{ArcMutexGuard, Mutex, RawMutex, RwLock};
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
 use crate::{
@@ -154,8 +153,8 @@ impl TransactionContext {
             .ok_or(Error::PkiEnvironmentUnset)
     }
 
-    pub(crate) async fn mls_groups(&self) -> Result<MutexGuardArc<ConversationCache>> {
-        Ok(self.session().await?.conversation_cache.lock_arc().await)
+    pub(crate) fn mls_groups(&self) -> Result<ArcMutexGuard<RawMutex, ConversationCache>> {
+        Ok(self.session()?.conversation_cache.lock_arc())
     }
 
     pub(crate) async fn queue_epoch_changed(&self, conversation_id: ConversationId, epoch: u64) -> Result<()> {

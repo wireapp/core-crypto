@@ -32,9 +32,6 @@ pub mod transaction_context;
 
 use std::sync::Arc;
 
-#[cfg(feature = "proteus")]
-use async_lock::Mutex;
-use async_lock::RwLock;
 pub(crate) use bytes_wrapper::bytes_wrapper;
 pub use core_crypto_keystore::{Database, DatabaseKey};
 #[cfg(test)]
@@ -47,6 +44,9 @@ pub use openmls::{
         group_info::VerifiableGroupInfo,
     },
 };
+#[cfg(feature = "proteus")]
+use parking_lot::Mutex;
+use parking_lot::RwLock;
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
 pub use crate::{

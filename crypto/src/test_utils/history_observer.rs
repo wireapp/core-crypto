@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use async_lock::Mutex;
 use async_trait::async_trait;
 use obfuscate::Obfuscated;
+use parking_lot::Mutex;
 
 use crate::{ConversationId, HistoryObserver, HistorySecret};
 
