@@ -1,6 +1,12 @@
 use super::TransactionContextInner;
 use crate::{KeystoreError, RecursiveError, mls::conversation::ConversationIdRef};
 
+/// How much in-memory state had accumulated when a savepoint started.
+struct SavepointState {
+    epoch_changes: usize,
+    touched_conversations: usize,
+}
+
 impl TransactionContextInner {
     /// Run `operation` inside a savepoint of this transaction.
     ///
@@ -37,8 +43,7 @@ impl TransactionContextInner {
     where
         E: From<RecursiveError> + From<KeystoreError>,
     {
-        let epoch_changes_before = self.pending_epoch_changes.lock().await.len();
-        let touched_before = self.touched_conversations.lock().await.len();
+        let state_before = self.savepoint_state().await;
 
         #[expect(clippy::disallowed_methods, reason = "this is the wrapper")]
         let result = self
@@ -52,25 +57,42 @@ impl TransactionContextInner {
             .await;
 
         if !outcome_check(&result) {
-            self.pending_epoch_changes.lock().await.truncate(epoch_changes_before);
-            let mut touched = self.touched_conversations.lock().await.split_off(touched_before);
-            touched.sort();
-            touched.dedup();
-            let session = self.core_crypto.mls.read().await.clone();
-            if let Some(session) = session {
-                session
-                    .conversation_cache
-                    .lock()
-                    .await
-                    .restore(touched.iter().map(AsRef::as_ref))
-                    .await
-                    .map_err(RecursiveError::root(
-                        "restoring conversations after a savepoint rollback",
-                    ))?;
-            }
+            self.restore_savepoint_state(state_before).await?;
         }
 
         result
+    }
+
+    async fn savepoint_state(&self) -> SavepointState {
+        SavepointState {
+            epoch_changes: self.pending_epoch_changes.lock().await.len(),
+            touched_conversations: self.touched_conversations.lock().await.len(),
+        }
+    }
+
+    /// Bring the in-memory state back in line with the database after rolling back a savepoint.
+    async fn restore_savepoint_state(&self, before: SavepointState) -> Result<(), RecursiveError> {
+        self.pending_epoch_changes.lock().await.truncate(before.epoch_changes);
+        let mut touched = self
+            .touched_conversations
+            .lock()
+            .await
+            .split_off(before.touched_conversations);
+        touched.sort();
+        touched.dedup();
+        let session = self.core_crypto.mls.read().await.clone();
+        if let Some(session) = session {
+            session
+                .conversation_cache
+                .lock()
+                .await
+                .restore(touched.iter().map(AsRef::as_ref))
+                .await
+                .map_err(RecursiveError::root(
+                    "restoring conversations after a savepoint rollback",
+                ))?;
+        }
+        Ok(())
     }
 
     /// Note that the in-memory state of conversation `id` is about to change, so a savepoint
