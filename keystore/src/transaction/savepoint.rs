@@ -22,6 +22,22 @@ impl Transaction {
         outcome
     }
 
+    /// Do an operation which has to wait for something other than the database within the context of a savepoint.
+    ///
+    /// See [`Self::with_savepoint`]. Prefer that one: while this operation waits, whatever else is done on this
+    /// transaction becomes part of the savepoint, too.
+    pub async fn with_async_savepoint<T, E>(
+        &self,
+        savepoint_name: &str,
+        operation: impl AsyncFnOnce() -> Result<T, E>,
+        map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
+    ) -> Result<T, E> {
+        self.begin_savepoint(savepoint_name, &map_err)?;
+        let outcome = operation().await;
+        self.end_savepoint(savepoint_name, outcome.is_ok(), &map_err)?;
+        outcome
+    }
+
     // note that in these functions we don't bother caching the sql statements; they're kind of
     // ad-hoc given the variable savepoint name, so we'd expect mostly cache misses anyway
 
