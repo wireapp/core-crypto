@@ -44,3 +44,34 @@ the library, and `WireCoreCrypto` with the wrapper.
 
 For Kotlin, Gradle builds a jar for the JVM and an AAR for Android. Both use the same wrapper, which the Kotlin
 Multiplatform package shares as well.
+
+## OxiKT
+
+[OxiKT](https://oxikt.dev) generates Kotlin Multiplatform bindings from a UniFFI library. It consists of a bindgen, a
+Gradle plugin and a runtime library, which the published package depends on. The plugin is configured in the Gradle
+build of the KMP module.
+
+How the generated code calls the Rust library depends on the platform:
+
+- On the JVM and Android, it loads the dynamic library through [JNA](https://github.com/java-native-access/jna).
+- On iOS and macOS, it calls the static library through Kotlin/Native's
+  [cinterop](https://kotlinlang.org/docs/native-c-interop.html).
+
+OxiKT can compile the Rust code itself, but we don't use that. make already builds most of these libraries for the other
+bindings, so Gradle would build them a second time, and we'd have to maintain the build settings, such as Cargo features
+and deployment targets, in both places. Building with make also lets CI build each library in its own job.
+
+Instead, `make kmp`:
+
+1. builds the Rust libraries, which the plugin finds through its `prebuiltLibraries` setting
+1. builds OxiKT's bindgen, at the version of the plugin
+1. runs Gradle, which generates the bindings and packages them with the libraries
+
+Running Gradle directly, for example from an IDE, uses the libraries make built last.
+
+Release builds strip the libraries, and stripped Linux libraries lack the metadata the bindings are generated from.
+Therefore, make passes an additional, unstripped library to Gradle, which is only used to generate the bindings and
+doesn't end up in the released artifacts.
+
+For the published artifacts and the platforms they support, see
+[Release Artifacts](../release_artifacts.md#kotlin-multiplatform).
