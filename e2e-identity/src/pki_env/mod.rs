@@ -9,7 +9,6 @@ mod dummy;
 
 use std::{collections::HashSet, sync::Arc};
 
-use async_lock::Mutex;
 use certval::{
     CertSource, CertVector as _, CertificationPathSettings, Error as CertvalError, PathValidationStatus, TaSource,
     TimeOfInterest,
@@ -19,6 +18,7 @@ use core_crypto_keystore::{
     entities::{X509Crl, X509IntermediateCert, X509TrustAnchor},
     traits::{EntityDatabaseMutation as _, EntityDeleteBorrowed, FetchFromDatabase},
 };
+use parking_lot::Mutex;
 use x509_cert::{
     Certificate,
     der::{Decode as _, Encode as _},
@@ -80,24 +80,22 @@ impl IntoIterator for NewCrlDistributionPoints {
     }
 }
 
-async fn restore_pki_env(data_provider: &impl FetchFromDatabase) -> Result<certval::environment::PkiEnvironment> {
+fn restore_pki_env(data_provider: &impl FetchFromDatabase) -> Result<certval::environment::PkiEnvironment> {
     let mut trust_roots = vec![];
-    for ta_raw in data_provider.load_all::<X509TrustAnchor>().await? {
+    for ta_raw in data_provider.load_all::<X509TrustAnchor>()? {
         trust_roots.push(
             x509_cert::Certificate::from_der(&ta_raw.content).map(x509_cert::anchor::TrustAnchorChoice::Certificate)?,
         );
     }
 
     let intermediates = data_provider
-        .load_all::<X509IntermediateCert>()
-        .await?
+        .load_all::<X509IntermediateCert>()?
         .into_iter()
         .map(|inter| x509_cert::Certificate::from_der(&inter.content))
         .collect::<core::result::Result<Vec<_>, _>>()?;
 
     let crls = data_provider
-        .load_all::<X509Crl>()
-        .await?
+        .load_all::<X509Crl>()?
         .into_iter()
         .map(|crl| x509_cert::crl::CertificateList::from_der(&crl.content))
         .collect::<core::result::Result<Vec<_>, _>>()?;
@@ -126,8 +124,8 @@ impl std::fmt::Debug for PkiEnvironment {
 
 impl PkiEnvironment {
     /// Create a new PKI Environment
-    pub async fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> Result<PkiEnvironment> {
-        let env = restore_pki_env(&*database).await?;
+    pub fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> Result<PkiEnvironment> {
+        let env = restore_pki_env(&*database)?;
         Ok(Self {
             hooks,
             database,
@@ -136,10 +134,9 @@ impl PkiEnvironment {
     }
 
     /// Return certificates that are used as trust anchors.
-    pub async fn get_trust_anchors(&self) -> Vec<Certificate> {
+    pub fn get_trust_anchors(&self) -> Vec<Certificate> {
         self.env
             .lock()
-            .await
             .get_trust_anchors()
             .iter()
             .map(|choice| Certificate::from_der(choice.as_bytes()).expect("valid DER"))
@@ -167,9 +164,9 @@ impl PkiEnvironment {
     ///
     /// The certificate is saved to the database, and included in the PKI environment for
     /// future validation.
-    pub async fn add_trust_anchor(&self, tx: &Transaction, cert: Certificate) -> Result<()> {
+    pub fn add_trust_anchor(&self, tx: &Transaction, cert: Certificate) -> Result<()> {
         // Validate it (expiration & signature only)
-        validate_trust_anchor_cert(&*self.env.lock().await, &cert)?;
+        validate_trust_anchor_cert(&self.env.lock(), &cert)?;
 
         let fingerprint = cert
             .tbs_certificate()
@@ -179,7 +176,7 @@ impl PkiEnvironment {
             .to_vec();
 
         // A trust anchor can only be added once
-        if tx.get::<X509TrustAnchor>(&fingerprint).await?.is_some() {
+        if tx.get::<X509TrustAnchor>(&fingerprint)?.is_some() {
             return Err(Error::TrustAnchorAlreadyExists);
         }
 
@@ -196,7 +193,7 @@ impl PkiEnvironment {
             bytes: cert.to_der()?,
         });
         trust_anchors.initialize().map_err(Error::Certval)?;
-        self.env.lock().await.add_trust_anchor_source(Box::new(trust_anchors));
+        self.env.lock().add_trust_anchor_source(Box::new(trust_anchors));
         Ok(())
     }
 
@@ -204,12 +201,12 @@ impl PkiEnvironment {
     ///
     /// Note that any certificates relying on the removed trust anchor may no longer
     /// validate.
-    pub async fn remove_trust_anchor(&self, tx: &Transaction, fingerprint: &[u8]) -> Result<()> {
+    pub fn remove_trust_anchor(&self, tx: &Transaction, fingerprint: &[u8]) -> Result<()> {
         X509TrustAnchor::delete_borrowed(tx, fingerprint)?;
 
-        let anchors = tx.load_all::<X509TrustAnchor>().await?;
+        let anchors = tx.load_all::<X509TrustAnchor>()?;
 
-        let mut guard = self.env.lock().await;
+        let mut guard = self.env.lock();
         guard.clear_trust_anchor_sources();
 
         let mut source = TaSource::new();
@@ -254,7 +251,7 @@ impl PkiEnvironment {
 
         // Save all CRLs to the database
         for (distribution_point, crl) in &crls {
-            self.save_crl(tx, distribution_point, crl).await?;
+            self.save_crl(tx, distribution_point, crl)?;
         }
 
         let mut cps = CertificationPathSettings::new();
@@ -265,7 +262,7 @@ impl PkiEnvironment {
             bytes: cert.to_der()?,
         });
 
-        let mut guard = self.env.lock().await;
+        let mut guard = self.env.lock();
         cert_source.initialize(&cps).map_err(Error::Certval)?;
         cert_source.find_all_partial_paths(&guard, &cps);
         guard.add_certificate_source(Box::new(cert_source));
@@ -279,8 +276,8 @@ impl PkiEnvironment {
     /// defined by the set of trust anchors and intermediate certificates
     /// contained in this PKI environment. Revocation check is performed
     /// and time of interest is set to the time of the call.
-    pub async fn validate_cert(&self, cert: &x509_cert::Certificate) -> validation::Result<()> {
-        validate_cert(&*self.env.lock().await, cert, true)
+    pub fn validate_cert(&self, cert: &x509_cert::Certificate) -> validation::Result<()> {
+        validate_cert(&self.env.lock(), cert, true)
     }
 
     /// Validate an X509 credential.
@@ -288,7 +285,7 @@ impl PkiEnvironment {
     /// # Panics
     ///
     /// Panics if the provided credential is not of type X509.
-    pub async fn validate_credential<'a>(&'a self, credential: CredentialRef<'a>) -> CredentialAuthenticationStatus {
+    pub fn validate_credential<'a>(&'a self, credential: CredentialRef<'a>) -> CredentialAuthenticationStatus {
         let CredentialRef::X509 { certificates } = credential else {
             panic!("this function can only be called with an X509 credential");
         };
@@ -300,7 +297,7 @@ impl PkiEnvironment {
             return CredentialAuthenticationStatus::Invalid;
         };
 
-        match validate_cert(&*self.env.lock().await, &cert, true) {
+        match validate_cert(&self.env.lock(), &cert, true) {
             Err(validation::Error::CertValError(CertvalError::PathValidation(
                 PathValidationStatus::CertificateRevoked
                 | PathValidationStatus::CertificateRevokedEndEntity
@@ -342,11 +339,11 @@ LOVS/gxNk618+PKA2bYq67MZQXCYGgk=
     async fn can_add_trust_anchor() {
         let db = Database::open_in_memory().unwrap();
         let tx = db.new_transaction().await.unwrap();
-        let pki_env = PkiEnvironment::with_dummy_hooks(db).await.unwrap();
+        let pki_env = PkiEnvironment::with_dummy_hooks(db).unwrap();
         let cert = x509_cert::Certificate::from_pem(EXAMPLE_CERT_PEM).unwrap();
-        assert!(pki_env.add_trust_anchor(&tx, cert.clone()).await.is_ok());
+        assert!(pki_env.add_trust_anchor(&tx, cert.clone()).is_ok());
         assert!(matches!(
-            pki_env.add_trust_anchor(&tx, cert).await,
+            pki_env.add_trust_anchor(&tx, cert),
             Err(Error::TrustAnchorAlreadyExists)
         ));
     }
@@ -355,11 +352,11 @@ LOVS/gxNk618+PKA2bYq67MZQXCYGgk=
     async fn can_remove_trust_anchor() {
         let db = Database::open_in_memory().unwrap();
         let tx = db.new_transaction().await.unwrap();
-        let pki_env = PkiEnvironment::with_dummy_hooks(db).await.unwrap();
+        let pki_env = PkiEnvironment::with_dummy_hooks(db).unwrap();
         let cert = x509_cert::Certificate::from_pem(EXAMPLE_CERT_PEM).unwrap();
-        pki_env.add_trust_anchor(&tx, cert.clone()).await.unwrap();
+        pki_env.add_trust_anchor(&tx, cert.clone()).unwrap();
 
-        let certs = pki_env.get_trust_anchors().await;
+        let certs = pki_env.get_trust_anchors();
         assert_eq!(certs.len(), 1);
 
         pki_env
@@ -371,16 +368,15 @@ LOVS/gxNk618+PKA2bYq67MZQXCYGgk=
                     .fingerprint_bytes()
                     .expect("Getting fingerprint of subject plublic key info"),
             )
-            .await
             .unwrap();
-        assert_eq!(pki_env.get_trust_anchors().await.len(), 0);
+        assert_eq!(pki_env.get_trust_anchors().len(), 0);
     }
 
     #[tokio::test]
     async fn can_add_intermediate_cert() {
         let db = Database::open_in_memory().unwrap();
         let tx = db.new_transaction().await.unwrap();
-        let pki_env = PkiEnvironment::with_dummy_hooks(db).await.unwrap();
+        let pki_env = PkiEnvironment::with_dummy_hooks(db).unwrap();
         let cert = x509_cert::Certificate::from_pem(EXAMPLE_CERT_PEM).unwrap();
         assert!(pki_env.add_intermediate_cert(&tx, cert).await.is_ok());
     }
