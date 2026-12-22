@@ -17,6 +17,7 @@ $(JVM_LINUX_ARM_LIB): $(jvm-linux-arm-deps)
 jvm-linux-arm: $(JVM_LINUX_ARM_LIB) ## Build core-crypto-ffi for JVM on aarch64-unknown-linux-gnu (aarch64 Linux only)
 
 # windows build. Cross-compiled with mingw-w64.
+# OpenSSL 4.1 needs bcrypt on mingw, but openssl-sys (as of 0.9.119) doesn't link it.
 JVM_WINDOWS_LIB := target/x86_64-pc-windows-gnu/$(RELEASE_MODE)/core_crypto_ffi.dll
 jvm-windows-deps := $(RUST_SOURCES)
 $(JVM_WINDOWS_LIB): $(jvm-windows-deps)
@@ -24,7 +25,7 @@ $(JVM_WINDOWS_LIB): $(jvm-windows-deps)
 	  --target x86_64-pc-windows-gnu \
 	  --package core-crypto-ffi \
 	  --crate-type=cdylib \
-	  $(NATIVE_CARGO_BUILD_ARGS) -- $(RUST_STRIP_FLAGS)
+	  $(NATIVE_CARGO_BUILD_ARGS) -- $(RUST_STRIP_FLAGS) -C link-arg=-lbcrypt
 .PHONY: jvm-windows
 jvm-windows: $(JVM_WINDOWS_LIB) ## Build core-crypto-ffi for JVM on x86_64-pc-windows-gnu (needs mingw-w64)
 
