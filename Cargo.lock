@@ -7004,6 +7004,7 @@ dependencies = [
  "derive_more",
  "ed25519-dalek",
  "env_logger",
+ "futures-util",
  "hex",
  "http",
  "itertools 0.16.0",
