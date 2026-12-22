@@ -75,7 +75,7 @@ impl ConversationMut {
         // Creating the successor writes its row and state before the commit is sent. Bundle them, so that a failure
         // leaves neither behind, and the caller can retry even if they carry on with this transaction.
         context_inner
-            .with_savepoint("complete_reinit", async || {
+            .with_async_savepoint("complete_reinit", async || {
                 if tx_context
                     .conversation_exists(&new_id, None)
                     .await
