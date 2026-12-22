@@ -63,6 +63,36 @@ impl TransactionContextInner {
         result
     }
 
+    /// Run an `operation` which has to wait for something other than the database inside a savepoint of this
+    /// transaction.
+    ///
+    /// See: [`Self::with_savepoint`]. Prefer that one: while this operation waits, whatever else is done on this
+    /// transaction becomes part of the savepoint, too.
+    pub(crate) async fn with_async_savepoint<T, E>(
+        &self,
+        savepoint_name: &str,
+        operation: impl AsyncFnOnce() -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<RecursiveError> + From<KeystoreError>,
+    {
+        let state_before = self.savepoint_state().await;
+
+        #[expect(clippy::disallowed_methods, reason = "this is the wrapper")]
+        let result = self
+            .transaction
+            .with_async_savepoint(savepoint_name, operation, |context| {
+                Box::new(move |err| KeystoreError::wrap(context)(err).into())
+            })
+            .await;
+
+        if result.is_err() {
+            self.restore_savepoint_state(state_before).await?;
+        }
+
+        result
+    }
+
     async fn savepoint_state(&self) -> SavepointState {
         SavepointState {
             epoch_changes: self.pending_epoch_changes.lock().await.len(),
@@ -112,7 +142,7 @@ mod tests {
             .transaction
             .inner()
             .unwrap()
-            .with_savepoint("rolled_back_savepoint", async move || {
+            .with_async_savepoint("rolled_back_savepoint", async move || {
                 operation().await;
                 Err::<(), _>(Error::CallerError("rolling back the savepoint"))
             })

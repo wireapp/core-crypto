@@ -56,7 +56,7 @@ impl TransactionContext {
         // savepoint here: creating external join commit may overwrite an existing conversation, but we need to be able
         // to roll that back
         let mut pending_conversation = inner
-            .with_savepoint("create_external_join_commit", async || {
+            .with_async_savepoint("create_external_join_commit", async || {
                 let (commit_bundle, pending_conversation) =
                     self.create_external_join_commit(group_info, credential_ref).await?;
                 let transport = self.mls_transport().await?;
