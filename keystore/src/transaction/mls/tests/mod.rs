@@ -64,7 +64,7 @@ async fn database(with_group: bool) -> std::sync::Arc<Database> {
         .save(&*tx)
         .unwrap();
     }
-    tx.commit().await.unwrap();
+    tx.commit().unwrap();
     database
 }
 

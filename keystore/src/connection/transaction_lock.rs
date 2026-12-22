@@ -136,15 +136,15 @@ mod tests {
 
         let transaction = first.new_transaction().await.unwrap();
 
-        match second.try_new_immediate_transaction().await {
+        match second.try_new_immediate_transaction() {
             Err(CryptoKeystoreError::TransactionInProgress) => {}
             Err(error) => panic!("expected the second handle to be locked out, got {error}"),
             Ok(_) => panic!("the second handle started a transaction while the first held one"),
         }
 
         // committing releases the lock, so the other handle can take it
-        transaction.commit().await.unwrap();
-        second.try_new_immediate_transaction().await.unwrap();
+        transaction.commit().unwrap();
+        second.try_new_immediate_transaction().unwrap();
     }
 
     #[macro_rules_attribute::apply(smol_macros::test)]
@@ -198,7 +198,7 @@ mod tests {
         let acquired = future::or(
             async {
                 loop {
-                    if let Ok(transaction) = second.try_new_immediate_transaction().await {
+                    if let Ok(transaction) = second.try_new_immediate_transaction() {
                         return Some(transaction);
                     }
                     Timer::after(Duration::from_millis(10)).await;
@@ -221,7 +221,7 @@ mod tests {
             .await
             .unwrap();
 
-        database.new_transaction().await.unwrap().commit().await.unwrap();
+        database.new_transaction().await.unwrap().commit().unwrap();
 
         let lock_file = dir.path().join("keystore.db-cc-tx.lock");
         assert!(lock_file.exists(), "expected a lock file next to the database");

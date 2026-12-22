@@ -45,7 +45,7 @@ impl Database {
     /// against the same database in other processes.
     pub async fn new_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self.transaction_lock.acquire().await?;
-        Transaction::new(lock_guard, self.clone()).await
+        Transaction::new(lock_guard, self.clone())
     }
 
     /// Start a new transaction if no other transaction is currently in progress.
@@ -53,12 +53,12 @@ impl Database {
     /// If a transaction is currently in progress, this will produce a `TransactionInProgress` error.
     /// With the `cross-process-lock` feature enabled, a transaction in progress in another process
     /// counts too.
-    pub async fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
+    pub fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self
             .transaction_lock
             .try_acquire()?
             .ok_or(CryptoKeystoreError::TransactionInProgress)?;
-        Transaction::new(lock_guard, self.clone()).await
+        Transaction::new(lock_guard, self.clone())
     }
 
     /// Do an operation on a new keystore transaction on this database.
@@ -74,11 +74,11 @@ impl Database {
         operation: impl AsyncFnOnce(&Transaction) -> CryptoKeystoreResult<R>,
     ) -> CryptoKeystoreResult<R> {
         let lock_guard = self.transaction_lock.acquire().await?;
-        let transaction = Transaction::new(lock_guard, self.clone()).await?;
+        let transaction = Transaction::new(lock_guard, self.clone())?;
 
         let result = operation(&transaction).await;
         if result.is_ok() {
-            transaction.commit().await?;
+            transaction.commit()?;
         } else {
             transaction.rollback()?;
         }
@@ -99,7 +99,7 @@ impl Database {
     ///
     /// The lock is not reentrant: drop the guard before using or dropping a transaction on the
     /// same thread.
-    pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
+    pub(crate) fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
         self.check_conn(self.conn.lock())
     }
 
@@ -172,7 +172,7 @@ impl Database {
 
         if let TxHandle::Owned(tx) = handle {
             if result.is_ok() {
-                tx.commit().await.map_err(&map_err)?;
+                tx.commit().map_err(&map_err)?;
             } else {
                 tx.rollback().map_err(&map_err)?;
             }

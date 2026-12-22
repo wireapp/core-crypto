@@ -93,12 +93,11 @@ mod stored_credential {
         let tx = store.new_transaction().await.unwrap();
 
         entity.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         let search_key = get_search_key(&entity);
         let found = store
             .search::<StoredCredential, CredentialFindFilters>(&search_key)
-            .await
             .unwrap();
         assert_eq!(found, vec![Arc::new(entity)]);
     }
@@ -117,12 +116,11 @@ mod stored_credential {
             entity.save(&*tx).unwrap();
         }
         entities[1].created_at = entities[0].created_at;
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         let search_key = get_search_key(&entities[0]);
         let mut found = store
             .search::<StoredCredential, CredentialFindFilters>(&search_key)
-            .await
             .unwrap();
         found.sort_unstable_by(|e1, e2| e1.public_key.cmp(&e2.public_key));
 
@@ -141,22 +139,14 @@ mod stored_credential {
         let tx = store.new_transaction().await.unwrap();
         first.save(&*tx).unwrap();
         second.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         assert_eq!(
-            store
-                .get::<StoredCredential>(&first.primary_key())
-                .await
-                .unwrap()
-                .as_deref(),
+            store.get::<StoredCredential>(&first.primary_key()).unwrap().as_deref(),
             Some(&first)
         );
         assert_eq!(
-            store
-                .get::<StoredCredential>(&second.primary_key())
-                .await
-                .unwrap()
-                .as_deref(),
+            store.get::<StoredCredential>(&second.primary_key()).unwrap().as_deref(),
             Some(&second)
         );
 
@@ -165,26 +155,15 @@ mod stored_credential {
                 hash: Some(core_crypto_keystore::Sha256Hash::hash_from(&first.public_key)),
                 ..Default::default()
             })
-            .await
             .unwrap();
         assert_eq!(matches.len(), 2);
 
         let tx = store.new_transaction().await.unwrap();
         StoredCredential::delete(&*tx, &first.primary_key()).unwrap();
-        tx.commit().await.unwrap();
-        assert!(
-            store
-                .get::<StoredCredential>(&first.primary_key())
-                .await
-                .unwrap()
-                .is_none()
-        );
+        tx.commit().unwrap();
+        assert!(store.get::<StoredCredential>(&first.primary_key()).unwrap().is_none());
         assert_eq!(
-            store
-                .get::<StoredCredential>(&second.primary_key())
-                .await
-                .unwrap()
-                .as_deref(),
+            store.get::<StoredCredential>(&second.primary_key()).unwrap().as_deref(),
             Some(&second)
         );
     }
@@ -210,14 +189,13 @@ mod stored_credential {
         let tx = store.new_transaction().await.unwrap();
         first.save(&*tx).unwrap();
         second.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         assert_ne!(first.primary_key(), second.primary_key());
         for credential in [&first, &second] {
             assert_eq!(
                 store
                     .get::<StoredCredential>(&credential.primary_key())
-                    .await
                     .unwrap()
                     .as_deref(),
                 Some(credential)
@@ -231,27 +209,16 @@ mod stored_credential {
                 credential_type: Some(X509),
                 ..Default::default()
             })
-            .await
             .unwrap();
         matches.sort_unstable_by_key(|credential| credential.not_before);
         assert_eq!(matches, vec![Arc::new(first.clone()), Arc::new(second.clone())]);
 
         let tx = store.new_transaction().await.unwrap();
         StoredCredential::delete(&*tx, &first.primary_key()).unwrap();
-        tx.commit().await.unwrap();
-        assert!(
-            store
-                .get::<StoredCredential>(&first.primary_key())
-                .await
-                .unwrap()
-                .is_none()
-        );
+        tx.commit().unwrap();
+        assert!(store.get::<StoredCredential>(&first.primary_key()).unwrap().is_none());
         assert_eq!(
-            store
-                .get::<StoredCredential>(&second.primary_key())
-                .await
-                .unwrap()
-                .as_deref(),
+            store.get::<StoredCredential>(&second.primary_key()).unwrap().as_deref(),
             Some(&second)
         );
     }
@@ -297,12 +264,11 @@ mod stored_credential {
             entity.created_at = idx as _;
             entity.save(&*tx).unwrap();
         }
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         let search_key = get_search_key(&relevant_entity);
         let found = store
             .search::<StoredCredential, CredentialFindFilters>(&search_key)
-            .await
             .unwrap();
 
         assert_eq!(found, vec![Arc::new(relevant_entity)]);
@@ -320,7 +286,6 @@ mod stored_credential {
 
         let found = store
             .search::<StoredCredential, CredentialFindFilters>(&search_key)
-            .await
             .unwrap();
         assert_eq!(found, vec![Arc::new(entity)]);
     }
@@ -335,14 +300,13 @@ mod stored_credential {
 
         let tx = store.new_transaction().await.unwrap();
         entity.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         let tx = store.new_transaction().await.unwrap();
         StoredCredential::delete(&*tx, &entity.primary_key()).unwrap();
 
         let found = store
             .search::<StoredCredential, CredentialFindFilters>(&search_key)
-            .await
             .unwrap();
         assert!(found.is_empty());
     }

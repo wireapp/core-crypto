@@ -520,28 +520,25 @@ fn assert_imported_at_v22(conn: &Connection) {
 ///
 /// The V22 checkpoint proves the import wrote what it should; this proves what it wrote is what the rest of
 /// the crate expects to find, after every migration between V22 and the present has had its say.
-async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64) {
+fn assert_imported_and_migrated(db: &Database, credential_created_at: u64) {
     let consumer_data = db
         .get_unique::<ConsumerData>()
-        .await
         .unwrap()
         .expect("consumer data survives the import");
     assert_eq!(consumer_data.content, seed::CONSUMER_DATA);
 
-    let trust_anchors = db.load_all::<X509TrustAnchor>().await.unwrap();
+    let trust_anchors = db.load_all::<X509TrustAnchor>().unwrap();
     assert_eq!(trust_anchors.len(), 1, "the acme ca becomes the one trust anchor");
     assert_eq!(trust_anchors[0].content, trust_anchor_der());
 
     let crl = db
         .get_borrowed::<X509Crl>(seed::CRL_DISTRIBUTION_POINT)
-        .await
         .unwrap()
         .expect("the crl survives the import");
     assert_eq!(crl.content, seed::CRL);
 
     let intermediate = db
         .get_borrowed::<X509IntermediateCert>(seed::INTERMEDIATE_SKI_AKI)
-        .await
         .unwrap()
         .expect("the intermediate certificate survives the import");
     assert_eq!(intermediate.content, seed::INTERMEDIATE_CERT);
@@ -553,7 +550,6 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
     // state really does deserialize.
     let inbox_messages = db
         .search::<InboxMessage, _>(ConversationIdRef::new(seed::PENDING_GROUP_ID))
-        .await
         .unwrap();
     assert!(
         inbox_messages.is_empty(),
@@ -566,7 +562,6 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
             basic_credential_type(),
             StoredCredential::NOT_BEFORE_WITHOUT_CERTIFICATE,
         ))
-        .await
         .unwrap()
         .expect("the credential survives the import and is reachable by its post-V37 key");
     assert_eq!(credential.session_id, seed::CREDENTIAL_SESSION_ID);
@@ -578,17 +573,13 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
 
     let encryption_keypair = db
         .get_borrowed::<StoredEncryptionKeyPair>(seed::ENCRYPTION_PK)
-        .await
         .unwrap()
         .expect("the encryption keypair survives the import");
     assert_eq!(encryption_keypair.sk, seed::ENCRYPTION_SK);
 
     // The import copies the psk bundle across, as `assert_imported_at_v22` pins, but V53 drops every psk bundle.
     assert!(
-        db.get_borrowed::<StoredPskBundle>(seed::PSK_ID)
-            .await
-            .unwrap()
-            .is_none(),
+        db.get_borrowed::<StoredPskBundle>(seed::PSK_ID).unwrap().is_none(),
         "V53 drops the psk bundles the old openmls fork stored"
     );
 
@@ -598,14 +589,12 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
     // which really do deserialize.
     assert!(
         db.get_borrowed::<StoredKeyPackage>(seed::KEY_PACKAGE_REF)
-            .await
             .unwrap()
             .is_none(),
         "V45 drops a key package it cannot deserialize"
     );
     assert!(
         db.get::<crate::entities::StoredHpkePrivateKey>(&Sha256Hash::hash_from(seed::HPKE_PK))
-            .await
             .unwrap()
             .is_none(),
         "V46 keeps only the HPKE init keys of key packages which survived V45"
@@ -625,7 +614,6 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
             seed::EPOCH_KEYPAIR_OWN_LEAF_INDEX,
             seed::EPOCH_KEYPAIR_EPOCH,
         ))
-        .await
         .unwrap();
     assert!(
         epoch_keypair.is_none(),
@@ -636,7 +624,6 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
     {
         let identity = db
             .get::<ProteusIdentity>(&())
-            .await
             .unwrap()
             .expect("the proteus identity survives the import");
         assert_eq!(identity.sk, seed::PROTEUS_IDENTITY_SK);
@@ -644,14 +631,12 @@ async fn assert_imported_and_migrated(db: &Database, credential_created_at: u64)
 
         let prekey = db
             .get::<ProteusPrekey>(&seed::PROTEUS_PREKEY_ID)
-            .await
             .unwrap()
             .expect("the proteus prekey survives the import");
         assert_eq!(prekey.prekey, seed::PROTEUS_PREKEY);
 
         let session = db
             .get_borrowed::<ProteusSession>(seed::PROTEUS_SESSION_ID)
-            .await
             .unwrap()
             .expect("the proteus session survives the import");
         assert_eq!(session.session, seed::PROTEUS_SESSION);
@@ -687,7 +672,7 @@ async fn imports_every_legacy_entity() {
     let db = Database::init(conn, Box::new(fs), MigrationTarget::Latest)
         .await
         .expect("migrating the imported data");
-    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT).await;
+    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT);
 
     assert!(
         !legacy_idb_exists(&name).await,
@@ -719,7 +704,7 @@ async fn a_second_open_after_import_is_a_no_op() {
     let db = Database::open(&name, &key)
         .await
         .expect("the second open finds an already-migrated database");
-    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT).await;
+    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT);
 
     Arc::into_inner(db)
         .expect("no other reference to the database")
@@ -933,7 +918,7 @@ async fn v6_migrates_readable_credentials_alongside_unreadable_records() {
     idb.close();
 
     let db = Database::open(&name, &key).await.unwrap();
-    let credentials = db.load_all::<StoredCredential>().await.unwrap();
+    let credentials = db.load_all::<StoredCredential>().unwrap();
     assert_eq!(credentials.len(), 1);
     assert_eq!(credentials[0].session_id, captured::CLIENT_ID);
     Arc::into_inner(db).unwrap().wipe().await.unwrap();
@@ -985,13 +970,12 @@ async fn v7_imports_readable_groups_and_credentials_alongside_corrupt_rows() {
     .unwrap();
 
     let db = Database::open(&name, &key).await.unwrap();
-    let credentials = db.load_all::<StoredCredential>().await.unwrap();
+    let credentials = db.load_all::<StoredCredential>().unwrap();
     assert_eq!(credentials.len(), 1);
     assert_eq!(credentials[0].session_id, captured::CLIENT_ID);
     assert_eq!(credentials[0].ciphersuite, captured::CIPHERSUITE);
     assert!(
         db.get_borrowed::<PersistedMlsGroup>(ConversationIdRef::new(captured::ESTABLISHED_CONVERSATION_ID))
-            .await
             .unwrap()
             .is_some()
     );
@@ -1048,12 +1032,11 @@ async fn v8_deletes_unreadable_rows_before_later_migrations() {
     idb.close();
 
     let db = Database::open(&name, &key).await.unwrap();
-    let credentials = db.load_all::<StoredCredential>().await.unwrap();
+    let credentials = db.load_all::<StoredCredential>().unwrap();
     assert_eq!(credentials.len(), 1);
     assert_eq!(credentials[0].session_id, captured::CLIENT_ID);
     assert!(
         db.get_borrowed::<PersistedMlsGroup>(ConversationIdRef::new(captured::ESTABLISHED_CONVERSATION_ID))
-            .await
             .unwrap()
             .is_some()
     );
@@ -1118,7 +1101,7 @@ async fn v9_copies_readable_credentials_and_discards_stale_staging_rows() {
     idb.close();
 
     let db = Database::open(&name, &key).await.unwrap();
-    let credentials = db.load_all::<StoredCredential>().await.unwrap();
+    let credentials = db.load_all::<StoredCredential>().unwrap();
     assert_eq!(credentials.len(), 1);
     assert_eq!(credentials[0].session_id, captured::CLIENT_ID);
     Arc::into_inner(db).unwrap().wipe().await.unwrap();
@@ -1196,7 +1179,7 @@ async fn imports_a_database_captured_from_v9_3_4() {
         .expect("opening the new database over the captured legacy database upgrades and imports it");
 
     // the credential and its keypair, merged by the v6 step and given a ciphersuite by the v7 step
-    let credentials = db.load_all::<StoredCredential>().await.unwrap();
+    let credentials = db.load_all::<StoredCredential>().unwrap();
     assert_eq!(
         credentials.len(),
         1,
@@ -1214,7 +1197,6 @@ async fn imports_a_database_captured_from_v9_3_4() {
     // the established conversation, with its columns backfilled from real state by V39
     let established = db
         .get_borrowed::<PersistedMlsGroup>(ConversationIdRef::new(captured::ESTABLISHED_CONVERSATION_ID))
-        .await
         .unwrap()
         .expect("the established conversation survives every migration");
     assert!(!established.is_pending);
@@ -1228,14 +1210,12 @@ async fn imports_a_database_captured_from_v9_3_4() {
     // with it.
     assert!(
         db.get_borrowed::<PersistedMlsGroup>(ConversationIdRef::new(captured::PENDING_CONVERSATION_ID))
-            .await
             .unwrap()
             .is_none(),
         "V53 drops the pending external join"
     );
     assert!(
         db.search::<InboxMessage, _>(ConversationIdRef::new(captured::PENDING_CONVERSATION_ID))
-            .await
             .unwrap()
             .is_empty(),
         "the message buffered for the dropped pending join goes with it"
@@ -1245,7 +1225,7 @@ async fn imports_a_database_captured_from_v9_3_4() {
     //
     // The client generated epoch keypairs both for the conversation it created and for the one it is joining. V34
     // splits each one's key into the conversation it belongs to, and those of the pending join go with it in V53.
-    let epoch_keypairs = db.load_all::<StoredEpochEncryptionKeypair>().await.unwrap();
+    let epoch_keypairs = db.load_all::<StoredEpochEncryptionKeypair>().unwrap();
     assert!(
         captured_row_count(LEGACY_FIXTURE_V9_3_4, "mls_epoch_encryption_keypairs") > epoch_keypairs.len(),
         "the capture must have epoch keypairs of the pending join for this test to mean anything"
@@ -1262,29 +1242,28 @@ async fn imports_a_database_captured_from_v9_3_4() {
     );
     // V53 moves each key package's leaf encryption keypair out of `mls_encryption_keypairs` and into the key package
     assert_eq!(
-        db.count::<StoredEncryptionKeyPair>().await.unwrap() as usize,
+        db.count::<StoredEncryptionKeyPair>().unwrap() as usize,
         captured_row_count(LEGACY_FIXTURE_V9_3_4, "mls_encryption_keypairs")
             - captured_row_count(LEGACY_FIXTURE_V9_3_4, "mls_keypackages")
     );
     assert_eq!(
-        db.count::<crate::entities::StoredHpkePrivateKey>().await.unwrap() as usize,
+        db.count::<crate::entities::StoredHpkePrivateKey>().unwrap() as usize,
         captured_row_count(LEGACY_FIXTURE_V9_3_4, "mls_hpke_private_keys")
     );
     assert_eq!(
-        db.count::<StoredKeyPackage>().await.unwrap() as usize,
+        db.count::<StoredKeyPackage>().unwrap() as usize,
         captured_row_count(LEGACY_FIXTURE_V9_3_4, "mls_keypackages")
     );
 
     // the PKI environment
-    let trust_anchors = db.load_all::<X509TrustAnchor>().await.unwrap();
+    let trust_anchors = db.load_all::<X509TrustAnchor>().unwrap();
     assert_eq!(trust_anchors.len(), 1);
     assert!(certificate_common_name(&trust_anchors[0].content).contains(captured::ROOT_CA_COMMON_NAME));
-    let intermediates = db.load_all::<X509IntermediateCert>().await.unwrap();
+    let intermediates = db.load_all::<X509IntermediateCert>().unwrap();
     assert_eq!(intermediates.len(), 1);
     assert!(certificate_common_name(&intermediates[0].content).contains(captured::INTERMEDIATE_CA_COMMON_NAME));
     let crl = db
         .get_borrowed::<X509Crl>(captured::CRL_DISTRIBUTION_POINT)
-        .await
         .unwrap()
         .expect("the crl survives the import");
     x509_cert::crl::CertificateList::<x509_cert::certificate::Rfc5280>::from_der(&crl.content)
@@ -1292,7 +1271,6 @@ async fn imports_a_database_captured_from_v9_3_4() {
 
     let consumer_data = db
         .get_unique::<ConsumerData>()
-        .await
         .unwrap()
         .expect("consumer data survives the import");
     assert_eq!(consumer_data.content, captured::CONSUMER_DATA);
@@ -1300,19 +1278,16 @@ async fn imports_a_database_captured_from_v9_3_4() {
     #[cfg(feature = "proteus-keystore")]
     {
         db.get::<ProteusIdentity>(&())
-            .await
             .unwrap()
             .expect("the proteus identity survives the import");
         assert_eq!(
-            db.count::<ProteusPrekey>().await.unwrap() as usize,
+            db.count::<ProteusPrekey>().unwrap() as usize,
             captured_row_count(LEGACY_FIXTURE_V9_3_4, "proteus_prekeys")
         );
         db.get::<ProteusPrekey>(&captured::PROTEUS_PREKEY_ID)
-            .await
             .unwrap()
             .expect("the proteus prekey survives the import");
         db.get_borrowed::<ProteusSession>(captured::PROTEUS_SESSION_ID)
-            .await
             .unwrap()
             .expect("the proteus session survives the import");
     }
@@ -1347,7 +1322,7 @@ async fn imports_a_database_captured_from_v10_1_0() {
     let db = Database::open(&name, &key)
         .await
         .expect("opening the new database over the captured legacy database imports it");
-    assert_imported_and_migrated(&db, credential_created_at).await;
+    assert_imported_and_migrated(&db, credential_created_at);
 
     assert!(
         !legacy_idb_exists(&name).await,
@@ -1526,7 +1501,7 @@ async fn a_failed_import_is_retried_on_the_next_open() {
     let db = Database::open(&name, &key)
         .await
         .expect("once the import can read every row, opening succeeds");
-    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT).await;
+    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT);
     assert!(
         !legacy_idb_exists(&name).await,
         "the legacy database must be deleted once its data has been imported"
@@ -1602,11 +1577,11 @@ async fn open_with_failed_flush(k: u32) -> (bool, u32) {
         .unwrap_or_else(|error| panic!("opening after flush {k} failed: {error:?}"));
     if !legacy_survived {
         assert!(
-            db.get_unique::<ConsumerData>().await.unwrap().is_some(),
+            db.get_unique::<ConsumerData>().unwrap().is_some(),
             "flush {k} failed after the legacy database was deleted, but before the import was durable"
         );
     }
-    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT).await;
+    assert_imported_and_migrated(&db, seed::CREDENTIAL_CREATED_AT);
     assert!(
         !legacy_idb_exists(&name).await,
         "the legacy database is deleted once its data has been imported"

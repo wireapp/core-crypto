@@ -350,8 +350,8 @@ mod tests {
         }
     }
 
-    async fn remaining_foreign_credentials(store: &Database) -> Vec<Sha256Hash> {
-        let conn = store.conn().await.unwrap();
+    fn remaining_foreign_credentials(store: &Database) -> Vec<Sha256Hash> {
+        let conn = store.conn().unwrap();
         let mut statement = conn
             .prepare("SELECT hash FROM foreign_credentials ORDER BY hash")
             .unwrap();
@@ -411,7 +411,7 @@ mod tests {
             make_shared_oemd(conversation_id, epoch_number, 0).save(&*tx).unwrap();
         }
         rotated_away.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         let shared_hash = make_shared_oemd(CONVERSATION_A, 1, 0).foreign_credentials_hash();
 
@@ -421,9 +421,9 @@ mod tests {
             &ConversationEpochsOlderThan::new(ConversationIdRef::new(CONVERSATION_A), 2),
         )
         .unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         assert_eq!(
-            remaining_foreign_credentials(&store).await,
+            remaining_foreign_credentials(&store),
             [shared_hash],
             "pruning an epoch must drop the credentials only it referred to, and keep the ones other epochs \
              still refer to"
@@ -431,18 +431,18 @@ mod tests {
 
         let tx = store.new_transaction().await.unwrap();
         PersistedMlsGroup::delete(&*tx, &CONVERSATION_A.into()).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         assert_eq!(
-            remaining_foreign_credentials(&store).await,
+            remaining_foreign_credentials(&store),
             [shared_hash],
             "wiping a conversation must keep the credentials another conversation still refers to"
         );
 
         let tx = store.new_transaction().await.unwrap();
         PersistedMlsGroup::delete(&*tx, &CONVERSATION_B.into()).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         assert!(
-            remaining_foreign_credentials(&store).await.is_empty(),
+            remaining_foreign_credentials(&store).is_empty(),
             "once nothing refers to a foreign credential it must be gone"
         );
     }

@@ -106,7 +106,7 @@ macro_rules! test_for_entity {
             let _ = env_logger::try_init();
             let mut entity = crate::tests_impl::can_save_entity::<$entity>(&store).await;
 
-            crate::tests_impl::can_find_entity::<$entity>(&store, &entity).await;
+            crate::tests_impl::can_find_entity::<$entity>(&store, &entity);
 
             borrowed_key_round_trip!(&store, $entity, $($no_borrowed_key)?);
 
@@ -123,7 +123,7 @@ macro_rules! test_for_entity {
             if !ignore_count {
                 crate::tests_impl::insert_count_entities::<$entity>(&store).await;
             }
-            crate::tests_impl::can_list_entities_with_find_all::<$entity>(&store, ignore_count).await;
+            crate::tests_impl::can_list_entities_with_find_all::<$entity>(&store, ignore_count);
         }
     };
 }
@@ -160,13 +160,13 @@ mod tests_impl {
     /// against `TEXT` values survived three releases.
     ///
     /// Call this immediately before any read which is meant to exercise the database.
-    async fn assert_no_transaction_in_flight(store: &Arc<CryptoKeystore>) {
+    fn assert_no_transaction_in_flight(store: &Arc<CryptoKeystore>) {
         // Acquiring an immediate transaction fails if and only if another transaction holds the
         // transaction semaphore. Dropping the guard right away rolls this one back, leaving the
         // database as we found it: subsequent reads find a stale weak reference, fail to upgrade
         // it, and fall through to SQL.
         assert!(
-            store.try_new_immediate_transaction().await.is_ok(),
+            store.try_new_immediate_transaction().is_ok(),
             "a transaction is in flight, so reads are served from its cache instead of the database"
         );
     }
@@ -266,11 +266,11 @@ mod tests_impl {
         satisfy_key_package_dependencies(&*tx, any_e);
 
         entity.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         entity
     }
 
-    pub(crate) async fn can_find_entity<E>(store: &Arc<CryptoKeystore>, entity: &E)
+    pub(crate) fn can_find_entity<E>(store: &Arc<CryptoKeystore>, entity: &E)
     where
         E: 'static
             + Clone
@@ -282,7 +282,7 @@ mod tests_impl {
             + Send
             + Sync,
     {
-        assert_no_transaction_in_flight(store).await;
+        assert_no_transaction_in_flight(store);
 
         let any_e: &dyn Any = entity;
         match_heterogenous!(any_e => {
@@ -290,7 +290,6 @@ mod tests_impl {
                 let mut credential_from_store = Arc::unwrap_or_clone(
                     store
                         .get::<StoredCredential>(&credential.primary_key())
-                        .await
                         .unwrap()
                         .unwrap(),
                 );
@@ -300,7 +299,7 @@ mod tests_impl {
             ||=> {
                 let primary_key = entity.primary_key();
                 let mut entity_from_store =
-                    Arc::unwrap_or_clone(store.get::<E>(&primary_key).await.unwrap().unwrap());
+                    Arc::unwrap_or_clone(store.get::<E>(&primary_key).unwrap().unwrap());
                 entity_from_store.equalize();
                 assert_eq!(*entity, entity_from_store);
             },
@@ -370,13 +369,12 @@ mod tests_impl {
         }
 
         entity.save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
-        assert_no_transaction_in_flight(store).await;
+        assert_no_transaction_in_flight(store);
         let mut found = Arc::unwrap_or_clone(
             store
                 .get_borrowed::<E>(borrowed_primary_key)
-                .await
                 .unwrap()
                 .expect("an entity which was just saved is findable by its borrowed primary key"),
         );
@@ -385,16 +383,16 @@ mod tests_impl {
 
         let tx = store.new_transaction().await.unwrap();
         E::delete_borrowed(&*tx, borrowed_primary_key).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
-        assert_no_transaction_in_flight(store).await;
+        assert_no_transaction_in_flight(store);
         assert!(
-            store.get_borrowed::<E>(borrowed_primary_key).await.unwrap().is_none(),
+            store.get_borrowed::<E>(borrowed_primary_key).unwrap().is_none(),
             "the entity is still findable by its borrowed primary key after being removed"
         );
 
         // As in `can_remove_entity`, confirm the deletion against the one read which binds no key.
-        let remaining = store.load_all::<E>().await.unwrap();
+        let remaining = store.load_all::<E>().unwrap();
         assert!(
             !remaining.iter().any(|remaining| {
                 let remaining_key = remaining.primary_key();
@@ -419,10 +417,10 @@ mod tests_impl {
         entity.random_update();
         let tx = store.new_transaction().await.unwrap();
         entity.clone().save(&*tx).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
-        assert_no_transaction_in_flight(store).await;
-        let entity2 = store.get::<E>(&entity.primary_key()).await.unwrap().unwrap();
+        assert_no_transaction_in_flight(store);
+        let entity2 = store.get::<E>(&entity.primary_key()).unwrap().unwrap();
         assert_eq!(*entity, *entity2);
     }
 
@@ -462,10 +460,10 @@ mod tests_impl {
             E::TABLE_NAME
         );
         // a commit here commits nothing because the update was rejected
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
-        assert_no_transaction_in_flight(store).await;
-        let mut stored = Arc::unwrap_or_clone(store.get::<E>(&entity.primary_key()).await.unwrap().unwrap());
+        assert_no_transaction_in_flight(store);
+        let mut stored = Arc::unwrap_or_clone(store.get::<E>(&entity.primary_key()).unwrap().unwrap());
         stored.equalize();
         assert_eq!(*entity, stored, "the rejected save must have left the row untouched");
     }
@@ -477,10 +475,10 @@ mod tests_impl {
     {
         let tx = store.new_transaction().await.unwrap();
         E::delete(&*tx, &entity.primary_key()).unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
-        assert_no_transaction_in_flight(store).await;
-        let entity2 = store.get::<E>(&entity.primary_key()).await.unwrap();
+        assert_no_transaction_in_flight(store);
+        let entity2 = store.get::<E>(&entity.primary_key()).unwrap();
         assert!(entity2.is_none());
 
         // The check above binds the primary key into a `WHERE` clause, so it reports "absent" both
@@ -491,7 +489,7 @@ mod tests_impl {
         // Not every primary key is `PartialEq`, but every primary key can produce its byte
         // encoding, which is what the transaction cache already uses for record identity.
         let removed_key = entity.primary_key();
-        let remaining = store.load_all::<E>().await.unwrap();
+        let remaining = store.load_all::<E>().unwrap();
         assert!(
             !remaining.iter().any(|remaining| {
                 let remaining_key = remaining.primary_key();
@@ -543,16 +541,16 @@ mod tests_impl {
 
             entity.save(&*tx).unwrap();
         }
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
     }
 
-    pub(crate) async fn can_list_entities_with_find_all<E>(store: &Arc<CryptoKeystore>, ignore_entity_count: bool)
+    pub(crate) fn can_list_entities_with_find_all<E>(store: &Arc<CryptoKeystore>, ignore_entity_count: bool)
     where
         E: 'static + Clone + EntityRandomUpdateExt + Entity + EntityDatabaseMutation + Send + Sync,
     {
-        assert_no_transaction_in_flight(store).await;
+        assert_no_transaction_in_flight(store);
 
-        let entities = store.load_all::<E>().await.unwrap();
+        let entities = store.load_all::<E>().unwrap();
         if !ignore_entity_count {
             assert_eq!(entities.len(), ENTITY_COUNT);
         }
@@ -598,8 +596,8 @@ mod tests {
         let store = context.store();
 
         eprintln!("checking consumer data before it exists");
-        assert!(!store.exists::<ConsumerData>().await.unwrap());
-        let consumer_data = store.get_unique::<ConsumerData>().await.unwrap();
+        assert!(!store.exists::<ConsumerData>().unwrap());
+        let consumer_data = store.get_unique::<ConsumerData>().unwrap();
         assert!(consumer_data.is_none());
 
         let tx = store.new_transaction().await.unwrap();
@@ -614,17 +612,17 @@ mod tests {
 
         // from transaction
         eprintln!("checking retrieving consumer data from active transaction");
-        assert!(store.exists::<ConsumerData>().await.unwrap());
-        let consumer_data = store.get_unique::<ConsumerData>().await.unwrap().unwrap();
+        assert!(store.exists::<ConsumerData>().unwrap());
+        let consumer_data = store.get_unique::<ConsumerData>().unwrap().unwrap();
         assert_eq!(consumer_data.content, DATA);
 
         eprintln!("committing transaction");
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
 
         // from storage (fallthrough)
         eprintln!("checking retrieving consumer data from storage");
-        assert!(store.exists::<ConsumerData>().await.unwrap());
-        let consumer_data = store.get_unique::<ConsumerData>().await.unwrap().unwrap();
+        assert!(store.exists::<ConsumerData>().unwrap());
+        let consumer_data = store.get_unique::<ConsumerData>().unwrap().unwrap();
         assert_eq!(consumer_data.content, DATA);
     }
 }

@@ -269,7 +269,7 @@ impl Database {
     /// Get the location of the database.
     ///
     /// Returns None if the database is in-memory.
-    pub async fn location(&self) -> Option<String> {
+    pub fn location(&self) -> Option<String> {
         self.conn
             .lock()
             .path()
@@ -306,7 +306,7 @@ mod tests {
         );
 
         ConsumerData::from(b"some data".to_vec()).save(&*transaction).unwrap();
-        transaction.commit().await.unwrap();
+        transaction.commit().unwrap();
         update_key.await.unwrap();
 
         drop(database);
@@ -321,13 +321,10 @@ mod tests {
         let transaction = database.new_transaction().await.unwrap();
         transaction.conn().unwrap().execute_batch("ROLLBACK").unwrap();
 
-        assert!(matches!(
-            database.conn().await,
-            Err(CryptoKeystoreError::UnexpectedRollback)
-        ));
+        assert!(matches!(database.conn(), Err(CryptoKeystoreError::UnexpectedRollback)));
 
         drop(transaction);
-        database.conn().await.unwrap();
+        database.conn().unwrap();
     }
 
     /// Nothing may commit half of an operation which borrowed the transaction.
@@ -340,7 +337,7 @@ mod tests {
             .ensure_transaction(
                 async |borrowed| {
                     ConsumerData::from(b"some data".to_vec()).save(borrowed)?;
-                    Ok(transaction.commit().await)
+                    Ok(transaction.commit())
                 },
                 |err| err,
             )
@@ -348,8 +345,8 @@ mod tests {
             .unwrap();
 
         assert!(matches!(committed, Err(CryptoKeystoreError::TransactionInUse)));
-        assert!(!database.exists::<ConsumerData>().await.unwrap());
+        assert!(!database.exists::<ConsumerData>().unwrap());
         // the lock was released, although the handle still exists
-        database.try_new_immediate_transaction().await.unwrap();
+        database.try_new_immediate_transaction().unwrap();
     }
 }

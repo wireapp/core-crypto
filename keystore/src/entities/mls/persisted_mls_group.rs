@@ -236,7 +236,7 @@ mod tests {
         }
         .save(&*tx)
         .unwrap();
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         (database, first, second.primary_key())
     }
 

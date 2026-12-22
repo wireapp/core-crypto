@@ -462,7 +462,7 @@ IskA0GpmFaPAdfTnoxFfKzGoH+P3RqM=
         let db = Database::open_at_schema_version(path, &key, MigrationTarget::Version(16))
             .await
             .expect("opening the database at V16");
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
         let expected_checksum: String = conn
             .query_row(
                 "SELECT checksum FROM refinery_schema_history WHERE version = 16",
@@ -560,7 +560,7 @@ IskA0GpmFaPAdfTnoxFfKzGoH+P3RqM=
             }
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let stored = StoredCredential::get(
             &conn,
@@ -616,7 +616,7 @@ r9IJmL6kDQ==
             .await
             .unwrap();
 
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
         let content = cert.to_der().expect("DER from certificate");
         conn.execute(
             "INSERT INTO e2ei_acme_ca (id, content) VALUES (?1, ?2)",
@@ -638,7 +638,7 @@ r9IJmL6kDQ==
             .await
             .unwrap();
 
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let (fingerprint, migrated_content): (Vec<u8>, Vec<u8>) = conn
             .query_row("SELECT fingerprint, content FROM x509_trust_anchor", [], |row| {
@@ -689,7 +689,7 @@ r9IJmL6kDQ==
             .expect("inserting a pending message whose conversation is not a pending group");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(
             pending_messages(&conn),
@@ -733,7 +733,7 @@ r9IJmL6kDQ==
             }
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let mut expected =
             [DISTINCT_MESSAGE, DUPLICATED_MESSAGE].map(|message| (CONVERSATION_ID.to_vec(), message.to_vec()));
@@ -771,7 +771,7 @@ r9IJmL6kDQ==
                 .expect("inserting a pre-V12 encryption keypair");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(
             StoredEncryptionKeyPair::count(&conn).unwrap(),
@@ -805,7 +805,7 @@ r9IJmL6kDQ==
                 .expect("inserting a pre-V12 HPKE private key");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let count: u32 = conn
             .query_row("SELECT count(*) FROM mls_hpke_private_keys", [], |row| row.get(0))
@@ -841,7 +841,7 @@ r9IJmL6kDQ==
                 .expect("inserting a pre-V12 psk bundle");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(
             StoredPskBundle::count(&conn).unwrap(),
@@ -884,7 +884,7 @@ r9IJmL6kDQ==
             .expect("inserting a pre-V20 credential");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(
             StoredCredential::count(&conn).unwrap(),
@@ -941,7 +941,7 @@ r9IJmL6kDQ==
             .expect("inserting the byte-keyed row the entity would have written since");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(
             StoredEncryptionKeyPair::count(&conn).unwrap(),
@@ -980,7 +980,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(45))
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let mut rows_checked = 0;
         for (table, column) in [
@@ -1039,7 +1039,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(52))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
             let (id, state): (Vec<u8>, Vec<u8>) = conn
                 .query_row("SELECT id, state FROM mls_groups", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))
@@ -1055,7 +1055,6 @@ r9IJmL6kDQ==
                 .unwrap();
             let state: Option<Vec<u8>> = db
                 .conn()
-                .await
                 .unwrap()
                 .query_row("SELECT state FROM mls_groups WHERE id = ?", [&id], |row| row.get(0))
                 .unwrap();
@@ -1119,7 +1118,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(52))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
             let groups: i64 = conn
                 .query_row("SELECT count(*) FROM mls_groups", [], |row| row.get(0))
                 .unwrap();
@@ -1139,7 +1138,6 @@ r9IJmL6kDQ==
             .expect("a group that fails to convert must not keep the database from opening");
         let groups: i64 = db
             .conn()
-            .await
             .unwrap()
             .query_row("SELECT count(*) FROM mls_groups", [], |row| row.get(0))
             .unwrap();
@@ -1168,7 +1166,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(52))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
             let mut stmt = conn
                 .prepare(
                     "SELECT key_package_ref, key_package, hpke_init_private_key, sk
@@ -1231,7 +1229,6 @@ r9IJmL6kDQ==
         }
         let leftover_key_pairs: i64 = db
             .conn()
-            .await
             .unwrap()
             .query_row("SELECT count(*) FROM mls_encryption_keypairs", [], |row| row.get(0))
             .unwrap();
@@ -1284,7 +1281,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(53))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
             (key_packages(&conn), row_count(&conn, "mls_groups"))
         };
         assert!(
@@ -1295,7 +1292,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(54))
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
         assert_eq!(key_packages(&conn), key_packages_before);
         assert_eq!(row_count(&conn, "mls_groups"), groups_before);
         assert_eq!(foreign_key_violations(&conn), []);
@@ -1321,7 +1318,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(52))
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         struct BackfilledGroupRow {
             state: Vec<u8>,
@@ -1483,7 +1480,7 @@ r9IJmL6kDQ==
             }
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let mut migrated = StoredEpochEncryptionKeypair::load_all(&conn).expect("loading migrated keypairs");
         migrated.sort_by_key(|keypair| keypair.epoch);
@@ -1576,7 +1573,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &key, MigrationTarget::Version(44))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
 
             let key_packages: Vec<(Vec<u8>, Vec<u8>)> = conn
                 .prepare("SELECT key_package_ref, key_package FROM mls_key_packages ORDER BY key_package_ref")
@@ -1675,7 +1672,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &key, MigrationTarget::Version(46))
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let hpke_table_exists: bool = conn
             .query_row(
@@ -1866,7 +1863,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &key, MigrationTarget::Latest)
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let mut primary_key: Vec<String> = conn
             .prepare("SELECT name FROM pragma_table_info('mls_credentials') WHERE pk > 0")
@@ -1975,7 +1972,7 @@ r9IJmL6kDQ==
             .expect("inserting a key package");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(credential_not_before(&conn, &public_key, X509), [not_before]);
         assert_eq!(
@@ -2001,7 +1998,7 @@ r9IJmL6kDQ==
             insert_v48_credential(conn, PUBLIC_KEY, X509, b"not a serialized credential", 1_700_000_000);
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(credential_created_at(&conn, PUBLIC_KEY, X509), [] as [u64; 0]);
     }
@@ -2070,7 +2067,7 @@ r9IJmL6kDQ==
             insert_group(conn, HEALTHY_CONVERSATION, HEALTHY_PUBLIC_KEY, BASIC);
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let ids = |table: &str, column: &str| -> Vec<Vec<u8>> {
             conn.prepare(&format!("SELECT {column} FROM {table}"))
@@ -2103,7 +2100,7 @@ r9IJmL6kDQ==
             insert_v48_credential(conn, PUBLIC_KEY, BASIC, CREDENTIAL, CREATED_AT);
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         assert_eq!(credential_created_at(&conn, PUBLIC_KEY, BASIC), [CREATED_AT]);
         assert_eq!(credential_not_before(&conn, PUBLIC_KEY, BASIC), [0]);
@@ -2130,7 +2127,7 @@ r9IJmL6kDQ==
                 .expect("clearing created_at");
         })
         .await;
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let (credential, not_before): (Vec<u8>, u64) = conn
             .query_row(
@@ -2166,7 +2163,7 @@ r9IJmL6kDQ==
             let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Version(48))
                 .await
                 .unwrap();
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
             let created_at = conn
                 .prepare("SELECT public_key, unixepoch(created_at) FROM mls_credentials WHERE credential_type = ?1")
                 .unwrap()
@@ -2184,7 +2181,7 @@ r9IJmL6kDQ==
         let db = Database::open_at_schema_version(path, &new_key, MigrationTarget::Latest)
             .await
             .unwrap();
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
 
         let after = tables.map(|table| row_count(&conn, table)).to_vec();
         assert_eq!(after, before, "row counts of {tables:?}");
@@ -2343,7 +2340,7 @@ r9IJmL6kDQ==
                 seed_message(conn, table, Some(&message));
             })
             .await;
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
 
             let migrated = inbox_messages(&conn)
                 .into_iter()
@@ -2374,7 +2371,7 @@ r9IJmL6kDQ==
                 seed_message(conn, Table::BufferedCommits, None);
             })
             .await;
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
 
             assert!(inbox_messages(&conn).is_empty());
         }
@@ -2402,7 +2399,7 @@ r9IJmL6kDQ==
                 }
             })
             .await;
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
 
             let migrated = inbox_messages(&conn)
                 .into_iter()
@@ -2430,7 +2427,7 @@ r9IJmL6kDQ==
                 seed_message(conn, Table::BufferedCommits, Some(&commit));
             })
             .await;
-            let conn = db.conn().await.unwrap();
+            let conn = db.conn().unwrap();
 
             let migrated = inbox_messages(&conn);
             let [inbox_message] = migrated.as_slice() else {

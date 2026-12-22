@@ -348,8 +348,8 @@ mod tests {
         read(&parent, &format!("{filename}{suffix}")).await.unwrap().is_some()
     }
 
-    async fn legacy_probe(db: &Database) -> Vec<i64> {
-        let conn = db.conn().await.unwrap();
+    fn legacy_probe(db: &Database) -> Vec<i64> {
+        let conn = db.conn().unwrap();
         let mut stmt = conn.prepare("SELECT value FROM legacy_probe ORDER BY value").unwrap();
         stmt.query_map([], |row| row.get(0))
             .unwrap()
@@ -367,7 +367,7 @@ mod tests {
 
         let db = Database::open(&name, &key).await.unwrap();
 
-        assert_eq!(legacy_probe(&db).await, [1, 2, 3]);
+        assert_eq!(legacy_probe(&db), [1, 2, 3]);
         assert!(super::super::os_unknown::pool().await.unwrap().contains(&name).unwrap());
         assert!(!legacy_exists(&name, "").await, "the legacy database must be deleted");
         assert!(!legacy_exists(&name, "-wal").await, "the legacy WAL must be deleted");
@@ -385,7 +385,7 @@ mod tests {
 
         let db = Database::open(&name, &key).await.unwrap();
 
-        assert_eq!(legacy_probe(&db).await, [4]);
+        assert_eq!(legacy_probe(&db), [4]);
         assert!(
             directory(&[LEGACY_DIRECTORY, &directory_name]).await.unwrap().is_none(),
             "directories left empty by the migration must be removed"
@@ -413,7 +413,7 @@ mod tests {
         assert!(!super::super::os_unknown::pool().await.unwrap().contains(&name).unwrap());
 
         let db = Database::open(&name, &key).await.unwrap();
-        assert_eq!(legacy_probe(&db).await, [5]);
+        assert_eq!(legacy_probe(&db), [5]);
         wipe(db).await;
     }
 
@@ -428,7 +428,6 @@ mod tests {
         write_legacy(&name, "-wal", &wal).await;
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
-            .await
             .unwrap()
             .execute("INSERT INTO legacy_probe VALUES (7)", [])
             .unwrap();
@@ -439,7 +438,7 @@ mod tests {
         write_legacy(&name, "-wal", &wal).await;
 
         let db = Database::open(&name, &key).await.unwrap();
-        assert_eq!(legacy_probe(&db).await, [6, 7]);
+        assert_eq!(legacy_probe(&db), [6, 7]);
         assert!(!legacy_exists(&name, "").await, "leftover legacy files must be deleted");
         assert!(
             !legacy_exists(&name, "-wal").await,
@@ -551,7 +550,6 @@ mod tests {
         write_legacy(&name, "-wal", &wal).await;
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
-            .await
             .unwrap()
             .execute("INSERT INTO legacy_probe VALUES (2)", [])
             .unwrap();
@@ -561,7 +559,7 @@ mod tests {
         add_legacy_row(&name, &key, 3).await;
 
         let db = Database::open(&name, &key).await.unwrap();
-        assert_eq!(legacy_probe(&db).await, [1, 2, 3]);
+        assert_eq!(legacy_probe(&db), [1, 2, 3]);
         assert!(!legacy_exists(&name, "").await, "the legacy database must be deleted");
         assert!(!legacy_exists(&name, "-wal").await, "the legacy WAL must be deleted");
         wipe(db).await;
@@ -580,7 +578,7 @@ mod tests {
         pool.import_db_unchecked(&format!("{name}-wal"), &wal).unwrap();
 
         let db = Database::open(&name, &key).await.unwrap();
-        assert_eq!(legacy_probe(&db).await, [1, 2]);
+        assert_eq!(legacy_probe(&db), [1, 2]);
         wipe(db).await;
     }
 }

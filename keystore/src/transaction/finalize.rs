@@ -51,7 +51,7 @@ impl Transaction {
     ///
     /// If an operation which borrowed this transaction is still running, this rolls back instead, and fails with
     /// [`CryptoKeystoreError::TransactionInUse`].
-    pub async fn commit(&self) -> CryptoKeystoreResult<()> {
+    pub fn commit(&self) -> CryptoKeystoreResult<()> {
         self.end(|conn| {
             if self.uses.load(Ordering::Relaxed) > 0 {
                 return Err(CryptoKeystoreError::TransactionInUse);

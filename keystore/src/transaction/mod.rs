@@ -63,7 +63,7 @@ impl Transaction {
     /// Instantiate a new transaction.
     ///
     /// Requires a transaction lock guard to ensure that only one exists at a time.
-    pub(crate) async fn new(lock_guard: TransactionGuard, database: Arc<Database>) -> CryptoKeystoreResult<Arc<Self>> {
+    pub(crate) fn new(lock_guard: TransactionGuard, database: Arc<Database>) -> CryptoKeystoreResult<Arc<Self>> {
         let inbox_message_max_arrival_sequence = {
             let conn = database.conn.lock();
             // initialize the DB-level transaction before doing any construction work on the type-level
@@ -166,14 +166,14 @@ mod external_modification_tests {
     async fn write(database: &Arc<Database>) {
         let transaction = database.new_transaction().await.unwrap();
         ConsumerData::from(b"some data".to_vec()).save(&*transaction).unwrap();
-        transaction.commit().await.unwrap();
+        transaction.commit().unwrap();
     }
 
     /// Start and commit an empty transaction on `database`, returning what it reported.
     async fn externally_modified(database: &Arc<Database>) -> bool {
         let transaction = database.new_transaction().await.unwrap();
         let externally_modified = transaction.externally_modified();
-        transaction.commit().await.unwrap();
+        transaction.commit().unwrap();
         externally_modified
     }
 

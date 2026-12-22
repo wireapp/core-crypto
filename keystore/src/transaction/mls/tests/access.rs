@@ -12,7 +12,7 @@ async fn read_only_storage_reads_committed_state() {
     let group_id = GroupId::from_slice(GROUP_ID);
     let tx = database.new_transaction().await.unwrap();
     MlsStorage::from(&*tx).write_tree(&group_id, &bytes(b"tree")).unwrap();
-    tx.commit().await.unwrap();
+    tx.commit().unwrap();
 
     let storage = MlsStorage::read_only(&database);
     assert_eq!(storage.tree::<_, Bytes>(&group_id).unwrap(), Some(bytes(b"tree")));
@@ -43,7 +43,7 @@ async fn read_only_storage_rejects_writes() {
 #[macro_rules_attribute::apply(smol_macros::test)]
 async fn a_read_connection_rejects_writes() {
     let database = database(true).await;
-    let read_connection = database.mls_read_connection().await.unwrap();
+    let read_connection = database.mls_read_connection().unwrap();
     let result = read_connection
         .storage()
         .write_tree(&GroupId::from_slice(GROUP_ID), &bytes(b"tree"));

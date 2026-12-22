@@ -42,7 +42,7 @@ pub(crate) async fn seed_then_migrate_to(
         let db = Database::open_at_schema_version(path, key, MigrationTarget::Version(schema_version))
             .await
             .expect("opening the database at the pre-migration schema version");
-        let conn = db.conn().await.unwrap();
+        let conn = db.conn().unwrap();
         seed(&conn);
     }
     Database::open_at_schema_version(path, key, target)
