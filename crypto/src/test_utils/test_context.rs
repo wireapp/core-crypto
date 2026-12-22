@@ -265,7 +265,7 @@ impl TestContext {
         std::array::from_fn(generate)
     }
 
-    pub(crate) async fn set_test_chain(
+    pub(crate) fn set_test_chain(
         &self,
         client_ids: &[ClientId],
         revoked_display_names: &[String],
@@ -282,17 +282,17 @@ impl TestContext {
             &revoked_display_names,
             cert_params.unwrap_or_default(),
         );
-        let mut guard = self.chain.write_arc().await;
+        let mut guard = self.chain.write_arc();
         *guard = Some(chain.clone());
         chain
     }
 
-    async fn x509_credentials<const N: usize>(&self, client_ids: [ClientId; N]) -> [Credential; N] {
-        if self.chain.read().await.is_none() {
-            self.set_test_chain(&client_ids, &[], None).await;
+    fn x509_credentials<const N: usize>(&self, client_ids: [ClientId; N]) -> [Credential; N] {
+        if self.chain.read().is_none() {
+            self.set_test_chain(&client_ids, &[], None);
         }
 
-        let test_chain = self.chain.read().await;
+        let test_chain = self.chain.read();
         let test_chain = test_chain.as_ref().unwrap();
         let mut credentials = Vec::with_capacity(N);
         let x509_intermediate = test_chain.find_local_intermediate_ca();
@@ -321,11 +321,11 @@ impl TestContext {
     /// Generate a single credential of a type matching the credential type.
     ///
     /// This operation is _not_ idempotent; it generates a new credential each time.
-    pub(crate) async fn generate_credential(&self) -> Credential {
+    pub(crate) fn generate_credential(&self) -> Credential {
         let [client_id] = self.client_ids();
         let [credential] = match self.credential_type {
             CredentialType::Basic => self.basic_credentials([client_id]),
-            CredentialType::X509 => self.x509_credentials([client_id]).await,
+            CredentialType::X509 => self.x509_credentials([client_id]),
         };
         credential
     }
@@ -367,7 +367,7 @@ impl TestContext {
         client_ids: [ClientId; N],
         revoked_display_names: &[String],
     ) -> [SessionContext; N] {
-        self.set_test_chain(&client_ids, revoked_display_names, None).await;
+        self.set_test_chain(&client_ids, revoked_display_names, None);
         self.sessions_with_credential_type(client_ids, CredentialType::X509)
             .await
     }
@@ -383,7 +383,7 @@ impl TestContext {
         credential_type: CredentialType,
     ) -> [SessionContext; N] {
         let credentials = if credential_type == CredentialType::X509 {
-            self.x509_credentials(client_ids).await
+            self.x509_credentials(client_ids)
         } else {
             self.basic_credentials(client_ids)
         };
@@ -426,7 +426,6 @@ impl TestContext {
         let signature_key = external_sender
             .initial_credential
             .load(&*external_sender.database())
-            .await
             .unwrap()
             .signature_key()
             .to_public_vec();
@@ -454,7 +453,7 @@ impl TestContext {
             .next()
             .expect("each conversation needs at least 1 member, the creator");
 
-        let conversation = TestConversation::new_with_credential(self, creator, credential_ref).await;
+        let conversation = TestConversation::new_with_credential(self, creator, credential_ref);
 
         // if members are empty, return early here
         let mut members_with_credentials = members_with_credentials.peekable();

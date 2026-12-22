@@ -28,15 +28,14 @@ impl TransactionContext {
     /// can ensure we don't do illegal operations on a conversation which hasn't been realized yet. But for decryption
     /// specifically we have to route it through a pending conversation, because that's how the pending conversation
     /// can learn that it's time to merge itself.
-    pub async fn decrypt_message(
+    pub fn decrypt_message<'a>(
         &self,
         id: &ConversationIdRef,
-        bytes: impl Into<Cow<'_, [u8]>>,
+        bytes: impl Into<Cow<'a, [u8]>>,
     ) -> Result<Vec<DecryptionOutcome>> {
-        let mut conversation = self.conversation_regardless_of_pending_status(id).await?;
+        let mut conversation = self.conversation_regardless_of_pending_status(id)?;
         conversation
             .decrypt_message(bytes)
-            .await
             .map_err(RecursiveError::context(
                 "dispatching message decryption to conversation",
             ))

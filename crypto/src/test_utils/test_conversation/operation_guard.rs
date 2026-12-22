@@ -109,8 +109,8 @@ impl<'a, T> OperationGuard<'a, T> {
     /// Notify a single member about this.
     ///
     /// Panics if the member fails to process the message, or rejects it.
-    pub async fn notify_member(mut self, member: &SessionContext) -> Self {
-        let outcomes = self.notify_member_inner(member).await.unwrap();
+    pub fn notify_member(mut self, member: &SessionContext) -> Self {
+        let outcomes = self.notify_member_inner(member).unwrap();
         if let Some(DecryptionOutcome::Rejected(reason)) = outcomes.as_ref().and_then(|outcomes| outcomes.first()) {
             panic!("member rejected the message: {reason:?}");
         }
@@ -118,12 +118,8 @@ impl<'a, T> OperationGuard<'a, T> {
     }
 
     /// Notify a single member about this and call [SessionContext::verify_sender_identity].
-    pub async fn notify_member_and_verify_sender(
-        mut self,
-        member: &SessionContext,
-        credential_ref: &CredentialRef,
-    ) -> Self {
-        let result = self.notify_member_inner(member).await.unwrap();
+    pub fn notify_member_and_verify_sender(mut self, member: &SessionContext, credential_ref: &CredentialRef) -> Self {
+        let result = self.notify_member_inner(member).unwrap();
         let sender = self.conversation().actor();
         // the first decrypted message is the one we just sent; any others were replayed from the inbox
         if let Some(decrypted) = result
@@ -131,18 +127,16 @@ impl<'a, T> OperationGuard<'a, T> {
             .and_then(|outcomes| outcomes.first())
             .and_then(|outcome| outcome.as_decrypted())
         {
-            sender
-                .verify_sender_identity(self.conversation().case, credential_ref, decrypted)
-                .await;
+            sender.verify_sender_identity(self.conversation().case, credential_ref, decrypted);
         }
         self
     }
 
-    async fn notify_member_inner(
+    fn notify_member_inner(
         &mut self,
         member: &SessionContext,
     ) -> crate::mls::conversation::Result<Option<Vec<DecryptionOutcome>>> {
-        let member_index = self.conversation().member_index(member).await;
+        let member_index = self.conversation().member_index(member);
         if self.already_notified.contains(&member_index) {
             return Ok(None);
         }
@@ -150,10 +144,8 @@ impl<'a, T> OperationGuard<'a, T> {
         let result = member
             .transaction
             .conversation(&self.conversation.id)
-            .await
             .unwrap()
-            .decrypt_message(&message_bytes)
-            .await;
+            .decrypt_message(&message_bytes);
         // A rejected message hasn't reached the member, so they may still be notified later.
         let was_rejected = result
             .as_ref()
@@ -169,11 +161,11 @@ impl<'a, T> OperationGuard<'a, T> {
     ///
     /// If the member has already been notified, this reports the message as a rejected duplicate,
     /// which is what decrypting it again would produce.
-    pub async fn notify_member_fallible(
+    pub fn notify_member_fallible(
         mut self,
         member: &SessionContext,
     ) -> (Self, crate::mls::conversation::Result<Vec<DecryptionOutcome>>) {
-        let result = self.notify_member_inner(member).await;
+        let result = self.notify_member_inner(member);
         (
             self,
             result.map(|option| {
@@ -197,7 +189,7 @@ impl<'a> OperationGuard<'a, Commit> {
         let members = members.into_iter().chain(history_client.as_ref());
 
         for member in members {
-            self = self.notify_member(member).await;
+            self = self.notify_member(member);
         }
         self.process_member_changes().await.finish()
     }
@@ -214,7 +206,7 @@ impl<'a> OperationGuard<'a, Commit> {
     ) -> TestConversation<'a> {
         let members = self.conversation.members.clone();
         for member in members {
-            self = self.notify_member_and_verify_sender(member, credential_ref).await;
+            self = self.notify_member_and_verify_sender(member, credential_ref);
         }
         self.process_member_changes().await.finish()
     }
@@ -234,30 +226,30 @@ impl<'a> OperationGuard<'a, Commit> {
             match operation {
                 TestOperation::Update => {}
                 TestOperation::Remove(member) => {
-                    if self.conversation.guard().await.is_history_sharing_enabled().await {
+                    if self.conversation.guard().is_history_sharing_enabled() {
                         let ephemeral_client = self.conversation.instantiate_history_client().await;
                         self.conversation.history_client.replace(ephemeral_client);
                         self.process_added_members(&[self.conversation.history_client.as_ref().unwrap()])
                             .await;
                     }
-                    if !self.conversation().is_member(member).await {
+                    if !self.conversation().is_member(member) {
                         // because we're eagerly pushing proposals into the list of operations to process,
                         // it's possible that we have duplicate operations.
                         continue;
                     }
-                    let member_idx = self.conversation().member_index(member).await;
+                    let member_idx = self.conversation().member_index(member);
                     self.conversation.members.remove(member_idx);
                 }
                 TestOperation::ExternalJoin(joiner) => {
                     // If this is a rejoin, don't touch the member list
-                    if !self.conversation().is_member(joiner).await {
+                    if !self.conversation().is_member(joiner) {
                         self.conversation.members.push(joiner);
                     }
                 }
                 TestOperation::Add(AddGuard {
                     new_members: invited_members,
                 }) => {
-                    if self.conversation().are_members(invited_members.clone()).await {
+                    if self.conversation().are_members(invited_members.clone()) {
                         continue;
                     }
                     self.process_added_members(invited_members).await;
@@ -287,7 +279,6 @@ impl<'a> OperationGuard<'a, Commit> {
             .conversation()
             .actor()
             .mls_transport()
-            .await
             .latest_commit_bundle()
             .await
             .welcome
@@ -297,7 +288,6 @@ impl<'a> OperationGuard<'a, Commit> {
             new_member
                 .transaction
                 .process_welcome_message(welcome_message.clone())
-                .await
                 .unwrap();
         }
     }
@@ -316,10 +306,10 @@ impl<'a> OperationGuard<'a, Commit> {
 impl<'a> OperationGuard<'a, Proposal> {
     /// Notify all members except the proposer and those already notified by
     /// [Self::notify_member].
-    pub async fn notify_members(mut self) -> TestConversation<'a> {
+    pub fn notify_members(mut self) -> TestConversation<'a> {
         let members = self.conversation.members.clone();
         for member in members {
-            self = self.notify_member(member).await;
+            self = self.notify_member(member);
         }
         // During commit processing, process remove proposals first (see ordering implementation)
         self.conversation.proposals.sort();

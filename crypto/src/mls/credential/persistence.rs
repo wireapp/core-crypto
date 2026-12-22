@@ -15,7 +15,7 @@ impl Credential {
     /// Both are in a leaf node. Several X509 credentials can share a public key; the MLS credential tells them apart.
     ///
     /// Should not be passed over the ffi boundary.
-    pub(crate) async fn load(
+    pub(crate) fn load(
         database: &impl FetchFromDatabase,
         public_key: &SignaturePublicKey,
         mls_credential: &MlsCredential,
@@ -24,7 +24,6 @@ impl Credential {
             .map_err(KeystoreError::wrap("computing the primary key of a credential"))?;
         let stored_credential = &database
             .get::<StoredCredential>(&primary_key)
-            .await
             .map_err(KeystoreError::wrap("getting credential by public key"))?
             .ok_or_else(|| Error::CredentialNotFound(public_key.clone()))?;
         stored_credential.clone().try_into()
@@ -32,10 +31,9 @@ impl Credential {
 
     /// Should only be used when really requiring the credential data itself, e.g., when checking for validity or
     /// looking for CRL URLs. In other cases, use [CredentialRef::get_all].
-    pub(crate) async fn get_all(database: &impl FetchFromDatabase) -> Result<Vec<Self>> {
+    pub(crate) fn get_all(database: &impl FetchFromDatabase) -> Result<Vec<Self>> {
         database
             .load_all::<StoredCredential>()
-            .await
             .map_err(KeystoreError::wrap("getting all credentials"))?
             .iter()
             .cloned()

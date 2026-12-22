@@ -8,7 +8,7 @@ impl super::Conversation {
     ///
     /// The generated secret is cryptographically unrelated to the current CoreCrypto client.
     pub async fn generate_history_secret(&self) -> Result<crate::HistorySecret> {
-        crate::ephemeral::generate_history_secret(self.cipher_suite().await)
+        crate::ephemeral::generate_history_secret(self.cipher_suite())
             .await
             .map_err(RecursiveError::context("generating history secret"))
             .map_err(Into::into)
@@ -16,7 +16,7 @@ impl super::Conversation {
 
     /// Check if history sharing is enabled, i.e., if any of the conversation members have a [ClientId][crate::ClientId]
     /// starting with [crate::HISTORY_CLIENT_ID_PREFIX].
-    pub async fn is_history_sharing_enabled(&self) -> bool {
-        !self.get_history_client_ids().await.is_empty()
+    pub fn is_history_sharing_enabled(&self) -> bool {
+        !self.get_history_client_ids().is_empty()
     }
 }

@@ -56,7 +56,6 @@ impl<'a> TestConversation<'a> {
             async |(cc, credential_ref)| {
                 cc.transaction
                     .generate_key_package(credential_ref, None)
-                    .await
                     .unwrap()
                     .into()
             },
@@ -69,8 +68,8 @@ impl<'a> TestConversation<'a> {
         assert_eq!(new_members.len(), key_packages.len());
         assert!(!new_members.is_empty());
 
-        self.guard().await.add_members(key_packages).await.unwrap();
-        let commit = self.transport().await.latest_commit_bundle().await.commit;
+        self.guard().add_members(key_packages).await.unwrap();
+        let commit = self.transport().latest_commit_bundle().await.commit;
         let actor_index = self.actor_index();
         OperationGuard::new(
             TestOperation::Add(AddGuard { new_members }),
@@ -92,18 +91,18 @@ impl<'a> TestConversation<'a> {
 
     /// Update the actors key material.
     pub async fn update(self) -> OperationGuard<'a, Commit> {
-        self.guard().await.update_key_material().await.unwrap();
-        let commit = self.transport().await.latest_commit_bundle().await.commit;
+        self.guard().update_key_material().await.unwrap();
+        let commit = self.transport().latest_commit_bundle().await.commit;
         let committer_index = self.actor_index();
         OperationGuard::new(TestOperation::Update, commit, self, [committer_index])
     }
 
     /// Create a commit that hasn't been merged by the actor.
     /// On [OperationGuard::notify_members], the actor will receive this commit.
-    pub async fn update_unmerged(self) -> OperationGuard<'a, Commit> {
-        let conversation_guard = self.guard().await;
-        let credential = conversation_guard.credential().await.unwrap();
-        self.set_credential_unmerged(&credential).await
+    pub fn update_unmerged(self) -> OperationGuard<'a, Commit> {
+        let conversation_guard = self.guard();
+        let credential = conversation_guard.credential().unwrap();
+        self.set_credential_unmerged(&credential)
     }
 
     /// Replace the existing credential with an x509 one and notify all members.
@@ -113,13 +112,9 @@ impl<'a> TestConversation<'a> {
 
     /// Create an update commit with a leaf node containing the given credential, that hasn't been merged by the actor.
     /// On [OperationGuard::notify_members], the actor will receive this commit.
-    pub async fn set_credential_unmerged(self, credential: &Credential) -> OperationGuard<'a, Commit> {
-        let mut conversation_guard = self.guard().await;
-        let commit = conversation_guard
-            .set_credential_inner(credential)
-            .await
-            .unwrap()
-            .commit;
+    pub fn set_credential_unmerged(self, credential: &Credential) -> OperationGuard<'a, Commit> {
+        let mut conversation_guard = self.guard();
+        let commit = conversation_guard.set_credential_inner(credential).unwrap().commit;
 
         OperationGuard::new(TestOperation::Update, commit, self, [])
     }
@@ -138,8 +133,8 @@ impl<'a> TestConversation<'a> {
 
     /// Replace the existing credential with the given credential.
     pub async fn set_credential_by_ref(self, credential: &CredentialRef) -> OperationGuard<'a, Commit> {
-        self.guard().await.set_credential_by_ref(credential).await.unwrap();
-        let commit = self.transport().await.latest_commit_bundle().await.commit;
+        self.guard().set_credential_by_ref(credential).await.unwrap();
+        let commit = self.transport().latest_commit_bundle().await.commit;
         let committer_index = self.actor_index();
         OperationGuard::new(TestOperation::Update, commit, self, [committer_index])
     }
@@ -151,8 +146,8 @@ impl<'a> TestConversation<'a> {
 
     /// Commit all proposals pending in the actor's conversation state.
     pub async fn commit_pending_proposals(self) -> OperationGuard<'a, Commit> {
-        self.guard().await.commit_pending_proposals().await.unwrap();
-        let commit = self.transport().await.latest_commit().await;
+        self.guard().commit_pending_proposals().await.unwrap();
+        let commit = self.transport().latest_commit().await;
         let actor_index = self.actor_index();
         OperationGuard::new(
             // Committing pending proposals is equivalent to an update
@@ -165,11 +160,10 @@ impl<'a> TestConversation<'a> {
 
     /// Create a commit for pending proposals that hasn't been merged by the actor.
     /// On [OperationGuard::notify_members], the actor will receive this commit.
-    pub async fn commit_pending_proposals_unmerged(self) -> OperationGuard<'a, Commit> {
-        let mut conversation_guard = self.guard().await;
+    pub fn commit_pending_proposals_unmerged(self) -> OperationGuard<'a, Commit> {
+        let mut conversation_guard = self.guard();
         let commit = conversation_guard
             .commit_pending_proposals_inner()
-            .await
             .unwrap()
             .expect("should have pending proposals")
             .commit;
@@ -191,16 +185,16 @@ impl<'a> TestConversation<'a> {
     /// Panics if you try to remove the current actor (by default, the conversation creator);
     /// Panics if you try to remove someone who is not a current member.
     pub async fn remove(self, member: &'a SessionContext) -> OperationGuard<'a, Commit> {
-        let member_id = member.session().await.id();
+        let member_id = member.session().id();
         assert_ne!(
             member_id,
-            self.actor().session().await.id(),
+            self.actor().session().id(),
             "cannot remove the actor because we're acting on the actor's behalf."
         );
 
         // removing the member here removes it from the creator and also produces a commit
-        self.guard().await.remove_members(&[member_id]).await.unwrap();
-        let commit = self.transport().await.latest_commit().await;
+        self.guard().remove_members(&[member_id]).await.unwrap();
+        let commit = self.transport().latest_commit().await;
         let actor_index = self.actor_index();
 
         OperationGuard::new(TestOperation::Remove(member), commit, self, [actor_index])
@@ -227,7 +221,7 @@ impl<'a> TestConversation<'a> {
     /// The supplied session joins this conversation by external commit.
     /// The group info needed for this is exported from the state of the actor.
     pub async fn external_join(self, joiner: &'a SessionContext) -> OperationGuard<'a, Commit> {
-        let group_info = self.export_group_info().await;
+        let group_info = self.export_group_info();
         self.external_join_via_group_info(joiner, group_info).await
     }
 
@@ -244,11 +238,11 @@ impl<'a> TestConversation<'a> {
             .join_by_external_commit(group_info, &joiner_credential_ref)
             .await
             .unwrap();
-        let join_commit = joiner.mls_transport().await.latest_commit().await;
+        let join_commit = joiner.mls_transport().latest_commit().await;
 
         // if this is a rejoin, make sure that the joiner doesn't receive their join commit again
-        let already_notified: &[usize] = if self.is_member(joiner).await {
-            &[self.member_index(joiner).await]
+        let already_notified: &[usize] = if self.is_member(joiner) {
+            &[self.member_index(joiner)]
         } else {
             &[]
         };
@@ -262,9 +256,9 @@ impl<'a> TestConversation<'a> {
     }
 
     /// Like [Self::external_join], but leaves the join pending on the joining session.
-    pub(crate) async fn external_join_unmerged(self, joiner: &'a SessionContext) -> OperationGuard<'a, Commit> {
-        let group_info = self.export_group_info().await;
-        self.external_join_via_group_info_unmerged(joiner, group_info).await
+    pub(crate) fn external_join_unmerged(self, joiner: &'a SessionContext) -> OperationGuard<'a, Commit> {
+        let group_info = self.export_group_info();
+        self.external_join_via_group_info_unmerged(joiner, group_info)
     }
 
     /// The supplied session joins this conversation by external commit, but doesn't merge it yet.
@@ -274,7 +268,7 @@ impl<'a> TestConversation<'a> {
     /// the returned item.
     ///
     /// The joining session has a persisted pending conversation and can merge it by processing its own commit.
-    pub(crate) async fn external_join_via_group_info_unmerged(
+    pub(crate) fn external_join_via_group_info_unmerged(
         self,
         joiner: &'a SessionContext,
         group_info: VerifiableGroupInfo,
@@ -283,12 +277,11 @@ impl<'a> TestConversation<'a> {
         let (join_commit, _) = joiner
             .transaction
             .create_external_join_commit_test(group_info, &joiner_credential_ref)
-            .await
             .unwrap();
 
         // if this is a rejoin, make sure that the joiner doesn't receive their join commit again
-        let already_notified: &[usize] = if self.is_member(joiner).await {
-            &[self.member_index(joiner).await]
+        let already_notified: &[usize] = if self.is_member(joiner) {
+            &[self.member_index(joiner)]
         } else {
             &[]
         };
@@ -303,8 +296,8 @@ impl<'a> TestConversation<'a> {
 
     /// Enable history sharing and instantiate a history client.
     pub async fn enable_history_sharing_notify(mut self) -> Self {
-        self.actor().setup_history_observer().await;
-        self.guard().await.enable_history_sharing().await.unwrap();
+        self.actor().setup_history_observer();
+        self.guard().enable_history_sharing().await.unwrap();
         let ephemeral_client = self.instantiate_history_client().await;
         self.history_client.replace(ephemeral_client);
         self.notify_about_enabled_history_sharing().await
@@ -314,9 +307,7 @@ impl<'a> TestConversation<'a> {
         let history_secret = self
             .actor()
             .history_observer()
-            .await
             .observed_history_clients()
-            .await
             .pop()
             .expect("observed history client")
             .1;
@@ -327,7 +318,7 @@ impl<'a> TestConversation<'a> {
     }
 
     async fn notify_about_enabled_history_sharing(self) -> Self {
-        let message = self.transport().await.latest_commit().await;
+        let message = self.transport().latest_commit().await;
         let actor_index = self.actor_index();
 
         let commit = OperationGuard::<Commit>::new(TestOperation::HistorySharingEnabled, message, self, [actor_index]);
@@ -336,8 +327,8 @@ impl<'a> TestConversation<'a> {
 
     /// Disable history sharing and remove the history client.
     pub async fn disable_history_sharing_notify(self) -> Self {
-        self.guard().await.disable_history_sharing().await.unwrap();
-        let message = self.transport().await.latest_commit().await;
+        self.guard().disable_history_sharing().await.unwrap();
+        let message = self.transport().latest_commit().await;
         let actor_index = self.actor_index();
 
         let commit = OperationGuard::<Commit>::new(TestOperation::HistorySharingDisabled, message, self, [actor_index]);

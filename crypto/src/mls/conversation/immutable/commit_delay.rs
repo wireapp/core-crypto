@@ -24,8 +24,8 @@ impl Conversation {
     ///
     /// - there are no pending proposals, so there is nothing to commit;
     /// - a pending proposal removes this client, so it must not commit at all.
-    pub async fn compute_next_commit_delay(&self) -> Option<u64> {
-        let group = self.group().await;
+    pub fn compute_next_commit_delay(&self) -> Option<u64> {
+        let group = self.group();
 
         if group.pending_proposals().next().is_none() {
             trace!("No pending proposals, no delay needed");
@@ -178,10 +178,10 @@ mod tests {
             .await;
         assert_eq!(conversation.member_count().await, 3);
 
-        let proposal_guard = conversation.remove_proposal(&alice).await;
-        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&bob).await;
+        let proposal_guard = conversation.remove_proposal(&alice);
+        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&bob);
         let bob_decrypted_message = result.unwrap();
-        let (_, result) = proposal_guard.notify_member_fallible(&charlie).await;
+        let (_, result) = proposal_guard.notify_member_fallible(&charlie);
         let charlie_decrypted_message = result.unwrap();
 
         let bob_hypothetical_position = 0;
@@ -219,18 +219,16 @@ mod tests {
         assert_eq!(conversation.member_count().await, 4);
 
         // any pending proposal which isn't a remove will do
-        let mut proposal_guard = conversation.invite_proposal(&frank).await;
+        let mut proposal_guard = conversation.invite_proposal(&frank);
         let mut delays = vec![(
             "alice",
             proposal_guard
                 .conversation()
                 .guard_of(&alice)
-                .await
-                .compute_next_commit_delay()
-                .await,
+                .compute_next_commit_delay(),
         )];
         for (name, member) in [("charlie", &charlie), ("dave", &dave), ("eve", &eve)] {
-            let (guard, result) = proposal_guard.notify_member_fallible(member).await;
+            let (guard, result) = proposal_guard.notify_member_fallible(member);
             proposal_guard = guard;
             delays.push((
                 name,
@@ -256,14 +254,12 @@ mod tests {
         assert_eq!(conversation.member_count().await, 3);
 
         // eve is to the right of dave, so her removal must not shift dave's position
-        let proposal_guard = conversation.remove_proposal(&eve).await;
+        let proposal_guard = conversation.remove_proposal(&eve);
         let alice_delay = proposal_guard
             .conversation()
             .guard_of(&alice)
-            .await
-            .compute_next_commit_delay()
-            .await;
-        let (_, result) = proposal_guard.notify_member_fallible(&dave).await;
+            .compute_next_commit_delay();
+        let (_, result) = proposal_guard.notify_member_fallible(&dave);
         let dave_delay = result.unwrap().into_single_decrypted().as_proposal().unwrap().delay;
         let delays = vec![("alice", alice_delay), ("dave", dave_delay)];
 

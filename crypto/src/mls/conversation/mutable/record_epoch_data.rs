@@ -13,7 +13,7 @@ use crate::{KeystoreError, RecursiveError, TlsCodecError};
 
 impl ConversationMut {
     /// Record initial epoch data, clearing any existing epoch data which may remain from forks.
-    pub(crate) async fn record_initial_epoch_data(&self) -> Result<()> {
+    pub(crate) fn record_initial_epoch_data(&self) -> Result<()> {
         let tx = self.tx_context.inner().map_err(RecursiveError::context(
             "getting conversation's tx context for idempotence check for recording epoch data",
         ))?;
@@ -21,7 +21,7 @@ impl ConversationMut {
 
         // implicit in being initial is that any equal or subsequent group state is from a fork or something
         // and must be removed.
-        let newer_than = ConversationEpochsNewerThan::new(self.id().keystore(), self.epoch().await);
+        let newer_than = ConversationEpochsNewerThan::new(self.id().keystore(), self.epoch());
         OldEpochData::delete_all_matching(tx, &newer_than).map_err(KeystoreError::wrap(
             "deleting any stale epoch data on recording initial epoch data",
         ))?;
@@ -34,9 +34,8 @@ impl ConversationMut {
             "deleting transient msg rx counter on recording initial epoch data",
         ))?;
 
-        let group_state = self.group().await;
+        let group_state = self.group();
         self.record_epoch_data(group_state.mls_group())
-            .await
             .map_err(RecursiveError::context(
                 "recording epoch data for new conversation creation",
             ))?;
@@ -45,7 +44,7 @@ impl ConversationMut {
     }
 
     /// Idempotently record per-epoch durable data for TNT messages.
-    pub(crate) async fn record_epoch_data(&self, group: &MlsGroup) -> Result<()> {
+    pub(crate) fn record_epoch_data(&self, group: &MlsGroup) -> Result<()> {
         // Once we have been evicted, we have no leaf in the group, and openmls keeps no keys for us in this epoch.
         // There is nothing to record.
         if !group.is_active() {
@@ -60,7 +59,6 @@ impl ConversationMut {
         let old_epoch_data_key = OldEpochDataPkRef::new(self.id.keystore(), group.epoch().as_u64());
         if tx
             .get_borrowed::<OldEpochData>(old_epoch_data_key)
-            .await
             .map_err(KeystoreError::wrap("finding old epoch data for current epoch"))?
             .is_some()
         {
@@ -72,7 +70,6 @@ impl ConversationMut {
         ))?;
         let tx = tx.transaction();
         self.create_old_epoch_data(group)
-            .await
             .map_err(RecursiveError::context("creating tnt secret for per-epoch persistence"))?
             .save(tx)
             .map_err(KeystoreError::wrap("persisting old epoch data for current epoch"))?;

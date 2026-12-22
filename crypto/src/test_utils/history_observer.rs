@@ -36,21 +36,20 @@ impl TestHistoryObserver {
     }
 
     #[expect(dead_code)]
-    pub(crate) async fn reset(&self) {
-        let mut guard = self.0.lock().await;
+    pub(crate) fn reset(&self) {
+        let mut guard = self.0.lock();
         guard.observed_history_clients.clear();
     }
 
     #[expect(dead_code)]
-    pub(crate) async fn has_changed(&self) -> bool {
-        let guard = self.0.lock().await;
+    pub(crate) fn has_changed(&self) -> bool {
+        let guard = self.0.lock();
         !guard.observed_history_clients.is_empty()
     }
 
-    pub(crate) async fn observed_history_clients(&self) -> Vec<(ConversationId, HistorySecret)> {
+    pub(crate) fn observed_history_clients(&self) -> Vec<(ConversationId, HistorySecret)> {
         self.0
             .lock()
-            .await
             .observed_history_clients
             .iter()
             .map(|(id, secret)| {
@@ -66,7 +65,7 @@ impl TestHistoryObserver {
 #[cfg_attr(not(target_os = "unknown"), async_trait)]
 impl HistoryObserver for TestHistoryObserver {
     async fn history_client_created(&self, conversation_id: ConversationId, secret: &HistorySecret) {
-        let mut guard = self.0.lock().await;
+        let mut guard = self.0.lock();
         let encoded = rmp_serde::to_vec(&secret).unwrap();
         let history_secret = rmp_serde::from_slice::<HistorySecret>(&encoded).unwrap();
 

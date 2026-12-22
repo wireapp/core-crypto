@@ -46,10 +46,9 @@ pub struct ConversationMut {
 }
 
 impl ConversationMut {
-    async fn transport(&self) -> Result<Arc<dyn MlsTransport>> {
+    fn transport(&self) -> Result<Arc<dyn MlsTransport>> {
         self.tx_context
             .mls_transport()
-            .await
             .map_err(RecursiveError::context("getting transport for conversation guard"))
             .map_err(Into::into)
     }
@@ -61,27 +60,24 @@ impl ConversationMut {
             .map_err(Into::into)
     }
 
-    async fn mls_provider(&self) -> Result<MlsProvider> {
+    fn mls_provider(&self) -> Result<MlsProvider> {
         self.tx_context
             .mls_provider()
-            .await
             .map_err(RecursiveError::context(
                 "acquiring mls provider for conversation guard from tx context",
             ))
             .map_err(Into::into)
     }
 
-    pub(crate) async fn credential(&self) -> Result<Arc<Credential>> {
+    pub(crate) fn credential(&self) -> Result<Arc<Credential>> {
         self.find_current_credential()
-            .await
             .map_err(|_| Error::IdentityInitializationError)
     }
 
     /// Get access to the MLS session for this guard
-    pub(super) async fn session(&self) -> Result<Arc<Session>> {
+    pub(super) fn session(&self) -> Result<Arc<Session>> {
         self.tx_context
             .session()
-            .await
             .map_err(RecursiveError::context("getting session from transaction context"))
             .map_err(Into::into)
     }
@@ -99,12 +95,12 @@ mod test_utils {
 
     impl ConversationMut {
         /// Replaces the MLS group in memory with the one from keystore.
-        pub async fn drop_and_restore(&mut self) {
-            let session = self.tx_context.session().await.unwrap();
+        pub fn drop_and_restore(&mut self) {
+            let session = self.tx_context.session().unwrap();
             let id = self.id();
 
-            let conversation = Conversation::load(&session, id).await.unwrap().unwrap();
-            self.tx_context.mls_groups().await.unwrap().insert(conversation);
+            let conversation = Conversation::load(&session, id).unwrap().unwrap();
+            self.tx_context.mls_groups().unwrap().insert(conversation);
         }
     }
 }

@@ -90,7 +90,7 @@ mod tests {
 
         drop(operation);
         finish.await.unwrap();
-        assert!(database.exists::<ConsumerData>().await.unwrap());
+        assert!(database.exists::<ConsumerData>().unwrap());
     }
 
     /// Accepts every commit, but not right away.
@@ -125,10 +125,10 @@ mod tests {
         let [mut alice] = case.sessions().await;
         let id = case.create_conversation([&alice]).await.id().clone();
         alice.commit_transaction().await;
-        alice.replace_transport(Arc::new(SlowTransport)).await;
+        alice.replace_transport(Arc::new(SlowTransport));
 
         let mut update = Box::pin(async {
-            let mut conversation = alice.transaction.conversation(&id).await.unwrap();
+            let mut conversation = alice.transaction.conversation(&id).unwrap();
             conversation.update_key_material().await
         });
         assert!(poll_once(&mut update).await.is_none());
@@ -140,11 +140,11 @@ mod tests {
         finish.await.unwrap();
 
         // don't let the cache hide what was persisted
-        alice.session().await.conversation_cache.lock().await.clear();
+        alice.session().conversation_cache.lock().clear();
         let transaction = alice.core_crypto().new_transaction().await.unwrap();
-        let conversation = transaction.conversation(&id).await.unwrap();
-        assert_eq!(conversation.epoch().await, 1);
-        assert!(conversation.group().await.pending_commit().is_none());
+        let conversation = transaction.conversation(&id).unwrap();
+        assert_eq!(conversation.epoch(), 1);
+        assert!(conversation.group().pending_commit().is_none());
     }
 
     #[macro_rules_attribute::apply(smol_macros::test)]
@@ -155,15 +155,15 @@ mod tests {
         context.set_data(b"some data".to_vec()).unwrap();
 
         let operation = context.inner().unwrap();
-        context.abort().await.unwrap();
+        context.abort().unwrap();
 
         // the operation can neither carry on nor keep the next transaction from starting
-        assert!(operation.transaction.get_unique::<ConsumerData>().await.is_err());
+        assert!(operation.transaction.get_unique::<ConsumerData>().is_err());
         assert!(matches!(
             context.inner().map(|_| ()),
             Err(Error::InvalidTransactionContext)
         ));
-        assert!(!database.exists::<ConsumerData>().await.unwrap());
+        assert!(!database.exists::<ConsumerData>().unwrap());
         core_crypto.new_transaction().await.unwrap();
     }
 }

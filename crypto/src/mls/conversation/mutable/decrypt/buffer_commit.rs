@@ -19,19 +19,19 @@ mod tests {
     ) -> (TestConversation<'a>, Vec<u8>) {
         let conversation = case.create_conversation([alice, bob, charlie]).await;
 
-        let proposal_guard = conversation.acting_as(bob).await.remove_proposal(charlie).await;
+        let proposal_guard = conversation.acting_as(bob).remove_proposal(charlie);
         let missing_proposal = proposal_guard.message().to_bytes().unwrap();
         let conversation = proposal_guard.finish();
 
-        let commit_guard = conversation.acting_as(bob).await.commit_pending_proposals().await;
-        let (commit_guard, result) = commit_guard.notify_member_fallible(alice).await;
+        let commit_guard = conversation.acting_as(bob).commit_pending_proposals().await;
+        let (commit_guard, result) = commit_guard.notify_member_fallible(alice);
         assert!(
             matches!(result.unwrap().into_single_deferred(), DeferralReason::MissingProposal),
             "a commit referencing an unknown proposal must be deferred until the proposal arrives"
         );
         let conversation = commit_guard.finish();
         assert_eq!(
-            alice.transaction.count_entities().await.buffered_commits,
+            alice.transaction.count_entities().buffered_commits,
             1,
             "the commit Alice could not apply must have been buffered"
         );
@@ -52,8 +52,8 @@ mod tests {
 
         // Charlie, still at epoch 1, sends an unrelated proposal. Alice accepts it, but it doesn't
         // complete Bob's commit.
-        let proposal_guard = conversation.acting_as(&charlie).await.remove_proposal(&bob).await;
-        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&alice).await;
+        let proposal_guard = conversation.acting_as(&charlie).remove_proposal(&bob);
+        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&alice);
         assert!(
             matches!(
                 result.as_deref(),
@@ -63,7 +63,7 @@ mod tests {
         );
         let conversation = proposal_guard.finish();
         assert_eq!(
-            alice.transaction.count_entities().await.buffered_commits,
+            alice.transaction.count_entities().buffered_commits,
             1,
             "the commit is still missing a proposal, so it must still be buffered"
         );
@@ -71,9 +71,7 @@ mod tests {
         // The proposal Bob's commit is waiting for arrives, and the commit applies.
         let decrypted = conversation
             .guard_of(&alice)
-            .await
             .decrypt_message(&missing_proposal)
-            .await
             .unwrap();
         assert!(
             matches!(
@@ -96,9 +94,7 @@ mod tests {
 
         let decrypted = conversation
             .guard_of(&alice)
-            .await
             .decrypt_message(&missing_proposal)
-            .await
             .unwrap();
         assert!(
             matches!(
@@ -111,7 +107,7 @@ mod tests {
             "the missing proposal must decrypt, then apply the buffered commit: {decrypted:?}"
         );
         assert_eq!(
-            alice.transaction.count_entities().await.buffered_commits,
+            alice.transaction.count_entities().buffered_commits,
             0,
             "the buffered commit has applied, so it must no longer be buffered"
         );
@@ -129,8 +125,8 @@ mod tests {
             alice_buffers_commit_missing_proposal(&case, [&alice, &bob, &charlie]).await;
 
         // Bob, at epoch 2, proposes something. Alice is still at epoch 1, so she buffers it.
-        let proposal_guard = conversation.acting_as(&bob).await.invite_proposal(&charlie).await;
-        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&alice).await;
+        let proposal_guard = conversation.acting_as(&bob).invite_proposal(&charlie);
+        let (proposal_guard, result) = proposal_guard.notify_member_fallible(&alice);
         assert!(
             matches!(
                 result.unwrap().into_single_deferred(),
@@ -142,9 +138,7 @@ mod tests {
 
         let decrypted = conversation
             .guard_of(&alice)
-            .await
             .decrypt_message(&missing_proposal)
-            .await
             .unwrap();
         assert!(
             matches!(
@@ -190,8 +184,8 @@ mod tests {
         }
 
         {
-            let mut alice_conversation = conversation.guard_of(&alice).await;
-            let decrypted = alice_conversation.decrypt_message(&missing_proposal).await;
+            let mut alice_conversation = conversation.guard_of(&alice);
+            let decrypted = alice_conversation.decrypt_message(&missing_proposal);
             assert!(
                 matches!(
                     decrypted.as_deref(),
@@ -204,30 +198,24 @@ mod tests {
                  and the undecodable message must not be reported as replayed: {decrypted:?}"
             );
             assert_eq!(
-                alice_conversation.epoch().await,
+                alice_conversation.epoch(),
                 2,
                 "the in-memory group must have moved to the commit's epoch"
             );
         }
 
         // Load the group afresh from the database.
-        alice
-            .session()
-            .await
-            .conversation_cache
-            .lock()
-            .await
-            .remove(&conversation_id);
+        alice.session().conversation_cache.lock().remove(&conversation_id);
         {
-            let reloaded = alice.transaction.conversation(&conversation_id).await.unwrap();
+            let reloaded = alice.transaction.conversation(&conversation_id).unwrap();
             assert_eq!(
-                reloaded.epoch().await,
+                reloaded.epoch(),
                 2,
                 "the stored group must have moved to the commit's epoch"
             );
         }
 
-        let counts = alice.transaction.count_entities().await;
+        let counts = alice.transaction.count_entities();
         assert_eq!(
             counts.buffered_commits, 0,
             "the applied commit must have left the inbox"
@@ -248,28 +236,19 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
 
         // Bob proposes removing Charlie at epoch 1, but nobody else is told about the proposal.
-        let conversation = conversation
-            .acting_as(&bob)
-            .await
-            .remove_proposal(&charlie)
-            .await
-            .finish();
+        let conversation = conversation.acting_as(&bob).remove_proposal(&charlie).finish();
 
         // Bob then commits it. The commit refers to the proposal by reference, so Alice, who never
         // received that proposal, cannot apply the commit, and buffers it to retry once she does.
-        let commit_guard = conversation
-            .acting_as(&bob)
-            .await
-            .commit_pending_proposals_unmerged()
-            .await;
-        let (commit_guard, result) = commit_guard.notify_member_fallible(&alice).await;
+        let commit_guard = conversation.acting_as(&bob).commit_pending_proposals_unmerged();
+        let (commit_guard, result) = commit_guard.notify_member_fallible(&alice);
         assert!(
             matches!(result.unwrap().into_single_deferred(), DeferralReason::MissingProposal),
             "a commit referencing an unknown proposal must be deferred until the proposal arrives"
         );
         let conversation = commit_guard.finish();
         assert_eq!(
-            alice.transaction.count_entities().await.buffered_commits,
+            alice.transaction.count_entities().buffered_commits,
             1,
             "the commit Alice could not apply must have been buffered"
         );
@@ -279,17 +258,14 @@ mod tests {
         // to epoch 1, so it can never apply now.
         conversation
             .acting_as(&alice)
-            .await
             .update()
             .await
             .notify_member(&bob)
-            .await
             .notify_member(&charlie)
-            .await
             .finish();
 
         assert_eq!(
-            alice.transaction.count_entities().await.buffered_commits,
+            alice.transaction.count_entities().buffered_commits,
             0,
             "the stale buffered commit can never apply, so it must have been discarded"
         );

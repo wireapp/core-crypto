@@ -32,7 +32,7 @@ impl TransactionContext {
     /// 4. Return the cached entry for that conversation.
     ///
     /// Note that this does not check whether or not the conversation already exists.
-    pub(crate) async fn persist_conversation_from_mls_group(
+    pub(crate) fn persist_conversation_from_mls_group(
         &self,
         group: MlsGroup,
         configuration: ConversationConfiguration,
@@ -44,19 +44,17 @@ impl TransactionContext {
         let context_inner = self.inner()?;
         group_state
             .persist(context_inner.transaction())
-            .await
             .map_err(RecursiveError::context("persisting group state for new group"))?;
 
         // now that we're persisted, construct a conversation
         let session = self
             .session()
-            .await
             .map_err(RecursiveError::context("getting session from tx context to persist"))?;
         let session = std::sync::Arc::downgrade(&session);
         let conversation = Conversation::new(id, group_state.into(), configuration.into(), session);
-        let mut group_store = self.mls_groups().await?;
+        let mut group_store = self.mls_groups()?;
 
-        context_inner.conversation_touched(conversation.id()).await;
+        context_inner.conversation_touched(conversation.id());
         let inner = group_store.insert(conversation);
         let conversation = ConversationMut::new(inner, self.clone(), context_inner);
 
@@ -66,7 +64,6 @@ impl TransactionContext {
             // (the call path in `mutate_group` only ever handle subsequent epochs, not the initial)
             conversation
                 .record_initial_epoch_data()
-                .await
                 .map_err(RecursiveError::context(
                     "recording initial epoch data when persisting from mls group",
                 ))?;
@@ -108,13 +105,13 @@ impl TransactionContext {
     ///
     /// Unlike [`Self::persist_conversation_from_mls_group`], this _does_ check whether the conversation
     /// already exists or is pending. If it does, returns [`Error::ConversationAlreadyExists`].
-    pub(crate) async fn persist_conversation_from_welcome_message(
+    pub(crate) fn persist_conversation_from_welcome_message(
         &self,
         welcome: Welcome,
         configuration: ConversationConfiguration,
     ) -> Result<ConversationMut> {
         let join_config = configuration.as_openmls_join_config();
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
         let inner = self.inner()?;
         let provider = mls_provider.with_transaction(inner.transaction());
 
@@ -130,7 +127,6 @@ impl TransactionContext {
                     &predecessor_id,
                     configuration,
                 )
-                .await
             }
             _ => {
                 let processed_welcome = pending_welcome.build(&provider).map_err(welcome_error)?;
@@ -139,7 +135,6 @@ impl TransactionContext {
                     JoinBuilder::new(&provider, processed_welcome),
                     configuration,
                 )
-                .await
             }
         }
     }
@@ -151,7 +146,7 @@ impl TransactionContext {
     ///
     /// The commit reinitializing the predecessor has to be processed first. Until then, this returns
     /// [`Error::PredecessorNotReinitialized`], and the welcome can be processed again later.
-    async fn join_successor(
+    fn join_successor(
         &self,
         mls_provider: &MlsProvider,
         provider: &MlsProviderRef<'_>,
@@ -159,17 +154,15 @@ impl TransactionContext {
         predecessor_id: &ConversationIdRef,
         configuration: ConversationConfiguration,
     ) -> Result<ConversationMut> {
-        let mut predecessor = self.conversation(predecessor_id).await?;
+        let mut predecessor = self.conversation(predecessor_id)?;
         let proposal = predecessor
             .reinit_proposal()
-            .await
             .map_err(RecursiveError::context(
                 "loading the reinit proposal of the predecessor",
             ))?
             .ok_or_else(|| Error::PredecessorNotReinitialized(predecessor_id.to_owned()))?;
         let reinit_info = predecessor
             .group()
-            .await
             .reinit_info(proposal)
             .ok_or(ConversationError::MlsGroupInvalidState(
                 "a conversation which committed to a reinit must be suspended",
@@ -181,21 +174,19 @@ impl TransactionContext {
             .check_members(false);
 
         // Join and delete in one savepoint, so if deleting the predecessor fails, we don't keep the successor either.
-        self.inner()?
-            .with_savepoint("join_successor", async || {
-                let conversation = self.join_by_welcome(mls_provider, join_builder, configuration).await?;
-                predecessor.wipe().await.map_err(RecursiveError::context(
-                    "deleting the predecessor of a reinitialized conversation",
-                ))?;
-                Ok(conversation)
-            })
-            .await
+        self.inner()?.with_savepoint("join_successor", || {
+            let conversation = self.join_by_welcome(mls_provider, join_builder, configuration)?;
+            predecessor.wipe().map_err(RecursiveError::context(
+                "deleting the predecessor of a reinitialized conversation",
+            ))?;
+            Ok(conversation)
+        })
     }
 
     /// Join the group a welcome is for.
     ///
     /// Returns [`Error::ConversationAlreadyExists`] if we already have it.
-    async fn join_by_welcome(
+    fn join_by_welcome(
         &self,
         mls_provider: &MlsProvider,
         join_builder: JoinBuilder<'_, MlsProviderRef<'_>>,
@@ -214,7 +205,7 @@ impl TransactionContext {
                 .group_id()
                 .as_slice(),
         );
-        if self.conversation_exists(&id, None).await? {
+        if self.conversation_exists(&id, None)? {
             return Err(Error::ConversationAlreadyExists(id));
         }
 
@@ -231,7 +222,6 @@ impl TransactionContext {
                 .map(|member| member.credential)
                 .collect::<Vec<_>>(),
         )
-        .await
         .map_err(RecursiveError::mls_credential(
             "checking the credentials of the group we're welcomed to",
         ))?;
@@ -248,16 +238,13 @@ impl TransactionContext {
 
         // Joining writes the group's row and its state. Bundle them, so a failed join leaves neither behind even if
         // the caller carries on with this transaction.
-        inner
-            .with_savepoint("join_by_welcome", async || {
-                self.insert_group_row(&id, &credential, PendingStatus::Operational)?;
-                let group = staged_welcome
-                    .into_group(&provider)
-                    .map_err(OpenMlsError::wrap("joining group from staged welcome"))?;
-                self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                    .await
-            })
-            .await
+        inner.with_savepoint("join_by_welcome", || {
+            self.insert_group_row(&id, &credential, PendingStatus::Operational)?;
+            let group = staged_welcome
+                .into_group(&provider)
+                .map_err(OpenMlsError::wrap("joining group from staged welcome"))?;
+            self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
+        })
     }
 }
 

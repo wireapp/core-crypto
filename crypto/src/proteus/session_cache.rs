@@ -38,7 +38,7 @@ impl ProteusSessionCache {
     /// and returns the appropriate reference.
     ///
     /// `Ok(None)` means the session is neither cached nor persisted.
-    pub(crate) async fn get_or_fetch(
+    pub(crate) fn get_or_fetch(
         &mut self,
         id: &str,
         keystore: &impl FetchFromDatabase,
@@ -49,7 +49,6 @@ impl ProteusSessionCache {
 
         let Some(raw) = keystore
             .get_borrowed::<ProteusSession>(id)
-            .await
             .map_err(KeystoreError::wrap("fetching proteus session from keystore"))?
         else {
             return Ok(None);
@@ -117,20 +116,20 @@ mod tests {
         let (expected_fingerprint, expected_state) = {
             let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
             let tx = keystore.new_transaction().await.unwrap();
-            let mut alice = ProteusCentral::try_new(&tx).await.unwrap();
+            let mut alice = ProteusCentral::try_new(&tx).unwrap();
 
-            let alice_prekey_bundle = alice.new_prekey(1, &tx).await.unwrap();
+            let alice_prekey_bundle = alice.new_prekey(1, &tx).unwrap();
             bob.init_session_from_prekey_bundle(&session_id, &alice_prekey_bundle);
 
             let from_bob = bob.encrypt(&session_id, b"hello alice");
-            let (_, decrypted) = alice.session_from_message(&tx, &session_id, &from_bob).await.unwrap();
+            let (_, decrypted) = alice.session_from_message(&tx, &session_id, &from_bob).unwrap();
             assert_eq!(b"hello alice", decrypted.as_slice());
 
             // `encrypt` persists the session, which `session_from_message` on its own does not.
-            let from_alice = alice.encrypt(&tx, &session_id, b"hello bob").await.unwrap();
+            let from_alice = alice.encrypt(&tx, &session_id, b"hello bob").unwrap();
             assert_eq!(b"hello bob", bob.decrypt(&session_id, &from_alice).await.as_slice());
 
-            let session = alice.session(&session_id, &*tx).await.unwrap().unwrap();
+            let session = alice.session(&session_id, &*tx).unwrap().unwrap();
             tx.commit().await.unwrap();
 
             (session.fingerprint_remote(), session.session.serialise().unwrap())
@@ -140,13 +139,12 @@ mod tests {
         // first lookup which has to come from the keystore.
         let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
         let tx = keystore.new_transaction().await.unwrap();
-        let mut alice = ProteusCentral::try_new(&tx).await.unwrap();
+        let mut alice = ProteusCentral::try_new(&tx).unwrap();
 
         {
             let session = alice
                 .proteus_sessions
                 .get_or_fetch(&session_id, &*tx)
-                .await
                 .unwrap()
                 .expect("the persisted session should be found in the keystore");
 
@@ -165,7 +163,7 @@ mod tests {
         // The strongest form of the claim: the reloaded session can still decrypt on the ratchet
         // bob has been advancing all along, which a regenerated session could not do.
         let from_bob = bob.encrypt(&session_id, b"still talking");
-        let decrypted = alice.decrypt(&tx, &session_id, &from_bob).await.unwrap();
+        let decrypted = alice.decrypt(&tx, &session_id, &from_bob).unwrap();
         assert_eq!(b"still talking", decrypted.as_slice());
     }
 }

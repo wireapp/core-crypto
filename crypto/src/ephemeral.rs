@@ -81,24 +81,18 @@ pub(crate) async fn generate_history_secret(cipher_suite: CipherSuite) -> Result
 
     let transport = Arc::new(CoreCryptoTransportNotImplementedProvider::default());
     tx.mls_init(session_id.clone(), transport)
-        .await
         .map_err(RecursiveError::context("initializing ephemeral cc"))?;
-    let session = tx
-        .session()
-        .await
-        .map_err(RecursiveError::context("Getting mls session"))?;
+    let session = tx.session().map_err(RecursiveError::context("Getting mls session"))?;
     let credential = Credential::basic(cipher_suite, session_id.clone()).map_err(RecursiveError::context(
         "generating basic credential for ephemeral client",
     ))?;
     let credential_ref = tx
         .add_credential(credential)
-        .await
         .map_err(RecursiveError::context("adding basic credential to ephemeral client"))?;
 
     // we can generate a key package from the ephemeral cc and ciphersutite
     let key_package = tx
         .generate_key_package(&credential_ref, None)
-        .await
         .map_err(RecursiveError::context("generating keypackage"))?;
     let key_package = HistoryKeyPackage::load(
         &session.mls_provider.with_transaction(
@@ -111,7 +105,7 @@ pub(crate) async fn generate_history_secret(cipher_suite: CipherSuite) -> Result
 
     // we don't need to finish the transaction here--the point of the ephemeral CC was that no mutations would be saved
     // there
-    let _ = tx.abort().await;
+    let _ = tx.abort();
 
     Ok(HistorySecret {
         client_id: session_id,
@@ -169,14 +163,12 @@ impl CoreCrypto {
         )?;
 
         tx.set_mls_session(session)
-            .await
             .map_err(RecursiveError::context("Setting mls session"))?;
 
         // Every conversation this client persists refers to the credential it holds in that
         // conversation, so that credential has to be in the keystore before the client can join
         // anything. This is only ever the public half; see `Credential::public_only`.
         tx.add_credential(credential)
-            .await
             .map_err(RecursiveError::context("adding credential to history client"))?;
 
         tx.finish()
@@ -209,11 +201,11 @@ mod tests {
 
         let ephemeral_client = conversation.members().nth(1).unwrap();
         assert!(
-            conversation.can_one_way_communicate(&alice, ephemeral_client).await,
+            conversation.can_one_way_communicate(&alice, ephemeral_client),
             "alice can send messages to the history client"
         );
         assert!(
-            !conversation.can_one_way_communicate(ephemeral_client, &alice).await,
+            !conversation.can_one_way_communicate(ephemeral_client, &alice),
             "the history client cannot send messages"
         );
     }

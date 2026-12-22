@@ -8,11 +8,11 @@ pub(super) trait ProtocolMessageExt {
     ///
     /// In certain scenarios, we can determine whether a message is a duplicate before processing it.
     /// This may return spurious `false`, but all `true` results are true duplicates.
-    async fn is_duplicate(&self, conversation: &ConversationMut) -> Result<bool>;
+    fn is_duplicate(&self, conversation: &ConversationMut) -> Result<bool>;
 }
 
 impl ProtocolMessageExt for ProtocolMessage {
-    async fn is_duplicate(&self, conversation: &ConversationMut) -> Result<bool> {
+    fn is_duplicate(&self, conversation: &ConversationMut) -> Result<bool> {
         match self {
             ProtocolMessage::PrivateMessage(_) => Ok(false),
             ProtocolMessage::PublicMessage(message) => {
@@ -26,7 +26,7 @@ impl ProtocolMessageExt for ProtocolMessage {
                         };
 
                         // The group keeps the confirmation tag of the commit which created its current epoch.
-                        Ok(msg_ct == conversation.group().await.confirmation_tag())
+                        Ok(msg_ct == conversation.group().confirmation_tag())
                     }
 
                     // openmls doesn't expose the proposal of an incoming message before processing it, so a duplicate

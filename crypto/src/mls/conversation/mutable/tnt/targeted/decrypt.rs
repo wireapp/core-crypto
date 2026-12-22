@@ -20,20 +20,19 @@ use crate::{
 };
 
 impl ConversationMut {
-    pub(in crate::mls::conversation::mutable::tnt) async fn decrypt_targeted(
+    pub(in crate::mls::conversation::mutable::tnt) fn decrypt_targeted(
         &self,
         message: TargetedMessage,
         policy: TargetedMessagePolicy,
         protocol_version: ProtocolVersion,
         sender: &Member,
     ) -> Result<DecryptionOutcome> {
-        let mls_group = self.group().await;
+        let mls_group = self.group();
 
         let old_epoch_data = if message.epoch != mls_group.epoch() {
             Some(
                 self.database()?
                     .get_borrowed::<OldEpochData>(OldEpochDataPkRef::new(self.id.keystore(), message.epoch.as_u64()))
-                    .await
                     .map_err(KeystoreError::wrap("fetching old epoch data"))?
                     .ok_or(Error::MlsGroupInvalidState(
                         "old epoch data for this conversation not found",
@@ -63,25 +62,20 @@ impl ConversationMut {
 
         let message_sender = message.sender();
         let message_counter = message.counter;
-        if self
-            .message_is_duplicate(message_epoch, message_type, message_sender, message_counter)
-            .await?
-        {
+        if self.message_is_duplicate(message_epoch, message_type, message_sender, message_counter)? {
             return Ok(RejectionReason::DuplicateMessage.into());
         }
 
-        let mls_provider = self.mls_provider().await?;
-        let cipher_suite = &self.cipher_suite().await;
-        let (context_data, decryption_key) = self
-            .load_hpke_decryption_data(
-                &mls_group,
-                &mls_provider,
-                &message,
-                policy,
-                protocol_version,
-                old_epoch_data.as_deref(),
-            )
-            .await?;
+        let mls_provider = self.mls_provider()?;
+        let cipher_suite = &self.cipher_suite();
+        let (context_data, decryption_key) = self.load_hpke_decryption_data(
+            &mls_group,
+            &mls_provider,
+            &message,
+            policy,
+            protocol_version,
+            old_epoch_data.as_deref(),
+        )?;
         let aad = message
             .counter
             .tls_serialize_detached()
@@ -109,7 +103,7 @@ impl ConversationMut {
             }
         };
 
-        let decrypted_bytes = self.extract_sender_id(sender, plaintext).await?;
+        let decrypted_bytes = self.extract_sender_id(sender, plaintext)?;
 
         self.persist_rx_message_counter(message_epoch, message_type, message_sender, message_counter)?;
 
@@ -121,7 +115,7 @@ impl ConversationMut {
 
     /// Get the HPKE context and private key from the live group state or load it from the database if the message comes
     /// from a past epoch.
-    async fn load_hpke_decryption_data(
+    fn load_hpke_decryption_data(
         &self,
         mls_group: &MlsGroupState,
         mls_provider: &MlsProvider,
@@ -140,7 +134,7 @@ impl ConversationMut {
                 mls_group.public_group().group_context().clone(),
             );
             let context_data = extract_hpke_context_data(mls_provider.crypto(), &context, mls_group)?;
-            let decryption_key = self.load_decryption_key(mls_group).await?;
+            let decryption_key = self.load_decryption_key(mls_group)?;
             return Ok((context_data, decryption_key));
         };
 
@@ -168,12 +162,9 @@ impl ConversationMut {
         Ok((context_data, decryption_key))
     }
 
-    pub(in crate::mls::conversation) async fn create_old_epoch_data(
-        &self,
-        mls_group: &MlsGroup,
-    ) -> Result<OldEpochData> {
-        let mls_provider = self.mls_provider().await?;
-        let hpke_private_key = self.load_decryption_key(mls_group).await?;
+    pub(in crate::mls::conversation) fn create_old_epoch_data(&self, mls_group: &MlsGroup) -> Result<OldEpochData> {
+        let mls_provider = self.mls_provider()?;
+        let hpke_private_key = self.load_decryption_key(mls_group)?;
         let targeted_message_psk = derive_targeted_message_psk(mls_provider.crypto(), mls_group)?;
         let own_leaf_index = mls_group.own_leaf_index().u32();
 
@@ -193,7 +184,7 @@ impl ConversationMut {
     }
 
     // Ideally, openmls would offer this API for us, but it doesn't. So we load the data we need from the database.
-    async fn load_decryption_key(&self, mls_group: &MlsGroup) -> Result<HpkePrivateKey> {
+    fn load_decryption_key(&self, mls_group: &MlsGroup) -> Result<HpkePrivateKey> {
         let kp_ref = StoredEpochEncryptionKeypairPkRef::new(
             mls_group.group_id().as_slice(),
             mls_group.own_leaf_index().u32(),
@@ -204,7 +195,6 @@ impl ConversationMut {
 
         let stored_keypairs = database
             .get_borrowed::<StoredEpochEncryptionKeypair>(kp_ref)
-            .await
             .map_err(KeystoreError::wrap("loading epoch encryption keypairs"))?
             .ok_or(Error::MlsGroupInvalidState("epoch encryption keypairs are missing"))?;
 

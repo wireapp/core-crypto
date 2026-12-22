@@ -27,7 +27,7 @@ impl ProteusConversationSession {
     }
 
     /// Decrypts a message for this Proteus session
-    pub async fn decrypt(&mut self, transaction: &Transaction, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    pub fn decrypt(&mut self, transaction: &Transaction, ciphertext: &[u8]) -> Result<Vec<u8>> {
         let envelope = Envelope::deserialise(ciphertext).map_err(ProteusError::wrap("deserializing envelope"))?;
         resolve_immediately(self.session.decrypt(transaction, &envelope))
             .map_err(ProteusError::wrap("decrypting message for proteus session"))

@@ -60,15 +60,12 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
                 let id = conversation.id.clone();
-                let bob_keypackage = bob.new_keypackage(&case).await;
+                let bob_keypackage = bob.new_keypackage(&case);
                 // First, abort commit transport
-                alice
-                    .replace_transport(Arc::<CoreCryptoTransportAbortProvider>::default())
-                    .await;
+                alice.replace_transport(Arc::<CoreCryptoTransportAbortProvider>::default());
                 alice
                     .transaction
                     .conversation(&id)
-                    .await
                     .unwrap()
                     .add_members(vec![bob_keypackage.clone().into()])
                     .await
@@ -77,17 +74,12 @@ mod tests {
                 // commit is not applied
                 assert_eq!(conversation.member_count().await, 1);
 
-                alice
-                    .replace_transport(Arc::<CoreCryptoTransportSuccessProvider>::default())
-                    .await;
+                alice.replace_transport(Arc::<CoreCryptoTransportSuccessProvider>::default());
 
                 let conversation = conversation.invite_notify([&bob]).await;
 
                 assert_eq!(*conversation.id(), id);
-                assert_eq!(
-                    conversation.guard().await.group().await.group_id().as_slice(),
-                    id.as_ref().as_ref()
-                );
+                assert_eq!(conversation.guard().group().group_id().as_slice(), id.as_ref().as_ref());
                 assert_eq!(conversation.member_count().await, 2);
                 assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
             })
@@ -100,9 +92,9 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
                 let id = conversation.id.clone();
-                let bob_keypackage = bob.new_keypackage(&case).await;
-                let bob_credential = bob.find_any_credential(case.cipher_suite(), case.credential_type).await;
-                let carol_id = carol.get_client_id().await;
+                let bob_keypackage = bob.new_keypackage(&case);
+                let bob_credential = bob.find_any_credential(case.cipher_suite(), case.credential_type);
+                let carol_id = carol.get_client_id();
                 let credential = Credential {
                     cipher_suite: case.cipher_suite(),
                     credential_type: CredentialType::Basic,
@@ -111,14 +103,13 @@ mod tests {
                     client_id: carol_id,
                     earliest_validity: 0,
                 };
-                let cred_ref = carol.add_credential(credential).await.unwrap();
-                let carol_key_package = carol.new_keypackage_from_ref(cred_ref, None).await;
-                let _affected_clients = [(carol.get_client_id().await, bob.get_client_id().await)];
+                let cred_ref = carol.add_credential(credential).unwrap();
+                let carol_key_package = carol.new_keypackage_from_ref(cred_ref, None);
+                let _affected_clients = [(carol.get_client_id(), bob.get_client_id())];
 
                 let error = alice
                     .transaction
                     .conversation(&id)
-                    .await
                     .unwrap()
                     .add_members(vec![bob_keypackage.clone().into(), carol_key_package.clone().into()])
                     .await
@@ -149,7 +140,7 @@ mod tests {
             let [alice, bob, guest] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
-                let commit_bundle = alice.mls_transport().await.latest_commit_bundle().await;
+                let commit_bundle = alice.mls_transport().latest_commit_bundle().await;
                 let group_info = commit_bundle.group_info.get_group_info();
                 let conversation = conversation
                     .external_join_via_group_info_notify(&guest, group_info)
@@ -170,18 +161,18 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob]).await.remove_notify(&bob).await;
                 let id = conversation.id().clone();
 
-                let CommitBundle { welcome, .. } = alice.mls_transport().await.latest_commit_bundle().await;
+                let CommitBundle { welcome, .. } = alice.mls_transport().latest_commit_bundle().await;
                 assert!(welcome.is_none());
 
                 assert_eq!(conversation.member_count().await, 1);
 
                 // But has been removed from the conversation
                 assert!(matches!(
-                bob.transaction.conversation(&id).await.unwrap_err(),
+                bob.transaction.conversation(&id).unwrap_err(),
                 TransactionError::ConversationNotFound(ref i)
                     if i == &id
                 ));
-                assert!(!conversation.can_talk(&alice, &bob).await);
+                assert!(!conversation.can_talk(&alice, &bob));
             })
             .await;
         }
@@ -191,7 +182,7 @@ mod tests {
             let [alice, bob, guest] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await.remove_notify(&bob).await;
-                let commit_bundle = alice.mls_transport().await.latest_commit_bundle().await;
+                let commit_bundle = alice.mls_transport().latest_commit_bundle().await;
                 let group_info = commit_bundle.group_info.get_group_info();
                 let conversation = conversation
                     .external_join_via_group_info_notify(&guest, group_info)
@@ -199,7 +190,7 @@ mod tests {
 
                 assert!(conversation.is_functional_and_contains([&alice, &guest]).await);
                 // because Bob has been removed from the group
-                assert!(!conversation.can_talk(&alice, &bob).await);
+                assert!(!conversation.can_talk(&alice, &bob));
             })
             .await;
         }
@@ -213,23 +204,23 @@ mod tests {
             let [alice, bob] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
-                let init_count = alice.transaction.count_entities().await;
+                let init_count = alice.transaction.count_entities();
 
-                let bob_keys = conversation.guard_of(&bob).await.encryption_keys().await;
-                let alice_keys = conversation.guard().await.encryption_keys().await;
+                let bob_keys = conversation.guard_of(&bob).encryption_keys();
+                let alice_keys = conversation.guard().encryption_keys();
                 assert!(alice_keys.iter().all(|a_key| bob_keys.contains(a_key)));
 
-                let alice_key = conversation.encryption_public_key().await;
+                let alice_key = conversation.encryption_public_key();
 
                 // proposing the key update for alice
                 let conversation = conversation.update_notify().await;
-                let CommitBundle { welcome, .. } = alice.mls_transport().await.latest_commit_bundle().await;
+                let CommitBundle { welcome, .. } = alice.mls_transport().latest_commit_bundle().await;
                 assert!(welcome.is_none());
 
-                let alice_new_keys = conversation.guard().await.encryption_keys().await;
+                let alice_new_keys = conversation.guard().encryption_keys();
                 assert!(!alice_new_keys.contains(&alice_key));
 
-                let bob_new_keys = conversation.guard_of(&bob).await.encryption_keys().await;
+                let bob_new_keys = conversation.guard_of(&bob).encryption_keys();
                 assert!(alice_new_keys.iter().all(|a_key| bob_new_keys.contains(a_key)));
 
                 // ensuring both can encrypt messages
@@ -237,7 +228,7 @@ mod tests {
 
                 // make sure inline update commit + merge does not leak anything
                 // that's obvious since no new encryption keypair is created in this case
-                let final_count = alice.transaction.count_entities().await;
+                let final_count = alice.transaction.count_entities();
                 assert_eq!(init_count, final_count);
             })
             .await;
@@ -249,7 +240,7 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await.update_notify().await;
 
-                let group_info = alice.mls_transport().await.latest_group_info().await;
+                let group_info = alice.mls_transport().latest_group_info().await;
                 let group_info = group_info.get_group_info();
 
                 let conversation = conversation
@@ -273,13 +264,10 @@ mod tests {
                     .create_conversation([&alice, &bob, &charlie])
                     .await
                     .acting_as(&bob)
-                    .await
                     .remove_proposal_notify(&charlie)
-                    .await
-                    .acting_as(&bob)
-                    .await;
+                    .acting_as(&bob);
 
-                assert!(conversation.has_pending_proposals().await);
+                assert!(conversation.has_pending_proposals());
                 assert_eq!(conversation.member_count().await, 3);
 
                 // Alice commits the proposal
@@ -311,13 +299,7 @@ mod tests {
                 let commit2 = commit2.to_bytes().unwrap();
 
                 // fails when a commit is skipped
-                let out_of_order = bob
-                    .transaction
-                    .conversation(&id)
-                    .await
-                    .unwrap()
-                    .decrypt_message(&commit2)
-                    .await;
+                let out_of_order = bob.transaction.conversation(&id).unwrap().decrypt_message(&commit2);
                 assert!(
                     matches!(
                         out_of_order.unwrap().into_single_deferred(),
@@ -330,20 +312,12 @@ mod tests {
                 // NB: here 'commit2' has been buffered so it is also applied when we decrypt commit1
                 bob.transaction
                     .conversation(&id)
-                    .await
                     .unwrap()
                     .decrypt_message(&commit1)
-                    .await
                     .unwrap();
 
                 // and then fails again when trying to decrypt a commit with an epoch in the past
-                let past_commit = bob
-                    .transaction
-                    .conversation(&id)
-                    .await
-                    .unwrap()
-                    .decrypt_message(&commit1)
-                    .await;
+                let past_commit = bob.transaction.conversation(&id).unwrap().decrypt_message(&commit1);
                 assert!(matches!(
                     past_commit.unwrap().into_single_rejected(),
                     RejectionReason::StaleCommit
@@ -375,17 +349,14 @@ mod tests {
             let new_id = conversation_id();
             conversation
                 .guard()
-                .await
                 .reinit(new_id.clone(), new_cipher_suite.into())
                 .await
                 .unwrap();
 
-            let commit = conversation.transport().await.latest_commit().await;
+            let commit = conversation.transport().latest_commit().await;
             let decrypted = conversation
                 .guard_of(&bob)
-                .await
-                .decrypt_message(&commit.to_bytes().unwrap())
-                .await
+                .decrypt_message(commit.to_bytes().unwrap())
                 .unwrap()
                 .into_single_decrypted();
             let reinit = decrypted.as_reinit().expect("a reinit commit decrypts to a reinit");
@@ -393,18 +364,10 @@ mod tests {
             assert_eq!(reinit.cipher_suite, new_cipher_suite);
 
             for member in [&alice, &bob] {
-                assert!(
-                    member
-                        .transaction
-                        .conversation_exists(conversation.id(), None)
-                        .await
-                        .unwrap()
-                );
+                assert!(member.transaction.conversation_exists(conversation.id(), None).unwrap());
                 let proposal = conversation
                     .guard_of(member)
-                    .await
                     .reinit_proposal()
-                    .await
                     .unwrap()
                     .expect("the committed reinit proposal is kept");
                 assert_eq!(proposal.group_id().as_slice(), new_id.as_ref().as_ref());
@@ -425,7 +388,6 @@ mod tests {
             alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .reinit(conversation_id(), new_cipher_suite.into())
                 .await
@@ -434,8 +396,8 @@ mod tests {
             // Aborting a transaction clears the in-memory caches, so the conversation is loaded from the database.
             alice.pretend_crash().await;
 
-            let conversation = alice.transaction.conversation(&old_id).await.unwrap();
-            assert!(conversation.reinit_proposal().await.unwrap().is_some());
+            let conversation = alice.transaction.conversation(&old_id).unwrap();
+            assert!(conversation.reinit_proposal().unwrap().is_some());
         }
 
         /// Completing a reinit creates the successor in the new cipher suite with every member of the old
@@ -453,35 +415,33 @@ mod tests {
             alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .reinit(new_id.clone(), new_cipher_suite.into())
                 .await
                 .unwrap();
             alice.commit_transaction().await;
 
-            let alice_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id().await).unwrap();
-            let alice_credential = alice.transaction.add_credential(alice_credential).await.unwrap();
-            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id().await).unwrap();
-            let bob_credential = bob.transaction.add_credential(bob_credential).await.unwrap();
-            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None).await;
+            let alice_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id()).unwrap();
+            let alice_credential = alice.transaction.add_credential(alice_credential).unwrap();
+            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id()).unwrap();
+            let bob_credential = bob.transaction.add_credential(bob_credential).unwrap();
+            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None);
 
             let successor_id = alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .complete_reinit(&alice_credential, vec![bob_key_package.into()])
                 .await
                 .unwrap();
             assert_eq!(successor_id, new_id);
 
-            assert!(!alice.transaction.conversation_exists(&old_id, None).await.unwrap());
-            let successor = alice.transaction.conversation(&new_id).await.unwrap();
-            assert_eq!(successor.group().await.ciphersuite(), new_cipher_suite);
-            let mut members = successor.get_client_ids().await.unwrap();
+            assert!(!alice.transaction.conversation_exists(&old_id, None).unwrap());
+            let successor = alice.transaction.conversation(&new_id).unwrap();
+            assert_eq!(successor.group().ciphersuite(), new_cipher_suite);
+            let mut members = successor.get_client_ids().unwrap();
             members.sort();
-            let mut expected = vec![alice.get_client_id().await, bob.get_client_id().await];
+            let mut expected = vec![alice.get_client_id(), bob.get_client_id()];
             expected.sort();
             assert_eq!(members, expected);
         }
@@ -501,41 +461,36 @@ mod tests {
             alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .reinit(new_id.clone(), new_cipher_suite.into())
                 .await
                 .unwrap();
             alice.commit_transaction().await;
 
-            let alice_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id().await).unwrap();
-            let alice_credential = alice.transaction.add_credential(alice_credential).await.unwrap();
-            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id().await).unwrap();
-            let bob_credential = bob.transaction.add_credential(bob_credential).await.unwrap();
-            let bob_key_package = KeyPackageIn::from(bob.new_keypackage_from_ref(bob_credential, None).await);
+            let alice_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id()).unwrap();
+            let alice_credential = alice.transaction.add_credential(alice_credential).unwrap();
+            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id()).unwrap();
+            let bob_credential = bob.transaction.add_credential(bob_credential).unwrap();
+            let bob_key_package = KeyPackageIn::from(bob.new_keypackage_from_ref(bob_credential, None));
 
-            let transport = alice.mls_transport().await;
-            alice
-                .replace_transport(Arc::<CoreCryptoTransportAbortProvider>::default())
-                .await;
+            let transport = alice.mls_transport();
+            alice.replace_transport(Arc::<CoreCryptoTransportAbortProvider>::default());
             let rejected = alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .complete_reinit(&alice_credential, vec![bob_key_package.clone()])
                 .await;
             assert!(rejected.is_err());
 
-            assert!(!alice.transaction.conversation_exists(&new_id, None).await.unwrap());
-            let old_conversation = alice.transaction.conversation(&old_id).await.unwrap();
-            assert!(old_conversation.reinit_proposal().await.unwrap().is_some());
+            assert!(!alice.transaction.conversation_exists(&new_id, None).unwrap());
+            let old_conversation = alice.transaction.conversation(&old_id).unwrap();
+            assert!(old_conversation.reinit_proposal().unwrap().is_some());
 
-            alice.replace_transport(transport).await;
+            alice.replace_transport(transport);
             let successor_id = alice
                 .transaction
                 .conversation(&old_id)
-                .await
                 .unwrap()
                 .complete_reinit(&alice_credential, vec![bob_key_package])
                 .await
@@ -552,47 +507,40 @@ mod tests {
             let [alice, bob] = case.sessions().await;
             let conversation = case.create_conversation([&alice, &bob]).await;
 
-            let new_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id().await).unwrap();
-            let new_credential = alice.transaction.add_credential(new_credential).await.unwrap();
+            let new_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id()).unwrap();
+            let new_credential = alice.transaction.add_credential(new_credential).unwrap();
 
             let new_id = conversation_id();
             conversation
                 .guard()
-                .await
                 .reinit(new_id.clone(), new_cipher_suite.into())
                 .await
                 .unwrap();
 
-            let commit = conversation.transport().await.latest_commit().await;
+            let commit = conversation.transport().latest_commit().await;
             conversation
                 .guard_of(&bob)
-                .await
-                .decrypt_message(&commit.to_bytes().unwrap())
-                .await
+                .decrypt_message(commit.to_bytes().unwrap())
                 .unwrap()
                 .into_single_decrypted();
 
-            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id().await).unwrap();
-            let bob_credential = bob.transaction.add_credential(bob_credential).await.unwrap();
-            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None).await;
+            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id()).unwrap();
+            let bob_credential = bob.transaction.add_credential(bob_credential).unwrap();
+            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None);
             conversation
                 .guard()
-                .await
                 .complete_reinit(&new_credential, vec![bob_key_package.into()])
                 .await
                 .unwrap();
 
-            let welcome = conversation.transport().await.latest_welcome_message().await;
-            bob.transaction.process_welcome_message(welcome).await.unwrap();
+            let welcome = conversation.transport().latest_welcome_message().await;
+            bob.transaction.process_welcome_message(welcome).unwrap();
 
             let old_id = conversation.id().clone();
             let conversation = TestConversation::new_from_existing(&case, new_id, [&alice, &bob]).await;
             for member in [&alice, &bob] {
-                assert_eq!(
-                    conversation.guard_of(member).await.group().await.ciphersuite(),
-                    new_cipher_suite
-                );
-                assert!(!member.transaction.conversation_exists(&old_id, None).await.unwrap());
+                assert_eq!(conversation.guard_of(member).group().ciphersuite(), new_cipher_suite);
+                assert!(!member.transaction.conversation_exists(&old_id, None).unwrap());
             }
             assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
         }
@@ -608,30 +556,28 @@ mod tests {
             let [alice, bob] = case.sessions().await;
             let conversation = case.create_conversation([&alice, &bob]).await;
 
-            let new_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id().await).unwrap();
-            let new_credential = alice.transaction.add_credential(new_credential).await.unwrap();
+            let new_credential = Credential::basic(new_cipher_suite.into(), alice.get_client_id()).unwrap();
+            let new_credential = alice.transaction.add_credential(new_credential).unwrap();
 
             let new_id = conversation_id();
             conversation
                 .guard()
-                .await
                 .reinit(new_id.clone(), new_cipher_suite.into())
                 .await
                 .unwrap();
-            let commit = conversation.transport().await.latest_commit().await;
+            let commit = conversation.transport().latest_commit().await;
 
-            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id().await).unwrap();
-            let bob_credential = bob.transaction.add_credential(bob_credential).await.unwrap();
-            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None).await;
+            let bob_credential = Credential::basic(new_cipher_suite.into(), bob.get_client_id()).unwrap();
+            let bob_credential = bob.transaction.add_credential(bob_credential).unwrap();
+            let bob_key_package = bob.new_keypackage_from_ref(bob_credential, None);
             conversation
                 .guard()
-                .await
                 .complete_reinit(&new_credential, vec![bob_key_package.into()])
                 .await
                 .unwrap();
-            let welcome = conversation.transport().await.latest_welcome_message().await;
+            let welcome = conversation.transport().latest_welcome_message().await;
 
-            let early = bob.transaction.process_welcome_message(welcome.clone()).await;
+            let early = bob.transaction.process_welcome_message(welcome.clone());
             assert!(
                 matches!(
                     &early,
@@ -642,11 +588,9 @@ mod tests {
 
             conversation
                 .guard_of(&bob)
-                .await
-                .decrypt_message(&commit.to_bytes().unwrap())
-                .await
+                .decrypt_message(commit.to_bytes().unwrap())
                 .unwrap();
-            let joined = bob.transaction.process_welcome_message(welcome).await.unwrap();
+            let joined = bob.transaction.process_welcome_message(welcome).unwrap();
             assert_eq!(joined, new_id);
         }
     }

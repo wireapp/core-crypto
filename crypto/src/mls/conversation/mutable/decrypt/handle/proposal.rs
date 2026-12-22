@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Handle decryption of a proposal message.
-pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
+pub(in crate::mls::conversation::mutable::decrypt) fn handle(
     conversation: &mut ConversationMut,
     proposal: QueuedProposal,
     identity: WireIdentity,
@@ -18,7 +18,6 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     // proposal, received again.
     if conversation
         .group()
-        .await
         .mls_group()
         .pending_proposals()
         .any(|pending| pending.proposal_reference_ref() == proposal.proposal_reference_ref())
@@ -27,26 +26,24 @@ pub(in crate::mls::conversation::mutable::decrypt) async fn handle(
     }
 
     let credentials = proposal.proposal().credentials_to_verify().collect::<Vec<_>>();
-    if let Some(rejection) = conversation.validate_incoming_credentials(&credentials).await? {
+    if let Some(rejection) = conversation.validate_incoming_credentials(&credentials)? {
         return Ok(rejection.into());
     }
 
-    conversation
-        .mutate_group(async |provider, group, id| {
-            info!(
-                group_id = id.to_owned(),
-                sender = Obfuscated::from(proposal.sender()),
-                proposals = Obfuscated::from(proposal.proposal());
-                "Received proposal"
-            );
-            group
-                .store_pending_proposal(provider.storage(), proposal)
-                .map_err(KeystoreError::wrap("storing pending proposal"))?;
-            Ok(())
-        })
-        .await?;
+    conversation.mutate_group(|provider, group, id| {
+        info!(
+            group_id = id.to_owned(),
+            sender = Obfuscated::from(proposal.sender()),
+            proposals = Obfuscated::from(proposal.proposal());
+            "Received proposal"
+        );
+        group
+            .store_pending_proposal(provider.storage(), proposal)
+            .map_err(KeystoreError::wrap("storing pending proposal"))?;
+        Ok(())
+    })?;
 
-    let delay = conversation.compute_next_commit_delay().await;
+    let delay = conversation.compute_next_commit_delay();
 
     Ok(DecryptedMessage::Proposal(Proposal { delay, identity }).into())
 }

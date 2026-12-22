@@ -71,16 +71,15 @@ impl Session {
     ///
     /// This may be faster than
     /// [crate::transaction_context::TransactionContext::conversation].
-    pub async fn get_raw_conversation(self: &Arc<Self>, id: &ConversationIdRef) -> Result<Conversation> {
+    pub fn get_raw_conversation(self: &Arc<Self>, id: &ConversationIdRef) -> Result<Conversation> {
         Conversation::load(self, id)
-            .await
             .map_err(RecursiveError::context("getting raw conversation by id"))?
             .ok_or_else(|| Error::ConversationNotFound(id.to_owned()))
     }
 
     /// Checks if a given conversation id exists locally
-    pub async fn conversation_exists(self: &Arc<Self>, id: &ConversationIdRef) -> Result<bool> {
-        match self.get_raw_conversation(id).await {
+    pub fn conversation_exists(self: &Arc<Self>, id: &ConversationIdRef) -> Result<bool> {
+        match self.get_raw_conversation(id) {
             Ok(_) => Ok(true),
             Err(Error::ConversationNotFound(_)) => Ok(false),
             Err(e) => Err(e),
@@ -125,21 +124,21 @@ mod tests {
 
     impl Session {
         /// Count the entities
-        pub async fn count_entities(&self) -> EntitiesCount {
+        pub fn count_entities(&self) -> EntitiesCount {
             let keystore = &self.database;
-            let credential = keystore.count::<StoredCredential>().await.unwrap();
-            let encryption_keypair = keystore.count::<StoredEncryptionKeyPair>().await.unwrap();
-            let epoch_encryption_keypair = keystore.count::<StoredEpochEncryptionKeypair>().await.unwrap();
+            let credential = keystore.count::<StoredCredential>().unwrap();
+            let encryption_keypair = keystore.count::<StoredEncryptionKeyPair>().unwrap();
+            let epoch_encryption_keypair = keystore.count::<StoredEpochEncryptionKeypair>().unwrap();
             // `mls_groups` now holds both established and pending rows, distinguished by `is_pending`,
             // so `group` and `pending_group` come from one `load_all` rather than two separate counts.
-            let all_groups = keystore.load_all::<PersistedMlsGroup>().await.unwrap();
+            let all_groups = keystore.load_all::<PersistedMlsGroup>().unwrap();
             let group = all_groups.iter().filter(|group| !group.is_pending).count() as u32;
             let pending_group = all_groups.iter().filter(|group| group.is_pending).count() as u32;
-            let hpke_private_key = keystore.count::<StoredHpkePrivateKey>().await.unwrap();
-            let key_package = keystore.count::<StoredKeyPackage>().await.unwrap();
+            let hpke_private_key = keystore.count::<StoredHpkePrivateKey>().unwrap();
+            let key_package = keystore.count::<StoredKeyPackage>().unwrap();
             let (buffered_commits, pending_messages) =
-                count_inbox_messages(&keystore.load_all::<InboxMessage>().await.unwrap());
-            let psk_bundle = keystore.count::<StoredPskBundle>().await.unwrap();
+                count_inbox_messages(&keystore.load_all::<InboxMessage>().unwrap());
+            let psk_bundle = keystore.count::<StoredPskBundle>().unwrap();
             EntitiesCount {
                 buffered_commits,
                 credential,
@@ -175,19 +174,17 @@ mod tests {
                 let case = TestContext::default();
                 let cc = CoreCrypto::new(database);
                 let context = cc.new_transaction().await.unwrap();
-                let credential = case.generate_credential().await;
+                let credential = case.generate_credential();
                 context
                     .mls_init(
                         credential.client_id().to_owned(),
                         std::sync::Arc::new(CoreCryptoTransportSuccessProvider::default()),
                     )
-                    .await
                     .unwrap();
-                let credential_ref = context.add_credential(credential).await.unwrap();
+                let credential_ref = context.add_credential(credential).unwrap();
                 if create_conversation {
                     context
                         .new_conversation(&conversation_id(), &credential_ref, case.cfg.clone())
-                        .await
                         .unwrap();
                 }
                 context.finish().await.unwrap();

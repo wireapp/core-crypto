@@ -21,8 +21,8 @@ impl TransactionContext {
         Ok(Arc::new(credential))
     }
     /// Add a credential to the database of this session.
-    pub async fn add_credential(&self, credential: Credential) -> Result<CredentialRef> {
-        let credential = self.add_credential_producing_arc(credential).await?;
+    pub fn add_credential(&self, credential: Credential) -> Result<CredentialRef> {
+        let credential = self.add_credential_producing_arc(credential)?;
         Ok(CredentialRef::from_credential(&credential))
     }
 
@@ -31,8 +31,8 @@ impl TransactionContext {
     /// Returns the actual credential instance which was loaded from the DB.
     /// This is a convenience for internal use and should _not_ be propagated across
     /// the FFI boundary. Instead, use [`Self::add_credential`] to produce a [`CredentialRef`].
-    pub(crate) async fn add_credential_producing_arc(&self, credential: Credential) -> Result<Arc<Credential>> {
-        if *credential.client_id() != self.session().await?.id() {
+    pub(crate) fn add_credential_producing_arc(&self, credential: Credential) -> Result<Arc<Credential>> {
+        if *credential.client_id() != self.session()?.id() {
             return Err(Error::WrongCredential);
         }
 
@@ -43,9 +43,9 @@ impl TransactionContext {
     ///
     /// First checks that the credential is not used in any conversation.
     /// Removes both the credential itself and also any key packages which were generated from it.
-    pub async fn remove_credential(&self, credential_ref: &CredentialRef) -> Result<bool> {
+    pub fn remove_credential(&self, credential_ref: &CredentialRef) -> Result<bool> {
         // setup
-        if *credential_ref.client_id() != self.session().await?.id() {
+        if *credential_ref.client_id() != self.session()?.id() {
             return Err(Error::WrongCredential);
         }
 
@@ -80,25 +80,23 @@ mod tests {
     use super::*;
     use crate::{CertificateBundle, test_utils::*};
 
-    async fn credential_is_stored(session: &SessionContext, credential: &CredentialRef) -> bool {
+    fn credential_is_stored(session: &SessionContext, credential: &CredentialRef) -> bool {
         session
             .transaction
             .database()
             .unwrap()
             .get::<StoredCredential>(&credential.keystore_pk())
-            .await
             .unwrap()
             .is_some()
     }
 
     /// How many stored key packages were generated from `credential`.
-    async fn count_key_packages_for(session: &SessionContext, credential: &CredentialRef) -> usize {
+    fn count_key_packages_for(session: &SessionContext, credential: &CredentialRef) -> usize {
         session
             .transaction
             .database()
             .unwrap()
             .search::<StoredKeyPackage, _>(&credential.keystore_pk())
-            .await
             .unwrap()
             .len()
     }
@@ -115,11 +113,11 @@ mod tests {
         let credential = alice.initial_credential.clone();
 
         for _ in 0..KEY_PACKAGES {
-            alice.new_keypackage_from_ref(credential.clone(), None).await;
+            alice.new_keypackage_from_ref(credential.clone(), None);
         }
-        assert_eq!(count_key_packages_for(&alice, &credential).await, KEY_PACKAGES);
+        assert_eq!(count_key_packages_for(&alice, &credential), KEY_PACKAGES);
 
-        let result = alice.transaction.remove_credential(&credential).await;
+        let result = alice.transaction.remove_credential(&credential);
         assert!(
             matches!(result, Err(Error::CredentialStillInUse)),
             "removing a credential in use must fail with `CredentialStillInUse`, but got {result:?}"
@@ -128,11 +126,11 @@ mod tests {
         // The caller may catch the error and carry on with this transaction, so the failed removal must not have
         // written anything.
         assert!(
-            credential_is_stored(&alice, &credential).await,
+            credential_is_stored(&alice, &credential),
             "a refused removal must keep the credential"
         );
         assert_eq!(
-            count_key_packages_for(&alice, &credential).await,
+            count_key_packages_for(&alice, &credential),
             KEY_PACKAGES,
             "a refused removal must keep the key packages generated from the credential"
         );
@@ -156,11 +154,10 @@ mod tests {
         let removed = alice
             .transaction
             .remove_credential(&credential)
-            .await
             .expect("a credential no conversation uses any more can be removed");
         assert!(removed, "removal must report that the credential was deleted");
-        assert!(!credential_is_stored(&alice, &credential).await);
-        assert_eq!(count_key_packages_for(&alice, &credential).await, 0);
+        assert!(!credential_is_stored(&alice, &credential));
+        assert_eq!(count_key_packages_for(&alice, &credential), 0);
     }
 
     /// Unix timestamps in seconds of two certificates for the same key: one issued two days ago, and the one which
@@ -182,38 +179,35 @@ mod tests {
         }
 
         let [alice] = case.sessions().await;
-        let [old, new] = alice
-            .add_x509_credentials_sharing_a_key(case.cipher_suite(), rotation_not_before())
-            .await;
+        let [old, new] = alice.add_x509_credentials_sharing_a_key(case.cipher_suite(), rotation_not_before());
         assert_eq!(
             old.public_key_hash(),
             new.public_key_hash(),
             "the test needs a shared key"
         );
 
-        assert!(credential_is_stored(&alice, &old).await);
-        assert!(credential_is_stored(&alice, &new).await);
+        assert!(credential_is_stored(&alice, &old));
+        assert!(credential_is_stored(&alice, &new));
 
         // a different number for each, so that one credential's key packages can't pass for the other's
-        alice.new_keypackage_from_ref(old.clone(), None).await;
+        alice.new_keypackage_from_ref(old.clone(), None);
         for _ in 0..2 {
-            alice.new_keypackage_from_ref(new.clone(), None).await;
+            alice.new_keypackage_from_ref(new.clone(), None);
         }
-        assert_eq!(count_key_packages_for(&alice, &old).await, 1);
-        assert_eq!(count_key_packages_for(&alice, &new).await, 2);
+        assert_eq!(count_key_packages_for(&alice, &old), 1);
+        assert_eq!(count_key_packages_for(&alice, &new), 2);
 
         let removed = alice
             .transaction
             .remove_credential(&old)
-            .await
             .expect("a credential no conversation uses can be removed");
         assert!(removed, "removal must report that the credential was deleted");
-        assert!(!credential_is_stored(&alice, &old).await);
-        assert_eq!(count_key_packages_for(&alice, &old).await, 0);
+        assert!(!credential_is_stored(&alice, &old));
+        assert_eq!(count_key_packages_for(&alice, &old), 0);
         assert!(
-            credential_is_stored(&alice, &new).await,
+            credential_is_stored(&alice, &new),
             "removing one credential must leave the other with the same key alone"
         );
-        assert_eq!(count_key_packages_for(&alice, &new).await, 2);
+        assert_eq!(count_key_packages_for(&alice, &new), 2);
     }
 }
