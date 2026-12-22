@@ -16,7 +16,7 @@ Kotlin bindings are published to Wire's Maven repository, <https://maven.wire.co
 
 - `core-crypto-jvm` for the JVM
 - `core-crypto-android` for Android
-- `core-crypto-kmp` for Kotlin Multiplatform
+- `core-crypto-kmp` for [Kotlin Multiplatform](#kotlin-multiplatform)
 
 Add the repository to your build:
 
@@ -39,6 +39,20 @@ or, for Maven:
 
 Earlier releases were published to Maven Central, where they remain; keep `mavenCentral()` among your repositories to
 resolve them.
+
+### Kotlin Multiplatform
+
+Depend on `core-crypto-kmp` in `commonMain`. Gradle then picks the artifact for each of your targets. Each of them
+contains the native library, so nothing else needs to be installed:
+
+| Artifact                            | Format | Supported platforms                                                                 |
+| ----------------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `core-crypto-kmp`                   | jar    | none by itself: the common API and references to the artifacts below                |
+| `core-crypto-kmp-android`           | AAR    | Android 8.0 (API level 26) and later: arm64-v8a, armeabi-v7a, x86_64                |
+| `core-crypto-kmp-jvm`               | jar    | Java 17 and later: macOS on aarch64, Linux on aarch64 and x86_64, Windows on x86_64 |
+| `core-crypto-kmp-iosarm64`          | klib   | iOS 16.4 and later                                                                  |
+| `core-crypto-kmp-iossimulatorarm64` | klib   | the iOS simulator on Apple silicon                                                  |
+| `core-crypto-kmp-macosarm64`        | klib   | Kotlin/Native on macOS on Apple silicon                                             |
 
 ## Swift
 
