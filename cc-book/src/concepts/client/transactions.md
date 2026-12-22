@@ -22,7 +22,7 @@ await cc.transaction(async (ctx) => {
 
 ```swift
 try await cc.transaction { ctx in
-    try await ctx.mlsInit(clientId: clientId, transport: transport)
+    try ctx.mlsInit(clientId: clientId, transport: transport)
     // more operations...
 }
 ```
@@ -91,8 +91,8 @@ try {
 ```swift
 do {
     try await cc.transaction { ctx in
-        try await ctx.decryptMessage(conversationId: conversationId, payload: incomingCiphertext)
-        try await ctx.encryptMessage(conversationId: conversationId, message: outgoingPlaintext)
+        try ctx.decryptMessage(conversationId: conversationId, payload: incomingCiphertext)
+        try ctx.encryptMessage(conversationId: conversationId, message: outgoingPlaintext)
     }
 } catch {
     // The transaction was rolled back. No state was changed.
@@ -151,7 +151,7 @@ const bytes = await ctx.getData()
 
 ```swift
 try ctx.setData(data: bytes)
-let bytes = try await ctx.getData()
+let bytes = try ctx.getData()
 ```
 
 ```kotlin

@@ -69,7 +69,7 @@ await cc.transaction(async (ctx) => {
 let db = try await Database.open(location: path, key: key)  // open the keystore
 let cc = CoreCrypto(database: db)                            // construct CoreCrypto
 try await cc.transaction { ctx in
-    try await ctx.mlsInit(clientId: clientId, transport: transport)  // initialize the MLS session
+    try ctx.mlsInit(clientId: clientId, transport: transport)  // initialize the MLS session
 }
 ```
 
