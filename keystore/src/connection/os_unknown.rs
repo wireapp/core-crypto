@@ -247,6 +247,8 @@ mod tests {
             0
         );
         tx.commit().await.unwrap();
+        // the handle still owns the database after the commit
+        drop(tx);
         wipe(db).await;
     }
 }

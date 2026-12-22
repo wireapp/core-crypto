@@ -62,5 +62,6 @@ impl TransactionUse {
 impl Drop for TransactionUse {
     fn drop(&mut self) {
         self.0.uses.fetch_sub(1, Ordering::Relaxed);
+        self.0.use_ended.notify(usize::MAX);
     }
 }

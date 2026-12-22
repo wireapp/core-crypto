@@ -124,7 +124,7 @@ impl Database {
     /// If a transaction is already in progress, perform the operation and pass on its result
     /// without affecting the transaction lifecycle at all, whether or not the operation succeeded.
     ///
-    /// NOTE: if the transaction was already in progress, its owner's `.commit()` will block until
+    /// NOTE: if the transaction was already in progress, its owner's `.commit()` will wait until
     /// the operation here has completed.
     ///
     /// If a transaction was _not_ already in progress, create one and then perform the operation.

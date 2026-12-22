@@ -1,5 +1,7 @@
 //! Methods which terminate the lifecycle of a [`Transaction`]
 
+use std::sync::atomic::Ordering;
+
 use rusqlite::Connection;
 
 use super::Transaction;
@@ -49,13 +51,31 @@ impl Transaction {
     }
 
     /// Persists all the operations in the database.
-    pub async fn commit(self) -> Result<(), CryptoKeystoreError> {
-        self.consume(|conn| {
+    ///
+    /// Waits for operations which borrowed this transaction, so they must not wait for the commit in turn.
+    pub async fn commit(&self) -> CryptoKeystoreResult<()> {
+        loop {
+            // start listening before checking, so we can't miss the last use ending in between
+            let use_ended = self.use_ended.listen();
+            if let Some(result) = self.try_commit() {
+                return result;
+            }
+            use_ended.await;
+        }
+    }
+
+    /// `None` if an operation which borrowed this transaction is still running.
+    fn try_commit(&self) -> Option<CryptoKeystoreResult<()>> {
+        // a new use needs this lock, too, so there can't be one until we're done
+        let conn = self.database.conn.lock();
+        if self.uses.load(Ordering::Relaxed) > 0 {
+            return None;
+        }
+        Some(self.end(&conn, |conn| {
             let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
             stmt.execute([])?;
             Ok(())
-        })
-        .await
+        }))
     }
 
     /// Roll back this transaction in the database.

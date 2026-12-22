@@ -8,6 +8,7 @@ mod savepoint;
 
 use std::sync::{Arc, atomic::AtomicUsize};
 
+use event_listener::Event;
 use parking_lot::Mutex;
 use rusqlite::Connection;
 
@@ -45,6 +46,8 @@ pub struct Transaction {
     database: Arc<Database>,
     /// How many operations which don't own this transaction are using it, see [`TransactionUse`].
     uses: AtomicUsize,
+    /// Notified whenever one of the `uses` ends.
+    use_ended: Event,
     /// Whether the database detected external modifications to the connection when this transaction
     /// was created.
     ///
@@ -85,6 +88,7 @@ impl Transaction {
             lock_guard: Mutex::new(Some(lock_guard)),
             database,
             uses: AtomicUsize::new(0),
+            use_ended: Event::new(),
             externally_modified: false,
             inbox_message_max_arrival_sequence: Default::default(),
         };

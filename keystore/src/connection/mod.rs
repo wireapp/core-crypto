@@ -283,7 +283,9 @@ mod tests {
     use futures_lite::future;
 
     use crate::{
-        CryptoKeystoreError, Database, DatabaseKey, entities::ConsumerData, traits::EntityDatabaseMutation as _,
+        CryptoKeystoreError, Database, DatabaseKey,
+        entities::ConsumerData,
+        traits::{EntityDatabaseMutation as _, FetchFromDatabase as _},
     };
 
     /// A transaction doesn't keep the connection locked between its operations, so changing the key has to
@@ -326,5 +328,39 @@ mod tests {
 
         drop(transaction);
         database.conn().await.unwrap();
+    }
+
+    /// Nothing may commit half of an operation which borrowed the transaction.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn commit_waits_for_an_operation_which_uses_the_transaction() {
+        let database = Database::open_in_memory().unwrap();
+        let transaction = database.new_transaction().await.unwrap();
+
+        let mut commit = Box::pin(transaction.commit());
+        database
+            .ensure_transaction(
+                async |borrowed| {
+                    assert!(future::poll_once(&mut commit).await.is_none());
+                    // the operation can still use the transaction, even by borrowing it again
+                    database
+                        .ensure_transaction(
+                            async |borrowed| ConsumerData::from(b"some data".to_vec()).save(borrowed),
+                            |err| err,
+                        )
+                        .await?;
+                    assert!(borrowed.exists::<ConsumerData>().await?);
+                    assert!(future::poll_once(&mut commit).await.is_none());
+                    Ok::<_, CryptoKeystoreError>(())
+                },
+                |err| err,
+            )
+            .await
+            .unwrap();
+        commit.await.unwrap();
+
+        // the lock was released, although the handle still exists
+        let next = database.try_new_immediate_transaction().await.unwrap();
+        next.rollback().unwrap();
+        assert!(database.exists::<ConsumerData>().await.unwrap());
     }
 }
