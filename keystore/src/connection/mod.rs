@@ -293,7 +293,9 @@ impl Database {
 mod tests {
     use futures_lite::future;
 
-    use crate::{Database, DatabaseKey, entities::ConsumerData, traits::EntityDatabaseMutation as _};
+    use crate::{
+        CryptoKeystoreError, Database, DatabaseKey, entities::ConsumerData, traits::EntityDatabaseMutation as _,
+    };
 
     /// A transaction doesn't keep the connection locked between its operations, so changing the key has to
     /// wait for the transaction itself.
@@ -318,5 +320,22 @@ mod tests {
 
         drop(database);
         Database::open(path, &new_key).await.unwrap();
+    }
+
+    /// If SQLite rolls a transaction back under us, reads through the database must not carry on as if
+    /// it had ended. They fail until its owner lets go of it.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn reads_fail_while_a_transaction_which_sqlite_rolled_back_still_exists() {
+        let database = Database::open_in_memory().unwrap();
+        let transaction = database.new_transaction().await.unwrap();
+        transaction.conn().unwrap().execute_batch("ROLLBACK").unwrap();
+
+        assert!(matches!(
+            database.conn().await,
+            Err(CryptoKeystoreError::UnexpectedRollback)
+        ));
+
+        drop(transaction);
+        database.conn().await.unwrap();
     }
 }
