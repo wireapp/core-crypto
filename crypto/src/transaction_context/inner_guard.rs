@@ -33,77 +33,38 @@ impl TransactionContext {
 
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
+    use core_crypto_keystore::{entities::ConsumerData, traits::FetchFromDatabase as _};
 
-    use smol::future::{or, poll_once};
+    use crate::{CoreCrypto, Database, transaction_context::Error};
 
-    use crate::{CoreCrypto, Database};
-
-    /// Nesting [`TransactionContext::inner`] must not deadlock against
-    /// [`TransactionContext::take_inner`].
-    ///
-    /// `async_lock::RwLock` is write-preferring: the write future sets its writer bit while the
-    /// existing readers are still live, and new readers park as soon as that bit is set. So a task
-    /// which holds an [`InnerGuard`] across an await point and then re-enters `inner()` cannot get
-    /// the second guard once another task has asked for the write lock in between — and that writer
-    /// is itself waiting for the first guard to drop.
-    ///
-    /// Real code has this shape: `remove_credential` holds a guard across
-    /// `remove_key_packages_for`, which holds one across `remove_key_package`, which takes a third;
-    /// `check_credentials` does the same across `clean_up_irrelevant_crls`. The writer is any
-    /// concurrent `finish` or `abort` on a retained context.
-    ///
-    /// Whichever side wins, both must terminate: the nesting caller either gets its second guard or
-    /// gets [`Error::InvalidTransactionContext`], and the writer either takes the inner or reports
-    /// that it was already taken.
     #[macro_rules_attribute::apply(smol_macros::test)]
-    async fn nested_inner_calls_with_take_inner_do_not_deadlock() {
+    async fn finish_rolls_back_while_an_operation_is_in_flight() {
+        let database = Database::open_in_memory().unwrap();
+        let core_crypto = CoreCrypto::new(database.clone());
+        let context = core_crypto.new_transaction().await.unwrap();
+        context.set_data(b"some data".to_vec()).unwrap();
+
+        let operation = context.inner().unwrap();
+        assert!(matches!(context.finish().await, Err(Error::OperationInFlight)));
+
+        // the operation can neither carry on nor keep the next transaction from starting
+        assert!(operation.transaction.get_unique::<ConsumerData>().await.is_err());
+        assert!(!database.exists::<ConsumerData>().await.unwrap());
+        core_crypto.new_transaction().await.unwrap();
+    }
+
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn abort_does_not_wait_for_an_operation_in_flight() {
         let core_crypto = CoreCrypto::new(Database::open_in_memory().unwrap());
         let context = core_crypto.new_transaction().await.unwrap();
 
-        // The nesting caller: take a guard, await something, then take the guard again.
-        let mut nested = Box::pin({
-            let context = context.clone();
-            async move {
-                let _outer_guard = context.inner().expect("outer guard is valid");
-                smol::future::yield_now().await;
-                context.inner().map(|_| ())
-            }
-        });
+        let _operation = context.inner().unwrap();
+        context.abort().await.unwrap();
 
-        // The writer: `finish`/`abort` from a retained context or a callback-spawned task.
-        let mut taker = Box::pin({
-            let context = context.clone();
-            async move { context.take_inner().await.map(|_| ()) }
-        });
-
-        // Force the interleaving: the nesting caller parks holding the outer guard, then the writer
-        // parks behind it, setting the writer bit.
-        assert!(
-            poll_once(nested.as_mut()).await.is_none(),
-            "the nesting caller should suspend while holding the outer guard"
-        );
-        assert!(
-            poll_once(taker.as_mut()).await.is_none(),
-            "the writer should park behind the outer guard"
-        );
-
-        // Now let both of them run. Each must reach some conclusion, successful or not.
-        let timed_out = or(
-            async {
-                let _ = futures_util::future::join(nested, taker).await;
-                false
-            },
-            async {
-                smol::Timer::after(Duration::from_secs(1)).await;
-                true
-            },
-        )
-        .await;
-
-        assert!(
-            !timed_out,
-            "nesting `inner()` deadlocked against a concurrent `take_inner()`"
-        );
+        assert!(matches!(
+            context.inner().map(|_| ()),
+            Err(Error::InvalidTransactionContext)
+        ));
+        core_crypto.new_transaction().await.unwrap();
     }
 }
