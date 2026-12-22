@@ -25,6 +25,7 @@ test-all-cipher = []
 
 [dependencies]
 derive_more.workspace = true
+event-listener.workspace = true
 const_format.workspace = true
 enum-as-inner.workspace = true
 thiserror.workspace = true

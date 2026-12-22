@@ -28,6 +28,7 @@ async-trait.workspace = true
 const_format.workspace = true
 core-crypto-macros.workspace = true
 derive_more.workspace = true
+event-listener.workspace = true
 hex.workspace = true
 log = { workspace = true }
 obfuscate = { workspace = true, features = ["openmls"] }

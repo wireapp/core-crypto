@@ -59,6 +59,7 @@ derive_more = { version = "2.1", features = [
   "is_variant",
 ] }
 enum-as-inner = "0.7"
+event-listener = "5.4"
 futures-util = "0.3"
 hex = "0.4"
 idb = { version = "0.6", git = "https://github.com/wireapp/idb.git", rev = "d400d8d35c3899da85d08c07a358eaf8d2bcbbae" }
