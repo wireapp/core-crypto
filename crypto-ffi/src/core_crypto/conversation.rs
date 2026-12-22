@@ -35,7 +35,7 @@ impl AsRef<ConversationIdRef> for ConversationId {
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Returns the current MLS epoch of the given conversation.
-    pub async fn conversation_epoch(&self, conversation_id: &ConversationId) -> CoreCryptoResult<u64> {
+    pub fn conversation_epoch(&self, conversation_id: &ConversationId) -> CoreCryptoResult<u64> {
         let conversation = self
             .inner
             .mls_session()?
@@ -47,7 +47,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns the cipher_suite in use for the given conversation.
-    pub async fn conversation_cipher_suite(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CipherSuite> {
+    pub fn conversation_cipher_suite(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CipherSuite> {
         let cs = self
             .inner
             .mls_session()?
@@ -60,7 +60,7 @@ impl CoreCryptoFfi {
     }
 
     /// Get the credential ref for the given conversation.
-    pub async fn conversation_credential(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CredentialRef> {
+    pub fn conversation_credential(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CredentialRef> {
         self.inner
             .mls_session()?
             .get_raw_conversation(conversation_id.as_ref())
@@ -73,7 +73,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns true if a conversation with the given id exists in the local state.
-    pub async fn conversation_exists(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
+    pub fn conversation_exists(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
         self.inner
             .mls_session()?
             .conversation_exists(conversation_id.as_ref())
@@ -82,7 +82,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns the client ids of all members of the given conversation.
-    pub async fn get_client_ids(&self, conversation_id: &ConversationId) -> CoreCryptoResult<Vec<Arc<ClientId>>> {
+    pub fn get_client_ids(&self, conversation_id: &ConversationId) -> CoreCryptoResult<Vec<Arc<ClientId>>> {
         let conversation = self
             .inner
             .mls_session()?
@@ -97,7 +97,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns the external sender for the given conversation.
-    pub async fn get_external_sender(&self, conversation_id: &ConversationId) -> CoreCryptoResult<ExternalSender> {
+    pub fn get_external_sender(&self, conversation_id: &ConversationId) -> CoreCryptoResult<ExternalSender> {
         let conversation = self
             .inner
             .mls_session()?
@@ -111,11 +111,7 @@ impl CoreCryptoFfi {
     /// The secret is derived from the MLS key schedule's exporter mechanism (RFC 9420 §8.5),
     /// which produces output bound to the current group state and epoch. The exported value
     /// changes whenever the epoch advances.
-    pub async fn export_secret_key(
-        &self,
-        conversation_id: &ConversationId,
-        key_length: u32,
-    ) -> CoreCryptoResult<SecretKey> {
+    pub fn export_secret_key(&self, conversation_id: &ConversationId, key_length: u32) -> CoreCryptoResult<SecretKey> {
         self.inner
             .mls_session()?
             .get_raw_conversation(conversation_id.as_ref())
@@ -126,7 +122,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns true if history sharing is currently enabled for the given conversation.
-    pub async fn is_history_sharing_enabled(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
+    pub fn is_history_sharing_enabled(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
         let conversation = self
             .inner
             .mls_session()?

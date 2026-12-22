@@ -50,7 +50,7 @@ pub async fn open_database(location: &str, key: Arc<DatabaseKey>) -> CoreCryptoR
 /// Create an in-memory database whose data will be lost when the instance is dropped.
 #[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
 #[uniffi::export]
-pub async fn in_memory_database() -> CoreCryptoResult<Database> {
+pub fn in_memory_database() -> CoreCryptoResult<Database> {
     Database::in_memory()
 }
 
@@ -59,7 +59,7 @@ impl Database {
     /// Get the location of the database.
     ///
     /// Returns null if the database is in-memory.
-    pub async fn get_location(&self) -> Option<String> {
+    pub fn get_location(&self) -> Option<String> {
         self.location()
     }
 

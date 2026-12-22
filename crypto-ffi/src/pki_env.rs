@@ -327,7 +327,7 @@ impl PkiEnvironment {
 impl PkiEnvironment {
     /// Create a new PKI environment.
     #[cfg_attr(any(feature = "wasm", feature = "napi"), uniffi::constructor)]
-    pub async fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> CoreCryptoResult<Self> {
+    pub fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> CoreCryptoResult<Self> {
         #[cfg(feature = "cancellable-transactions")]
         let cancellation_slot = Arc::new(CancellationSlot::default());
 
@@ -403,11 +403,11 @@ impl PkiEnvironment {
 /// Create a new PKI environment.
 #[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
 #[uniffi::export]
-pub async fn create_pki_environment(
+pub fn create_pki_environment(
     hooks: Arc<dyn PkiEnvironmentHooks>,
     database: Arc<Database>,
 ) -> CoreCryptoResult<PkiEnvironment> {
-    PkiEnvironment::new(hooks, database).await
+    PkiEnvironment::new(hooks, database)
 }
 
 #[uniffi::export]

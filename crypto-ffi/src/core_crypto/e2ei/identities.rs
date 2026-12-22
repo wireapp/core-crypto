@@ -11,7 +11,7 @@ pub(crate) type UserIdentities = HashMap<Arc<Uuid>, Vec<WireIdentity>>;
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Returns the E2EI identity claims for the specified devices in the given conversation.
-    pub async fn get_device_identities(
+    pub fn get_device_identities(
         &self,
         conversation_id: &ConversationId,
         device_ids: Vec<Arc<ClientId>>,
@@ -31,7 +31,7 @@ impl CoreCryptoFfi {
     }
 
     /// Returns the E2EI identity claims for the specified users in the given conversation, grouped by user ID.
-    pub async fn get_user_identities(
+    pub fn get_user_identities(
         &self,
         conversation_id: &ConversationId,
         user_ids: Vec<Arc<Uuid>>,

@@ -52,7 +52,8 @@ describe("PKI environment", () => {
 
             // set pki environment
             const database = await helpers.newDatabase();
-            pkiEnv = await ccModule.PkiEnvironment.create(
+            pkiEnv = await helpers.construct(
+                ccModule.PkiEnvironment,
                 pkiEnvironmentHooks,
                 database,
             );
@@ -78,7 +79,8 @@ describe("PKI environment", () => {
                 throw new Error("Expected pkiEnv to be undefined.");
             }
 
-            pkiEnv = await ccModule.PkiEnvironment.create(
+            pkiEnv = await helpers.construct(
+                ccModule.PkiEnvironment,
                 pkiEnvironmentHooks,
                 database,
             );
@@ -93,7 +95,8 @@ describe("PKI environment", () => {
         const pems = await runOnPlatform(
             async (certPem, certPem2) => {
                 const database = await helpers.newDatabase();
-                const pkiEnvironment = await ccModule.PkiEnvironment.create(
+                const pkiEnvironment = await helpers.construct(
+                    ccModule.PkiEnvironment,
                     pkiEnvironmentHooks,
                     database,
                 );
@@ -123,7 +126,8 @@ describe("PKI environment", () => {
                 );
 
                 const database = await helpers.newDatabase();
-                const pkiEnvironment = await ccModule.PkiEnvironment.create(
+                const pkiEnvironment = await helpers.construct(
+                    ccModule.PkiEnvironment,
                     pkiEnvironmentHooks,
                     database,
                 );
@@ -145,7 +149,8 @@ describe("end to end identity", () => {
     it("should instantiate an x509 credential acquisition object", async () => {
         const acquisitionCreated = await runOnPlatform(async () => {
             const database = await helpers.newDatabase();
-            const pkiEnvironment = await ccModule.PkiEnvironment.create(
+            const pkiEnvironment = await helpers.construct(
+                ccModule.PkiEnvironment,
                 pkiEnvironmentHooks,
                 database,
             );

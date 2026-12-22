@@ -151,7 +151,7 @@ struct InteropClientApp: App {
         case .addCredential(let cipherSuite):
             guard let coreCrypto else { throw InteropError.notInitialised }
             let cipherSuite = try cipherSuiteFromU16(discriminant: cipherSuite)
-            let clientId = try await coreCrypto.findCredentials(credentialType: .basic).first!
+            let clientId = try coreCrypto.findCredentials(credentialType: .basic).first!
                 .clientId()
             try await coreCrypto.transaction { context in
                 _ = try context.addCredential(
@@ -162,12 +162,12 @@ struct InteropClientApp: App {
 
         case .getKeyPackage(let cipherSuite):
             guard let coreCrypto else { throw InteropError.notInitialised }
-            let credential = try await coreCrypto.findCredentials(
+            let credential = try coreCrypto.findCredentials(
                 cipherSuite: cipherSuiteFromU16(discriminant: cipherSuite),
                 credentialType: .basic
             ).first!
             let keyPackage = try await coreCrypto.transaction { ctx in
-                return try await ctx.generateKeyPackage(
+                return try ctx.generateKeyPackage(
                     credentialRef: credential,
                     lifetime: nil
                 )
@@ -182,14 +182,14 @@ struct InteropClientApp: App {
             let keyPackage = try KeyPackage(bytes: keyPackage)
 
             try await coreCrypto.transaction { context in
-                let credentialRef = try await coreCrypto.findCredentials(
+                let credentialRef = try coreCrypto.findCredentials(
                     cipherSuite: cipherSuite,
                     credentialType: .basic
                 ).first!
-                if try await context.conversationExists(
+                if try context.conversationExists(
                     conversationId: conversationId) == false
                 {
-                    try await context.createConversation(
+                    try context.createConversation(
                         conversationId: conversationId,
                         credentialRef: credentialRef, externalSender: nil)
                 }
@@ -209,7 +209,7 @@ struct InteropClientApp: App {
 
             let welcomeMessage = try Welcome(bytes: Data(contentsOf: welcomePath))
             let conversationId = try await coreCrypto.transaction { ctx in
-                try await ctx.processWelcomeMessage(
+                try ctx.processWelcomeMessage(
                     welcomeMessage: welcomeMessage
                 )
             }
@@ -221,7 +221,7 @@ struct InteropClientApp: App {
             let conversationId = ConversationId(bytes: conversationId)
 
             let encryptedMessage = try await coreCrypto.transaction { ctx in
-                try await ctx.encryptMessage(
+                try ctx.encryptMessage(
                     conversationId: conversationId,
                     message: message
                 )
@@ -235,7 +235,7 @@ struct InteropClientApp: App {
             let recipient = try clientId(from: recipient)
 
             let encryptedMessage = try await coreCrypto.transaction { ctx in
-                try await ctx.encryptTargetedMessage(
+                try ctx.encryptTargetedMessage(
                     conversationId: conversationId,
                     recipient: recipient,
                     policy: transient ? .transient : .persisted,
@@ -250,7 +250,7 @@ struct InteropClientApp: App {
             let conversationId = ConversationId(bytes: conversationId)
 
             let encryptedMessage = try await coreCrypto.transaction { ctx in
-                try await ctx.encryptTransientMessage(
+                try ctx.encryptTransientMessage(
                     conversationId: conversationId,
                     message: message
                 )
@@ -263,7 +263,7 @@ struct InteropClientApp: App {
             let conversationId = ConversationId(bytes: conversationId)
 
             let outcomes = try await coreCrypto.transaction { ctx in
-                try await ctx.decryptMessage(
+                try ctx.decryptMessage(
                     conversationId: conversationId,
                     payload: message
                 )
@@ -297,7 +297,7 @@ struct InteropClientApp: App {
                 )
             }
 
-            try await coreCrypto?.transaction { try await $0.proteusInit() }
+            try await coreCrypto?.transaction { try $0.proteusInit() }
 
             return "Initialised proteus"
 
@@ -305,7 +305,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             let prekey = try await coreCrypto.transaction { ctx in
-                try await ctx.proteusNewPrekey(prekeyId: id)
+                try ctx.proteusNewPrekey(prekeyId: id)
             }
 
             return prekey.base64EncodedString()
@@ -314,7 +314,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             try await coreCrypto.transaction { ctx in
-                try await ctx.proteusSessionFromPrekey(
+                try ctx.proteusSessionFromPrekey(
                     sessionId: sessionId, prekey: prekey)
             }
 
@@ -324,7 +324,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             let decryptedMessage = try await coreCrypto.transaction { ctx in
-                try await ctx.proteusSessionFromMessage(
+                try ctx.proteusSessionFromMessage(
                     sessionId: sessionId, envelope: message)
             }
 
@@ -334,7 +334,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             let encryptedMessage = try await coreCrypto.transaction { ctx in
-                try await ctx.proteusEncrypt(
+                try ctx.proteusEncrypt(
                     sessionId: sessionId, plaintext: message)
             }
 
@@ -344,7 +344,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             let decryptedMessasge = try await coreCrypto.transaction { ctx in
-                try await ctx.proteusDecrypt(
+                try ctx.proteusDecrypt(
                     sessionId: sessionId, ciphertext: message)
             }
 
@@ -354,7 +354,7 @@ struct InteropClientApp: App {
             guard let coreCrypto else { throw InteropError.notInitialised }
 
             let fingerprint = try await coreCrypto.transaction({ ctx in
-                try await ctx.proteusFingerprint()
+                try ctx.proteusFingerprint()
             })
 
             return fingerprint

@@ -50,7 +50,7 @@ class PlatformHelpersImpl implements PlatformHelpers {
 
         const database = await Database.open(location, key);
 
-        const resolvedLocation = await database.getLocation();
+        const resolvedLocation = database.getLocation();
         assert(resolvedLocation !== undefined);
         DATABASE_LOCATIONS.add(resolvedLocation);
         return database;

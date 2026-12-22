@@ -109,19 +109,19 @@ impl CoreCryptoContext {
     }
 
     /// Returns the current MLS epoch of the given conversation.
-    pub async fn conversation_epoch(&self, conversation_id: &ConversationId) -> CoreCryptoResult<u64> {
+    pub fn conversation_epoch(&self, conversation_id: &ConversationId) -> CoreCryptoResult<u64> {
         let conversation = self.inner.conversation(conversation_id.as_ref())?;
         Ok(conversation.epoch())
     }
 
     /// Returns the cipher suite in use for the given conversation.
-    pub async fn conversation_cipher_suite(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CipherSuite> {
+    pub fn conversation_cipher_suite(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CipherSuite> {
         let cs = self.inner.conversation(conversation_id.as_ref())?.cipher_suite();
         Ok(CipherSuite::from(cs))
     }
 
     /// Get the credential ref for the given conversation.
-    pub async fn conversation_credential(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CredentialRef> {
+    pub fn conversation_credential(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CredentialRef> {
         self.inner
             .conversation(conversation_id.as_ref())?
             .credential_ref()
@@ -143,14 +143,14 @@ impl CoreCryptoContext {
     }
 
     /// Returns true if a conversation with the given id exists in the local state.
-    pub async fn conversation_exists(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
+    pub fn conversation_exists(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
         self.inner
             .conversation_exists(conversation_id.as_ref(), Some(PendingStatus::Operational))
             .map_err(Into::into)
     }
 
     /// Returns the client ids of all members of the given conversation.
-    pub async fn get_client_ids(&self, conversation_id: &ConversationId) -> CoreCryptoResult<Vec<Arc<ClientId>>> {
+    pub fn get_client_ids(&self, conversation_id: &ConversationId) -> CoreCryptoResult<Vec<Arc<ClientId>>> {
         let conversation = self.inner.conversation(conversation_id.as_ref())?;
         let client_ids = conversation
             .get_client_ids()?
@@ -166,11 +166,7 @@ impl CoreCryptoContext {
     /// The secret is derived from the MLS key schedule's exporter mechanism (RFC 9420 §8.5),
     /// which produces output bound to the current group state and epoch. The exported value
     /// changes whenever the epoch advances.
-    pub async fn export_secret_key(
-        &self,
-        conversation_id: &ConversationId,
-        key_length: u32,
-    ) -> CoreCryptoResult<SecretKey> {
+    pub fn export_secret_key(&self, conversation_id: &ConversationId, key_length: u32) -> CoreCryptoResult<SecretKey> {
         let conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .export_secret_key(key_length as usize)
@@ -179,14 +175,14 @@ impl CoreCryptoContext {
     }
 
     /// Returns the serialized public key of the external sender for the given conversation.
-    pub async fn get_external_sender(&self, conversation_id: &ConversationId) -> CoreCryptoResult<ExternalSender> {
+    pub fn get_external_sender(&self, conversation_id: &ConversationId) -> CoreCryptoResult<ExternalSender> {
         let conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.get_external_sender().map(Into::into).map_err(Into::into)
     }
 
     /// Creates a new MLS group with the given conversation ID, using the specified credential.
     #[uniffi::method(default(external_sender = None))]
-    pub async fn create_conversation(
+    pub fn create_conversation(
         &self,
         conversation_id: &ConversationId,
         credential_ref: &CredentialRef,
@@ -212,7 +208,7 @@ impl CoreCryptoContext {
     ///
     /// A welcome to the successor of a reinitialized conversation can only be processed after the commit which
     /// reinitialized it. Until then, this fails with `MlsError.PredecessorNotReinitialized`.
-    pub async fn process_welcome_message(&self, welcome_message: Arc<Welcome>) -> CoreCryptoResult<ConversationId> {
+    pub fn process_welcome_message(&self, welcome_message: Arc<Welcome>) -> CoreCryptoResult<ConversationId> {
         let result = self
             .inner
             .process_welcome_message(Arc::unwrap_or_clone(welcome_message).0)?
@@ -308,7 +304,7 @@ impl CoreCryptoContext {
     }
 
     /// Destroys the local state of the given conversation; it can no longer be used locally after this call.
-    pub async fn wipe_conversation(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
+    pub fn wipe_conversation(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
         let mut conversation = self
             .inner
             .conversation_regardless_of_pending_status(conversation_id.as_ref())?;
@@ -359,7 +355,7 @@ impl CoreCryptoContext {
     /// propagated, and the buffered message is dropped.
     ///
     /// All errors produced when decrypting the initial message are propagated, whether or not they are infrastructural.
-    pub async fn decrypt_message(
+    pub fn decrypt_message(
         &self,
         conversation_id: &ConversationId,
         payload: Vec<u8>,
@@ -371,11 +367,7 @@ impl CoreCryptoContext {
     }
 
     /// Encrypts a plaintext message for all members of the given conversation.
-    pub async fn encrypt_message(
-        &self,
-        conversation_id: &ConversationId,
-        message: Vec<u8>,
-    ) -> CoreCryptoResult<Vec<u8>> {
+    pub fn encrypt_message(&self, conversation_id: &ConversationId, message: Vec<u8>) -> CoreCryptoResult<Vec<u8>> {
         let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.encrypt_message(message).map_err(Into::into)
     }
@@ -384,7 +376,7 @@ impl CoreCryptoContext {
     ///
     /// Any feature using a targeted, transient or transient targeted message MUST specify why the lower security
     /// guarantees (compared to MLS application messages) are acceptable and/or how they are mitigated.
-    pub async fn encrypt_transient_message(
+    pub fn encrypt_transient_message(
         &self,
         conversation_id: &ConversationId,
         message: Vec<u8>,
@@ -397,7 +389,7 @@ impl CoreCryptoContext {
     ///
     /// Any feature using a targeted, transient or transient targeted message MUST specify why the lower security
     /// guarantees (compared to MLS application messages) are acceptable and/or how they are mitigated.
-    pub async fn encrypt_targeted_message(
+    pub fn encrypt_targeted_message(
         &self,
         conversation_id: &ConversationId,
         recipient: Arc<ClientId>,
@@ -464,7 +456,7 @@ impl CoreCryptoContext {
     /// If `lifetime` is set, the keypackages will expire that span into the future.
     /// If it is unset, a default lifetime of approximately 3 months is used.
     #[uniffi::method(default(lifetime = None))]
-    pub async fn generate_key_package(
+    pub fn generate_key_package(
         &self,
         credential_ref: &Arc<CredentialRef>,
         lifetime: Option<Duration>,
@@ -477,7 +469,7 @@ impl CoreCryptoContext {
     }
 
     /// Get a reference to each `KeyPackage` in the database.
-    pub async fn get_key_packages(&self) -> CoreCryptoResult<Vec<Arc<KeyPackageRef>>> {
+    pub fn get_key_packages(&self) -> CoreCryptoResult<Vec<Arc<KeyPackageRef>>> {
         self.inner
             .get_key_package_refs()
             .map(|kp_refs| kp_refs.into_iter().map(KeyPackageRef::coerce_arc).collect())
@@ -575,7 +567,7 @@ mod tests {
             #[cfg(feature = "cancellable-transactions")]
             cancellation_slot: Default::default(),
         };
-        context.wipe_conversation(&id).await.unwrap();
+        context.wipe_conversation(&id).unwrap();
         context.finish().await.unwrap();
 
         let tx = bob.new_transaction().await.unwrap();

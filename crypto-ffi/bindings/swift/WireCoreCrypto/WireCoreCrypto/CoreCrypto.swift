@@ -166,8 +166,8 @@ extension PkiEnvironment {
     ///
     /// - Parameter hooks: implementation of the PKI environment hooks
     /// - Parameter database: the database to use for this environment
-    public convenience init(hooks: PkiEnvironmentHooks, database: Database) async throws {
-        let instance = try await createPkiEnvironment(hooks: hooks, database: database)
+    public convenience init(hooks: PkiEnvironmentHooks, database: Database) throws {
+        let instance = try createPkiEnvironment(hooks: hooks, database: database)
         self.init(unsafeFromHandle: instance.uniffiCloneHandle())
     }
 }
@@ -189,15 +189,15 @@ extension Database {
         *, deprecated, renamed: "open()",
         message: "in-memory databases are never encrypted, so the key is ignored"
     )
-    public static func open(key _: DatabaseKey) async throws -> Database {
-        return try await inMemoryDatabase()
+    public static func open(key _: DatabaseKey) throws -> Database {
+        return try inMemoryDatabase()
     }
 
     /// Initialize an in-memory Database whose data will be lost when the instance is dropped.
     ///
     /// In-memory databases are never encrypted.
-    public static func open() async throws -> Database {
-        return try await inMemoryDatabase()
+    public static func open() throws -> Database {
+        return try inMemoryDatabase()
     }
 }
 
@@ -213,8 +213,8 @@ extension X509CredentialAcquisition {
         config: X509CredentialAcquisitionConfiguration,
         credentialRef: CredentialRef,
         coreCryptoDatabase: Database? = nil
-    ) async throws -> X509CredentialAcquisition {
-        return try await x509CredentialAcquisitionNewFromCredentialRef(
+    ) throws -> X509CredentialAcquisition {
+        return try x509CredentialAcquisitionNewFromCredentialRef(
             pkiEnvironment: pkiEnvironment,
             config: config,
             credentialRef: credentialRef,

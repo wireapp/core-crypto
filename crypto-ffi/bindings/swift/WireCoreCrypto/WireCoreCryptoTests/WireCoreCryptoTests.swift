@@ -59,13 +59,13 @@ final class WireCoreCryptoTests: XCTestCase {
         let data = Data("my message processing checkpoint".utf8)
 
         try await coreCrypto.transaction { context in
-            let previousData = try await context.getData()
+            let previousData = try context.getData()
             XCTAssertNil(previousData)
             try await context.setData(data: data)
         }
 
         try await coreCrypto.transaction { context in
-            let updatedData = try await context.getData()
+            let updatedData = try context.getData()
             XCTAssertEqual(updatedData, data)
         }
     }
@@ -93,7 +93,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let key = genDatabaseKey()
 
         let database = try await openDatabase(location: keystore.path, key: key)
-        let location = await database.getLocation()
+        let location = database.getLocation()
         XCTAssertTrue(keystore.path.hasSuffix(location!))
     }
 
@@ -139,7 +139,7 @@ final class WireCoreCryptoTests: XCTestCase {
             try ctx.mlsInit(
                 clientId: clientId, transport: self.mockMlsTransport)
         }
-        let pubkey2 = try await coreCrypto.getCredentials().first?.publicKeyHash()
+        let pubkey2 = try coreCrypto.getCredentials().first?.publicKeyHash()
         XCTAssertEqual(pubkey1, pubkey2)
     }
 
@@ -179,7 +179,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let conversationId = ConversationId(bytes: Data("conversation1".utf8))
         let epoch = try await bob.transaction { ctx in
             try ctx.mlsInit(clientId: clientId, transport: self.mockMlsTransport)
-            return try await ctx.conversationEpoch(conversationId: conversationId)
+            return try ctx.conversationEpoch(conversationId: conversationId)
         }
         XCTAssertEqual(1, epoch)
 
@@ -217,7 +217,7 @@ final class WireCoreCryptoTests: XCTestCase {
         // before the migration would not decrypt.
         let coreCrypto = try CoreCrypto(database: database)
         let migratedData = try await coreCrypto.transaction { context in
-            try await context.getData()
+            try context.getData()
         }
         XCTAssertEqual(migratedData, data)
     }
@@ -261,7 +261,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let coreCrypto = try await ccInit()
         let expectedError = MyError()
 
-        let credentialRef = try await coreCrypto.getCredentials().first!
+        let credentialRef = try coreCrypto.getCredentials().first!
 
         let conversationId = genConversationId()
 
@@ -269,7 +269,7 @@ final class WireCoreCryptoTests: XCTestCase {
             expectedError,
             when: {
                 try await coreCrypto.transaction { ctx in
-                    try await ctx.createConversation(
+                    try ctx.createConversation(
                         conversationId: conversationId, credentialRef: credentialRef,
                         externalSender: nil)
                     throw expectedError
@@ -280,7 +280,7 @@ final class WireCoreCryptoTests: XCTestCase {
         // This would fail with a "Conversation already exists" exception, if the above
         // transaction hadn't been rolled back.
         try await coreCrypto.transaction { ctx in
-            try await ctx.createConversation(
+            try ctx.createConversation(
                 conversationId: conversationId, credentialRef: credentialRef,
                 externalSender: nil)
         }
@@ -304,7 +304,7 @@ final class WireCoreCryptoTests: XCTestCase {
                     try await coreCrypto.transaction { ctx in
                         try await Task.sleep(for: .milliseconds(100))
                         let data =
-                            try await ctx.getData().map { String(data: $0, encoding: .utf8)! }?
+                            try ctx.getData().map { String(data: $0, encoding: .utf8)! }?
                             .appending(token)
                             ?? token
                         try await ctx.setData(data: data.data(using: .utf8)!)
@@ -315,7 +315,7 @@ final class WireCoreCryptoTests: XCTestCase {
             try await group.waitForAll()
 
             let result = try await coreCrypto.transaction { ctx in
-                try await ctx.getData().map { String(data: $0, encoding: .utf8)! }
+                try ctx.getData().map { String(data: $0, encoding: .utf8)! }
             }
 
             return result
@@ -348,7 +348,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let clientId = genClientId()
         let coreCrypto = try CoreCrypto(database: database)
 
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: longRunningCallbacks, database: database)
         coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
         let acquisition = try X509CredentialAcquisition(
@@ -374,7 +374,7 @@ final class WireCoreCryptoTests: XCTestCase {
         try await coreCrypto.transaction { context in
             try context.mlsInit(clientId: clientId, transport: longRunningCallbacks)
             let credentialRef = try context.addCredential(credential: credential)
-            try await context.createConversation(
+            try context.createConversation(
                 conversationId: conversationId,
                 credentialRef: credentialRef,
                 externalSender: nil
@@ -412,7 +412,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         // Assert that work performed before the callbacks was rolled back.
         let data = try await coreCrypto.transaction { context in
-            try await context.getData()
+            try context.getData()
         }
         XCTAssertNil(data)
     }
@@ -448,7 +448,7 @@ final class WireCoreCryptoTests: XCTestCase {
                     try await coreCryptoInstances[idx].transaction { ctx in
                         try await Task.sleep(for: .milliseconds(100))
                         let data =
-                            try await ctx.getData().map { String(data: $0, encoding: .utf8)! }?
+                            try ctx.getData().map { String(data: $0, encoding: .utf8)! }?
                             .appending(token)
                             ?? token
                         try await ctx.setData(data: data.data(using: .utf8)!)
@@ -459,7 +459,7 @@ final class WireCoreCryptoTests: XCTestCase {
             try await group.waitForAll()
 
             let result = try await coreCryptoInstances[0].transaction { ctx in
-                try await ctx.getData().map { String(data: $0, encoding: .utf8)! }
+                try ctx.getData().map { String(data: $0, encoding: .utf8)! }
             }
 
             return result
@@ -480,10 +480,10 @@ final class WireCoreCryptoTests: XCTestCase {
                 conversationId: conversationId.copyBytes()
             ))
 
-        let credentialRef = try await alice.getCredentials().first!
+        let credentialRef = try alice.getCredentials().first!
         try await alice.transaction { ctx in
             await self.XCTAssertThrowsErrorAsync(expectedError) {
-                try await ctx.createConversation(
+                try ctx.createConversation(
                     conversationId: conversationId,
                     credentialRef: credentialRef,
                     externalSender: nil
@@ -494,7 +494,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
     func testFindCredentialsShouldReturnNonEmptyResult() async throws {
         let alice = try await ccInit()
-        let publicKey = try await alice.getCredentials().first!.publicKeyHash()
+        let publicKey = try alice.getCredentials().first!.publicKeyHash()
         XCTAssertNotNil(publicKey)
     }
 
@@ -509,7 +509,7 @@ final class WireCoreCryptoTests: XCTestCase {
     func testCanAddBasicCredential() async throws {
         let alice = try await ccInit()
 
-        let allCredentials = try await alice.getCredentials()
+        let allCredentials = try alice.getCredentials()
 
         let ref = allCredentials.first!
 
@@ -522,12 +522,12 @@ final class WireCoreCryptoTests: XCTestCase {
     func testCanRemoveBasicCredential() async throws {
         let alice = try await ccInit()
 
-        let ref = try await alice.getCredentials().first!
+        let ref = try alice.getCredentials().first!
         try await alice.transaction { ctx in
             try ctx.removeCredential(credentialRef: ref)
         }
 
-        let allCredentials = try await alice.getCredentials()
+        let allCredentials = try alice.getCredentials()
         XCTAssertEqual(allCredentials.count, 0)
     }
 
@@ -548,8 +548,8 @@ final class WireCoreCryptoTests: XCTestCase {
             _ = try ctx.addCredential(credential: credential2)
         }
 
-        let results1 = try await alice.findCredentials(cipherSuite: cipherSuite1)
-        let results2 = try await alice.findCredentials(cipherSuite: cipherSuite2)
+        let results1 = try alice.findCredentials(cipherSuite: cipherSuite1)
+        let results2 = try alice.findCredentials(cipherSuite: cipherSuite2)
 
         XCTAssertEqual(results1.count, 1)
         XCTAssertEqual(results2.count, 1)
@@ -560,16 +560,16 @@ final class WireCoreCryptoTests: XCTestCase {
         let conversationId = genConversationId()
 
         let alice = try await ccInit()
-        let credentialRef = try await alice.getCredentials().first!
+        let credentialRef = try alice.getCredentials().first!
 
         let resultBefore = try await alice.transaction { ctx in
-            try await ctx.conversationExists(conversationId: conversationId)
+            try ctx.conversationExists(conversationId: conversationId)
         }
         let resultAfter = try await alice.transaction { ctx in
-            try await ctx.createConversation(
+            try ctx.createConversation(
                 conversationId: conversationId, credentialRef: credentialRef, externalSender: nil
             )
-            return try await ctx.conversationExists(conversationId: conversationId)
+            return try ctx.conversationExists(conversationId: conversationId)
         }
         XCTAssertFalse(resultBefore)
         XCTAssertTrue(resultAfter)
@@ -587,7 +587,7 @@ final class WireCoreCryptoTests: XCTestCase {
         }
         let commit = await mockMlsTransport.lastCommitBundle?.commit
         let decrypted = try await alice.transaction { ctx in
-            try await ctx.decryptMessage(conversationId: conversationId, payload: commit!)
+            try ctx.decryptMessage(conversationId: conversationId, payload: commit!)
         }
         XCTAssertEqual(decrypted.count, 1)
         guard case .decrypted(.commit)? = decrypted.first else {
@@ -605,7 +605,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let message = Data("Hello World !".utf8)
         let ciphertext = try await alice.transaction { ctx in
-            try await ctx.encryptMessage(
+            try ctx.encryptMessage(
                 conversationId: conversationId,
                 message: message
             )
@@ -613,7 +613,7 @@ final class WireCoreCryptoTests: XCTestCase {
         XCTAssertNotEqual(ciphertext, message)
 
         let decrypted = try await bob.transaction { ctx in
-            try await ctx.decryptMessage(conversationId: conversationId, payload: ciphertext)
+            try ctx.decryptMessage(conversationId: conversationId, payload: ciphertext)
         }
         XCTAssertEqual(decrypted.count, 1)
         guard case .decrypted(.applicationMessage(let plaintext, _, _))? = decrypted.first else {
@@ -623,7 +623,7 @@ final class WireCoreCryptoTests: XCTestCase {
         XCTAssertEqual(plaintext, message)
 
         let duplicate = try await bob.transaction { ctx in
-            try await ctx.decryptMessage(conversationId: conversationId, payload: ciphertext)
+            try ctx.decryptMessage(conversationId: conversationId, payload: ciphertext)
         }
         XCTAssertEqual(duplicate.count, 1)
         guard case .rejected(.duplicateMessage)? = duplicate.first else {
@@ -643,7 +643,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let persistedMessage = Data("This persisted message targets Bob".utf8)
         let persistedCiphertext = try await alice.transaction { ctx in
-            try await ctx.encryptTargetedMessage(
+            try ctx.encryptTargetedMessage(
                 conversationId: conversationId,
                 recipient: bobId,
                 policy: .persisted,
@@ -653,7 +653,7 @@ final class WireCoreCryptoTests: XCTestCase {
         XCTAssertNotEqual(persistedCiphertext, persistedMessage)
 
         let persistedDecrypted = try await bob.transaction { ctx in
-            try await ctx.decryptMessage(
+            try ctx.decryptMessage(
                 conversationId: conversationId,
                 payload: persistedCiphertext
             )
@@ -668,7 +668,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let transientMessage = Data("This transient message targets Bob".utf8)
         let transientCiphertext = try await alice.transaction { ctx in
-            try await ctx.encryptTargetedMessage(
+            try ctx.encryptTargetedMessage(
                 conversationId: conversationId,
                 recipient: bobId,
                 policy: .transient,
@@ -678,7 +678,7 @@ final class WireCoreCryptoTests: XCTestCase {
         XCTAssertNotEqual(transientCiphertext, transientMessage)
 
         let transientDecrypted = try await bob.transaction { ctx in
-            try await ctx.decryptMessage(
+            try ctx.decryptMessage(
                 conversationId: conversationId,
                 payload: transientCiphertext
             )
@@ -701,7 +701,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let message = Data("This is a transient message".utf8)
         let ciphertext = try await alice.transaction { ctx in
-            try await ctx.encryptTransientMessage(
+            try ctx.encryptTransientMessage(
                 conversationId: conversationId,
                 message: message
             )
@@ -709,7 +709,7 @@ final class WireCoreCryptoTests: XCTestCase {
         XCTAssertNotEqual(ciphertext, message)
 
         let decrypted = try await bob.transaction { ctx in
-            try await ctx.decryptMessage(
+            try ctx.decryptMessage(
                 conversationId: conversationId,
                 payload: ciphertext
             )
@@ -816,7 +816,7 @@ final class WireCoreCryptoTests: XCTestCase {
         _ = try await generateKeyPackage(coreCrypto: alice)
 
         let keyPackages = try await alice.transaction { ctx in
-            try await ctx.getKeyPackages()
+            try ctx.getKeyPackages()
         }
 
         XCTAssertEqual(keyPackages.count, 1)
@@ -838,7 +838,7 @@ final class WireCoreCryptoTests: XCTestCase {
         }
 
         let keyPackages = try await alice.transaction { ctx in
-            try await ctx.getKeyPackages()
+            try ctx.getKeyPackages()
         }
 
         XCTAssertEqual(keyPackages.count, 1)
@@ -868,17 +868,17 @@ final class WireCoreCryptoTests: XCTestCase {
             let keypackagesPerCredential = 2
             for cref in [cref1, cref2] {
                 for _ in 0..<keypackagesPerCredential {
-                    _ = try await ctx.generateKeyPackage(credentialRef: cref, lifetime: nil)
+                    _ = try ctx.generateKeyPackage(credentialRef: cref, lifetime: nil)
                 }
             }
 
-            let kpsBeforeRemoval = try await ctx.getKeyPackages()
+            let kpsBeforeRemoval = try ctx.getKeyPackages()
             XCTAssertEqual(kpsBeforeRemoval.count, keypackagesPerCredential * 2)
 
             // remove all keypackages for one of the credentials
             try await ctx.removeKeyPackagesFor(credentialRef: cref1)
 
-            let kps = try await ctx.getKeyPackages()
+            let kps = try ctx.getKeyPackages()
             XCTAssertEqual(kps.count, keypackagesPerCredential)
         }
     }
@@ -886,7 +886,7 @@ final class WireCoreCryptoTests: XCTestCase {
     func testCanSetPkiEnvironment() async throws {
         let database = try await newDatabase()
 
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
         let coreCrypto = try CoreCrypto(database: database)
         coreCrypto.setPkiEnvironment(pkiEnvironment: pkiEnvironment)
@@ -900,7 +900,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
     func testCanAddTrustAnchors() async throws {
         let database = try await newDatabase()
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
 
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem)
@@ -920,7 +920,7 @@ final class WireCoreCryptoTests: XCTestCase {
                 UInt8(pem2Fingerprint.dropFirst(index).prefix(2), radix: 16)!
             })
         let database = try await newDatabase()
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
 
         try await pkiEnvironment.addTrustAnchor(certPem: Self.testCaPem)
@@ -934,7 +934,7 @@ final class WireCoreCryptoTests: XCTestCase {
 
     func testCanAddIntermediateCert() async throws {
         let database = try await newDatabase()
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
 
         do {
@@ -947,7 +947,7 @@ final class WireCoreCryptoTests: XCTestCase {
     func testCanInstantiateX509CredentialAcquisition() async throws {
         let database = try await newDatabase()
 
-        let pkiEnvironment = try await PkiEnvironment(
+        let pkiEnvironment = try PkiEnvironment(
             hooks: MockPkiEnvironmentHooks(), database: database)
         let clientId = genClientId()
 
@@ -987,9 +987,9 @@ final class WireCoreCryptoTests: XCTestCase {
             ))
         let pkiEnvironment = coreCrypto.getPkiEnvironment()!
 
-        let credentialRef = try await coreCrypto.findCredentials(clientId: clientId).first!
+        let credentialRef = try coreCrypto.findCredentials(clientId: clientId).first!
 
-        let acquisition = try await X509CredentialAcquisition.newFromCredentialRef(
+        let acquisition = try X509CredentialAcquisition.newFromCredentialRef(
             pkiEnvironment: pkiEnvironment,
             config: config,
             credentialRef: credentialRef
@@ -1004,14 +1004,14 @@ final class WireCoreCryptoTests: XCTestCase {
         let alice = try await ccInit()
         let conversationId = ConversationId(bytes: Data("ext-sender-jwk".utf8))
 
-        let credentialRef = try await alice.getCredentials().first!
+        let credentialRef = try alice.getCredentials().first!
         let retrievedKey = try await alice.transaction { ctx -> ExternalSender in
-            try await ctx.createConversation(
+            try ctx.createConversation(
                 conversationId: conversationId,
                 credentialRef: credentialRef,
                 externalSender: externalSender
             )
-            return try await ctx.getExternalSender(conversationId: conversationId)
+            return try ctx.getExternalSender(conversationId: conversationId)
         }
 
         XCTAssertEqual(retrievedKey, externalSender)
@@ -1262,7 +1262,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let coreCrypto = try CoreCrypto(database: database)
 
         if options.withPkiEnvironment {
-            let pkiEnvironment = try await PkiEnvironment(
+            let pkiEnvironment = try PkiEnvironment(
                 hooks: MockPkiEnvironmentHooks(),
                 database: database
             )
@@ -1301,10 +1301,10 @@ final class WireCoreCryptoTests: XCTestCase {
 
         let conversationId = genConversationId()
 
-        let credentialRef = try await coreCrypto.getCredentials().last!
+        let credentialRef = try coreCrypto.getCredentials().last!
 
         try await coreCrypto.transaction { ctx in
-            try await ctx.createConversation(
+            try ctx.createConversation(
                 conversationId: conversationId,
                 credentialRef: credentialRef,
                 externalSender: nil
@@ -1318,9 +1318,9 @@ final class WireCoreCryptoTests: XCTestCase {
         coreCrypto: CoreCrypto
     ) async throws -> KeyPackage {
 
-        let credentialRef = try await coreCrypto.getCredentials().last!
+        let credentialRef = try coreCrypto.getCredentials().last!
         return try await coreCrypto.transaction { ctx in
-            return try await ctx.generateKeyPackage(credentialRef: credentialRef, lifetime: nil)
+            return try ctx.generateKeyPackage(credentialRef: credentialRef, lifetime: nil)
         }
     }
 
@@ -1342,7 +1342,7 @@ final class WireCoreCryptoTests: XCTestCase {
         let welcome = await self.mockMlsTransport.lastCommitBundle?.welcome
 
         return try await cc2.transaction { ctx in
-            try await ctx.processWelcomeMessage(welcomeMessage: welcome!)
+            try ctx.processWelcomeMessage(welcomeMessage: welcome!)
         }
     }
 
