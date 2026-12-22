@@ -13,6 +13,8 @@ pub enum CryptoKeystoreError {
     TransactionInProgress,
     #[error("this transaction has already been committed or rolled back")]
     TransactionEnded,
+    #[error("the transaction can't be committed while an operation is still using it")]
+    TransactionInUse,
     #[error("the database is in use, and this operation can't wait for it")]
     Busy,
     #[error("the transaction was unexpectedly rolled back by sqlite")]

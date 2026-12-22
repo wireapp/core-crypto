@@ -1,9 +1,11 @@
 //! Methods which terminate the lifecycle of a [`Transaction`]
 
+use std::sync::atomic::Ordering;
+
 use rusqlite::Connection;
 
 use super::Transaction;
-use crate::{CryptoKeystoreError, CryptoKeystoreResult, UniqueArc};
+use crate::{CryptoKeystoreError, CryptoKeystoreResult};
 
 impl Transaction {
     /// Execute rollback. Abstracted here because there are two paths to this destination.
@@ -45,24 +47,26 @@ impl Transaction {
         result
     }
 
+    /// Persists all the operations in the database.
+    ///
+    /// If an operation which borrowed this transaction is still running, this rolls back instead, and fails with
+    /// [`CryptoKeystoreError::TransactionInUse`].
+    pub async fn commit(&self) -> CryptoKeystoreResult<()> {
+        self.end(|conn| {
+            if self.uses.load(Ordering::Relaxed) > 0 {
+                return Err(CryptoKeystoreError::TransactionInUse);
+            }
+            let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
+            stmt.execute([])?;
+            Ok(())
+        })
+    }
+
     /// Roll back this transaction in the database.
     ///
     /// Unlike dropping the transaction, this works while there are other handles on it, and reports errors.
     pub fn rollback(&self) -> CryptoKeystoreResult<()> {
         self.end(Self::execute_rollback)
-    }
-}
-
-impl UniqueArc<Transaction> {
-    /// Persists all the operations in the database.
-    ///
-    /// Waits until nobody else is using the transaction.
-    pub async fn commit(self) -> CryptoKeystoreResult<()> {
-        UniqueArc::into_inner(self).await.end(|conn| {
-            let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
-            stmt.execute([])?;
-            Ok(())
-        })
     }
 }
 
