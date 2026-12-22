@@ -11,7 +11,7 @@ use std::{
 };
 
 pub(crate) use core_crypto_keystore::{Database as CryptoKeystore, DatabaseKey};
-use core_crypto_keystore::{Database, Transaction, UniqueArc};
+use core_crypto_keystore::{Database, Transaction};
 pub(crate) use rstest::*;
 pub(crate) use rstest_reuse::{self, *};
 

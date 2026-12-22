@@ -4,13 +4,16 @@
 //! database's connection as they are issued, locking it only for that long. The keystore's [`Transaction`] wrapper can
 //! be shared across async tasks, which requires `Send` and `Sync`.
 
-use std::{ops::Deref, sync::Arc};
+use std::{
+    ops::Deref,
+    sync::{Arc, Weak},
+};
 
 use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
 use crate::{
-    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction, UniqueArc,
+    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction,
     transaction::{TransactionConnection, TransactionUse},
 };
 
@@ -40,7 +43,7 @@ impl Database {
     ///
     /// With the `cross-process-lock` feature enabled, this also waits on transactions running
     /// against the same database in other processes.
-    pub async fn new_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<UniqueArc<Transaction>> {
+    pub async fn new_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self.transaction_lock.acquire().await?;
         Transaction::new(lock_guard, self.clone()).await
     }
@@ -50,7 +53,7 @@ impl Database {
     /// If a transaction is currently in progress, this will produce a `TransactionInProgress` error.
     /// With the `cross-process-lock` feature enabled, a transaction in progress in another process
     /// counts too.
-    pub async fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<UniqueArc<Transaction>> {
+    pub async fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self
             .transaction_lock
             .try_acquire()?
@@ -153,16 +156,11 @@ impl Database {
             /// Someone else created this transaction and we keep its owner from committing it
             Borrowed(#[deref(forward)] TransactionUse),
             /// We created this transaction and need to commit it ourselves
-            Owned(#[deref(forward)] UniqueArc<Transaction>),
+            Owned(#[deref(forward)] Arc<Transaction>),
         }
 
-        // don't keep the lock alive, to prevent deadlocks
-        let weak = (*self.transaction.lock().await).clone();
-        // still waiting on `Option::async_map`, `Option::async_and_then`
-        let existing = match weak {
-            Some(weak) => weak.upgrade_without_type_erasure().await,
-            None => None,
-        };
+        // the lock is only held for this statement
+        let existing = self.transaction.lock().as_ref().and_then(Weak::upgrade);
         // a transaction which ended since then is as good as none
         let existing = existing.and_then(TransactionUse::new);
         let handle: TxHandle = match existing {
