@@ -108,7 +108,7 @@ export class CoreCrypto extends CoreCryptoFfiBase {
      * @returns the result of the callback will be returned from this call
      */
     async transaction<R>(
-        callback: (ctx: CoreCryptoContext) => Promise<R>,
+        callback: (ctx: CoreCryptoContext) => Promise<R> | R,
     ): Promise<R> {
         let result!: R;
         let error: CoreCryptoError | Error | null = null;
