@@ -40,7 +40,7 @@ impl UniqueArc<Transaction> {
         } = UniqueArc::into_inner(self).await;
 
         // clear the weak reference to this transaction
-        *database.transaction.lock().await = None;
+        *database.transaction.lock() = None;
 
         // locking here is guaranteed not to block because we consumed the unique arc; there are no other
         // live references to the data

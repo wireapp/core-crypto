@@ -96,7 +96,8 @@ impl Database {
     /// which is synchronous (for good reason, see field-level docs on `Transaction::conn`);
     /// holding that lock across an await point would wedge the database.
     pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
-        if let Some(weak) = self.transaction.lock().await.clone()
+        let transaction = self.transaction.lock().clone();
+        if let Some(weak) = transaction
             && let Some(wrapper) = weak.upgrade_without_type_erasure().await
         {
             Ok(TransactionConnection::shared(wrapper)?.into())
@@ -110,7 +111,7 @@ impl Database {
     /// This picks the connection the same way [`Self::conn`] does. Where that would wait for a lock, this fails with
     /// [`CryptoKeystoreError::Busy`] instead, for example while a transaction is being committed.
     pub(crate) fn try_conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
-        let transaction = self.transaction.try_lock().ok_or(CryptoKeystoreError::Busy)?.clone();
+        let transaction = self.transaction.lock().clone();
         if let Some(weak) = transaction
             && let Some(wrapper) = weak.upgrade_sync_without_type_erasure()
         {
@@ -157,8 +158,8 @@ impl Database {
             Owned(#[deref(forward)] UniqueArc<Transaction>),
         }
 
-        // don't keep the lock alive, to prevent deadlocks
-        let weak = (*self.transaction.lock().await).clone();
+        // the lock is only held for this statement
+        let weak = self.transaction.lock().clone();
         // still waiting on `Option::async_map`, `Option::async_and_then`
         let existing = match weak {
             Some(weak) => weak.upgrade_without_type_erasure().await,

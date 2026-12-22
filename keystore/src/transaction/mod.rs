@@ -117,7 +117,7 @@ impl Transaction {
         let weak = UniqueArc::downgrade(&transaction);
 
         {
-            let mut transaction_guard = transaction.database.transaction.lock().await;
+            let mut transaction_guard = transaction.database.transaction.lock();
             // this transaction guard may be `None` if the database is new or the previous transaction
             // was committed.
             // it may be `Some(_)` if the previous transaction was rolled back by means of dropping the

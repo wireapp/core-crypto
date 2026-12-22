@@ -59,7 +59,7 @@ pub struct Database {
     // mutexed to provide `Sync`
     pub(crate) filesystem: Mutex<Box<dyn Filesystem>>,
     #[debug(skip)]
-    pub(crate) transaction: Mutex<Option<UniqueWeak<Transaction>>>,
+    pub(crate) transaction: parking_lot::Mutex<Option<UniqueWeak<Transaction>>>,
     // ensures at most one transaction is in flight against this database at a time
     transaction_lock: TransactionLock,
     // `PRAGMA data_version` as of the start of the last transaction, if there was one.
