@@ -8,15 +8,12 @@ mod savepoint;
 
 use std::sync::Arc;
 
-use async_lock::MutexGuardArc;
 use parking_lot::Mutex;
 use rusqlite::Connection;
 
 pub use self::mls::{MlsReadConnection, MlsStorage};
 pub(crate) use self::{conn::TransactionConnection, mls::MigrationStorage};
 use crate::{CryptoKeystoreResult, Database, UniqueArc, connection::TransactionGuard, entities::InboxMessage};
-
-const GUARD_EXPECTATION: &str = "connection guard is present for the lifetime of the transaction wrapper";
 
 /// This is a guard over an in-flight transaction.
 ///
@@ -32,35 +29,15 @@ const GUARD_EXPECTATION: &str = "connection guard is present for the lifetime of
 /// Alternately, wrap the entire thing in an `Arc<Mutex<Option<UniqueArc<Self>>>>` or similar.
 /// Just be aware that you'll need to take the unique arc out in order to commit.
 pub struct Transaction {
-    /// The lock guard is never used directly, but is held to ensure that only one transaction
-    /// is ever live simultaneously. Sqlite already gives us that protection, but we can `.await`
-    /// the transaction guard instead of just catching the error if we try to double-up.
+    /// Ensures that only one transaction is ever live simultaneously. Sqlite already gives us that
+    /// protection, but we can `.await` this guard instead of just catching the error if we try to double-up.
     _lock_guard: TransactionGuard,
-    /// The database reference is kept only to invalidate the weak pointer when this transaction
-    /// is either committed or rolled back.
+    /// The database whose connection this transaction runs on.
     ///
-    /// **IMPORTANT**: do not attempt to take `self.database.conn().await`. THIS WILL DEADLOCK.
-    /// Use `self.conn` instead.
-    ///
-    /// We have to hold a separate long-lived lock to the database's internal connection because
-    /// the mutex guarding it is async, but we depend on non-async `Drop` behavior.
+    /// The connection is locked separately for each operation. The compiler ensures we don't hold its
+    /// guard over an await point, which would deadlock everything; `lock_guard` is what keeps other
+    /// transactions out in between.
     database: Arc<Database>,
-    /// Guard over the actual database connection. We have to hold this for the entire lifetime
-    /// of this transaction. That's a bit selfish on one hand, because it opens the door to
-    /// potential deadlocks if we write things wrong. On the other hand it is required because
-    /// our `Drop` impl would otherwise need to asynchronously lock the database to get the connection,
-    /// and async `Drop` is not yet a thing.
-    ///
-    /// The `Option` ensures we can safely invalidate this transaction after commit and rollback.
-    /// Can't mess with the database after either of those!
-    ///
-    /// The synchronous Mutex here does a few things:
-    ///
-    /// - turns `Connection: Send + !Sync` -> `Transaction: Send + Sync`
-    /// - by using the synchronous version, the compiler ensures we don't hold a guard over an await point, which would
-    ///   deadlock everything
-    /// - ensures that no two threads race on `conn.prepare` / `prepare_cached`
-    conn: Arc<parking_lot::Mutex<Option<MutexGuardArc<rusqlite::Connection>>>>,
     /// Whether the database detected external modifications to the connection when this transaction
     /// was created.
     ///
@@ -86,9 +63,8 @@ impl Transaction {
         lock_guard: TransactionGuard,
         database: Arc<Database>,
     ) -> CryptoKeystoreResult<UniqueArc<Self>> {
-        let conn = database.raw_conn().await;
-
         let inbox_message_max_arrival_sequence = {
+            let conn = database.conn.lock();
             // initialize the DB-level transaction before doing any construction work on the type-level
             // transaction; failure here invalidates everything to follow. We don't need to worry about
             // concurrency; we already hold the lock guard.
@@ -101,23 +77,21 @@ impl Transaction {
         let mut transaction = Self {
             _lock_guard: lock_guard,
             database,
-            conn: Arc::new(parking_lot::Mutex::new(Some(conn))),
             externally_modified: false,
             inbox_message_max_arrival_sequence: Default::default(),
         };
         // we have to set these after initialization so that a sqlite failure causes a rollback
         transaction.inbox_message_max_arrival_sequence = inbox_message_max_arrival_sequence?.into();
         transaction.externally_modified = {
-            let conn = transaction.conn.as_ref().lock();
-            let conn = conn.as_ref().expect("mutex was just initialized with Some");
-            transaction.database.update_data_version(conn)?
+            let conn = transaction.conn()?;
+            transaction.database.update_data_version(&conn)?
         };
         let transaction = UniqueArc::from(transaction);
 
         let weak = UniqueArc::downgrade(&transaction);
 
         {
-            let mut transaction_guard = transaction.database.transaction.lock().await;
+            let mut transaction_guard = transaction.database.transaction.lock();
             // this transaction guard may be `None` if the database is new or the previous transaction
             // was committed.
             // it may be `Some(_)` if the previous transaction was rolled back by means of dropping the

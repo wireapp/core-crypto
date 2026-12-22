@@ -56,7 +56,7 @@ async fn a_read_connection_rejects_writes() {
 #[macro_rules_attribute::apply(smol_macros::test)]
 async fn read_only_storage_fails_instead_of_waiting_for_a_held_lock() {
     let database = database(true).await;
-    let _held = database.raw_conn().await;
+    let _held = database.conn.lock();
     let storage = MlsStorage::read_only(&database);
     let result = storage.tree::<_, Bytes>(&GroupId::from_slice(GROUP_ID));
     assert!(matches!(result, Err(CryptoKeystoreError::Busy)));

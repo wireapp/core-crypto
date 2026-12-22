@@ -1,14 +1,11 @@
 use std::ops::Deref;
 
-use async_lock::MutexGuardArc;
-use parking_lot::{ArcMutexGuard, RawMutex};
+use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
-use super::{GUARD_EXPECTATION, Transaction};
+use super::Transaction;
 use crate::{CryptoKeystoreError, CryptoKeystoreResult, unique_arc::ArcWithReadGuard};
 
-/// The type of the guard we end up holding over the connection.
-type InternalGuard = ArcMutexGuard<RawMutex, Option<MutexGuardArc<rusqlite::Connection>>>;
 /// Keeps the wrapper alive for as long as this guard exists.
 ///
 /// - `None` when the caller already holds a [`&Transaction`][Transaction], where borrowck provides the same guarantee.
@@ -25,32 +22,16 @@ type Keepalive = Option<ArcWithReadGuard<Transaction>>;
 /// released before `_keepalive`. Were `_keepalive` to drop first it could drop the wrapper's
 /// last strong reference, and [`Transaction::drop`] would then block trying to lock a
 /// mutex we still hold.
-pub struct TransactionConnection {
-    guard: InternalGuard,
+pub struct TransactionConnection<'a> {
+    guard: MutexGuard<'a, Connection>,
     _keepalive: Keepalive,
 }
 
-impl TransactionConnection {
-    /// Construct this transaction connection, checking that the transaction is in fact still alive.
-    fn new(guard: InternalGuard, keepalive: Keepalive) -> CryptoKeystoreResult<Self> {
-        let connection = Self {
-            guard,
-            _keepalive: keepalive,
-        };
-        // Construct first so field order also releases locks before the keepalive
-        // on the error path.
-        if !Transaction::is_active(&connection) {
-            return Err(CryptoKeystoreError::UnexpectedRollback);
-        }
-        Ok(connection)
-    }
-}
-
-impl Deref for TransactionConnection {
+impl Deref for TransactionConnection<'_> {
     type Target = Connection;
 
     fn deref(&self) -> &Connection {
-        self.guard.as_ref().expect(GUARD_EXPECTATION)
+        &self.guard
     }
 }
 
@@ -58,8 +39,12 @@ impl Transaction {
     /// Guard over this transaction's connection.
     ///
     /// Errors if SQLite has already rolled this transaction back under us.
-    pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection> {
-        TransactionConnection::new(self.conn.lock_arc(), None)
+    pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection<'_>> {
+        let guard = self.database.conn.lock();
+        if !Self::is_active(&guard) {
+            return Err(CryptoKeystoreError::UnexpectedRollback);
+        }
+        Ok(TransactionConnection { guard })
     }
 }
 

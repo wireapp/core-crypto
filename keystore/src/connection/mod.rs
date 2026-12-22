@@ -17,7 +17,7 @@ mod transaction_lock;
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, MutexGuardArc};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 #[cfg(feature = "log-queries")]
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
@@ -54,6 +54,9 @@ pub struct Database {
     // which is gone by the time `take` runs. For now I don't believe it's
     // worth the effort of making a `UniqueArc` work here, but if this proves
     // to be a problem, we might make that effort in the future.
+    //
+    // Only locked for one synchronous operation at a time, never for the life of a transaction:
+    // `transaction_lock` is what keeps transactions apart.
     conn: Arc<Mutex<Connection>>,
     // handler with which to delete the database;
     // mutexed to provide `Sync`
@@ -64,7 +67,7 @@ pub struct Database {
     transaction_lock: TransactionLock,
     // `PRAGMA data_version` as of the start of the last transaction, if there was one.
     // Only `update_data_version` uses it, while the transaction holds the connection.
-    last_data_version: parking_lot::Mutex<Option<i64>>,
+    last_data_version: Mutex<Option<i64>>,
 }
 
 impl Database {
@@ -202,9 +205,9 @@ impl Database {
 
     /// Wait for any running transaction to finish, then change the encryption key for this database.
     pub async fn update_key(&self, new_key: &DatabaseKey) -> CryptoKeystoreResult<()> {
+        // a transaction doesn't keep the connection locked between operations, so locking that isn't enough
         let _transaction_guard = self.transaction_lock.acquire().await?;
-        let mut guard = self.conn.lock().await;
-        encryption::rekey(&mut guard, new_key)
+        encryption::rekey(&mut self.conn.lock(), new_key)
     }
 
     /// Wait for any running transaction to finish, then take the connection out of this database,
@@ -257,15 +260,6 @@ impl Database {
         Ok(())
     }
 
-    /// Get a reference to this database's connection without checking if a transaction is in flight.
-    ///
-    /// **CAUTION**: this will block until the in-flight transaction completes, if one exists.
-    ///
-    /// Most users should prefer [`Self::conn`].
-    pub(crate) async fn raw_conn(&self) -> MutexGuardArc<Connection> {
-        self.conn.lock_arc().await
-    }
-
     /// Get the value of SQLite's `PRAGMA data_version` and compute `externally_modified` from it.
     ///
     /// Returns `true` when the database knows that an external connection changed database state
@@ -287,8 +281,8 @@ impl Database {
     ///
     /// Returns None if the database is in-memory.
     pub async fn location(&self) -> Option<String> {
-        self.conn()
-            .await
+        self.conn
+            .lock()
             .path()
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
@@ -301,6 +295,8 @@ mod tests {
 
     use crate::{Database, DatabaseKey, entities::ConsumerData, traits::EntityDatabaseMutation as _};
 
+    /// A transaction doesn't keep the connection locked between its operations, so changing the key has to
+    /// wait for the transaction itself.
     #[macro_rules_attribute::apply(smol_macros::test)]
     async fn update_key_waits_for_the_transaction_in_flight() {
         let dir = tempfile::tempdir().unwrap();
