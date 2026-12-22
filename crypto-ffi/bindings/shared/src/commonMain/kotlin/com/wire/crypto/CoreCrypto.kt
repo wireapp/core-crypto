@@ -119,7 +119,7 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
      * This function should be called 0 or 1 times in the lifetime of CoreCrypto,
      * regardless of the number of transactions.
      */
-    suspend fun registerEpochObserver(scope: CoroutineScope, epochObserver: EpochObserver) {
+    fun registerEpochObserver(scope: CoroutineScope, epochObserver: EpochObserver) {
         // we want to wrap the observer here to provide async indirection, so that no matter what
         // the observer that makes its way to the Rust side of things doesn't end up blocking
         val observerIndirector = object : EpochObserver {
@@ -136,7 +136,7 @@ class CoreCrypto(private val cc: CoreCryptoFfi) : CoreCryptoFfiInterface by cc {
      * This function should be called 0 or 1 times in the lifetime of CoreCrypto,
      * regardless of the number of transactions.
      */
-    suspend fun registerHistoryObserver(scope: CoroutineScope, historyObserver: HistoryObserver) {
+    fun registerHistoryObserver(scope: CoroutineScope, historyObserver: HistoryObserver) {
         // we want to wrap the observer here to provide async indirection, so that no matter what
         // the observer that makes its way to the Rust side of things doesn't end up blocking
         val observerIndirector = object : HistoryObserver {

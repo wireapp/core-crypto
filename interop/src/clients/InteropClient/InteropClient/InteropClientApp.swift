@@ -138,11 +138,11 @@ struct InteropClientApp: App {
             let clientId = try ClientId(
                 userId: Uuid(uuid: userId), deviceId: DeviceId(id: deviceId), domain: "wire.com")
             try await self.coreCrypto?.transaction({ context in
-                try await context.mlsInit(
+                try context.mlsInit(
                     clientId: clientId,
                     transport: TransportProvider()
                 )
-                _ = try await context.addCredential(
+                _ = try context.addCredential(
                     credential: Credential.basic(cipherSuite: cipherSuite, clientId: clientId))
             })
 
@@ -154,7 +154,7 @@ struct InteropClientApp: App {
             let clientId = try await coreCrypto.findCredentials(credentialType: .basic).first!
                 .clientId()
             try await coreCrypto.transaction { context in
-                _ = try await context.addCredential(
+                _ = try context.addCredential(
                     credential: Credential.basic(cipherSuite: cipherSuite, clientId: clientId))
             }
 

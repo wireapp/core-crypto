@@ -79,7 +79,7 @@ impl CoreCryptoFfi {
     ///
     /// This function should be called 0 or 1 times in a session's lifetime. If called
     /// when a history observer already exists, this will return an error.
-    pub async fn register_history_observer(&self, history_observer: Arc<dyn HistoryObserver>) -> CoreCryptoResult<()> {
+    pub fn register_history_observer(&self, history_observer: Arc<dyn HistoryObserver>) -> CoreCryptoResult<()> {
         let shim = Arc::new(ObserverShim(history_observer));
         self.inner
             .mls_session()?

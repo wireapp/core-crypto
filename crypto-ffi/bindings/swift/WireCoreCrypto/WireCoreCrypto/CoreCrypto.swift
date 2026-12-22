@@ -79,17 +79,17 @@ public final class CoreCrypto: CoreCryptoProtocol, @unchecked Sendable {
         return await transactionExecutor.result!
     }
 
-    public func registerEpochObserver(epochObserver: EpochObserver) async throws {
+    public func registerEpochObserver(epochObserver: EpochObserver) throws {
         // we want to wrap the observer here to provide async indirection, so that no matter what
         // the observer that makes its way to the Rust side of things doesn't end up blocking
-        try await coreCryptoFfi.registerEpochObserver(
+        try coreCryptoFfi.registerEpochObserver(
             epochObserver: EpochObserverIndirector(epochObserver))
     }
 
-    public func registerHistoryObserver(historyObserver: HistoryObserver) async throws {
+    public func registerHistoryObserver(historyObserver: HistoryObserver) throws {
         // we want to wrap the observer here to provide async indirection, so that no matter what
         // the observer that makes its way to the Rust side of things doesn't end up blocking
-        try await coreCryptoFfi.registerHistoryObserver(
+        try coreCryptoFfi.registerHistoryObserver(
             historyObserver: HistoryObserverIndirector(historyObserver))
     }
 
