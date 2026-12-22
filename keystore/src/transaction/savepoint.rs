@@ -16,31 +16,45 @@ impl Transaction {
         map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
         outcome_check: impl FnOnce(&Result<T, E>) -> bool,
     ) -> Result<T, E> {
-        // note that in this function we don't bother caching the sql statements; they're kind of
-        // ad-hoc given the variable savepoint name, so we'd expect mostly cache misses anyway
-
-        // We'll need to release this guard and its locks so the interior operation can acquire them
-        {
-            let conn = self
-                .conn()
-                .map_err(map_err("getting sql connection to create savepoint"))?;
-            let mut stmt = conn
-                .prepare(&format!("SAVEPOINT {savepoint_name}"))
-                .map_err(Into::into)
-                .map_err(map_err("preparing statement to create savepoint"))?;
-            stmt.execute([])
-                .map_err(Into::into)
-                .map_err(map_err("creating savepoint"))?;
-        }
-
+        self.begin_savepoint(savepoint_name, &map_err)?;
         let outcome = operation().await;
+        self.end_savepoint(savepoint_name, outcome_check(&outcome), &map_err)?;
+        outcome
+    }
 
-        // time to finalize the savepoint one way or the other
+    // note that in these functions we don't bother caching the sql statements; they're kind of
+    // ad-hoc given the variable savepoint name, so we'd expect mostly cache misses anyway
+
+    fn begin_savepoint<E>(
+        &self,
+        savepoint_name: &str,
+        map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
+    ) -> Result<(), E> {
+        let conn = self
+            .conn()
+            .map_err(map_err("getting sql connection to create savepoint"))?;
+        let mut stmt = conn
+            .prepare(&format!("SAVEPOINT {savepoint_name}"))
+            .map_err(Into::into)
+            .map_err(map_err("preparing statement to create savepoint"))?;
+        stmt.execute([])
+            .map_err(Into::into)
+            .map_err(map_err("creating savepoint"))?;
+        Ok(())
+    }
+
+    /// Commit the savepoint if `keep` is set, otherwise roll it back.
+    fn end_savepoint<E>(
+        &self,
+        savepoint_name: &str,
+        keep: bool,
+        map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
+    ) -> Result<(), E> {
         let conn = self
             .conn()
             .map_err(map_err("getting sql connection to finalize savepoint"))?;
 
-        if outcome_check(&outcome) {
+        if keep {
             let mut stmt = conn
                 .prepare(&format!("RELEASE SAVEPOINT {savepoint_name}"))
                 .map_err(Into::into)
@@ -67,7 +81,7 @@ impl Transaction {
                 .map_err(map_err("releasing savepoint after rollback"))?;
         }
 
-        outcome
+        Ok(())
     }
 
     /// Do an operation within the context of a savepoint.
