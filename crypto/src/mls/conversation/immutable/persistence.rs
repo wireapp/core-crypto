@@ -71,7 +71,11 @@ impl Conversation {
         let Some(group) = group else {
             return Ok(None);
         };
-        let connection = session.database().mls_read_connection().await;
+        let connection = session
+            .database()
+            .mls_read_connection()
+            .await
+            .map_err(KeystoreError::wrap("getting a connection to read the group"))?;
         let conversation = Self::from_persisted(session, &connection.storage(), &group)?;
         Ok(Some(conversation))
     }
@@ -117,7 +121,11 @@ impl Conversation {
             .load_all::<PersistedMlsGroup>()
             .await
             .map_err(KeystoreError::wrap("finding all persisted mls groups"))?;
-        let connection = session.database().mls_read_connection().await;
+        let connection = session
+            .database()
+            .mls_read_connection()
+            .await
+            .map_err(KeystoreError::wrap("getting a connection to read the group"))?;
         let storage = connection.storage();
         groups
             .into_iter()

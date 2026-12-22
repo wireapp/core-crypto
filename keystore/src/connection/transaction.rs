@@ -94,14 +94,14 @@ impl Database {
     /// The returned type is deliberately `!Send` because there is an inner lock
     /// which is synchronous (for good reason, see field-level docs on `Transaction::conn`);
     /// holding that lock across an await point would wedge the database.
-    pub(crate) async fn conn<'a>(&'a self) -> ConnectionGuard<'a> {
+    pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
         if let Some(weak) = self.transaction.lock().await.clone()
             && let Some(wrapper) = weak.upgrade_without_type_erasure().await
             && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
         {
-            ConnectionGuard::from(transaction_connection)
+            Ok(transaction_connection.into())
         } else {
-            self.conn.lock().await.into()
+            Ok(self.conn.lock().await.into())
         }
     }
 

@@ -289,6 +289,7 @@ impl Database {
     pub async fn location(&self) -> Option<String> {
         self.conn()
             .await
+            .ok()?
             .path()
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)

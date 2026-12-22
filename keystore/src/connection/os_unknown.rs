@@ -157,6 +157,7 @@ mod tests {
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE cleanup_probe(value INTEGER); INSERT INTO cleanup_probe VALUES (1);")
             .unwrap();
         let tx = db.new_transaction().await.unwrap();
@@ -172,6 +173,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .query_row("SELECT value FROM cleanup_probe", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             1
@@ -179,6 +181,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
                 .unwrap(),
             "wal"
@@ -194,12 +197,14 @@ mod tests {
         let db = Database::open(&name, &old_key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE rekey_probe(value INTEGER); INSERT INTO rekey_probe VALUES (7)")
             .unwrap();
         db.update_key(&new_key).await.unwrap();
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
                 .unwrap(),
             "wal"
@@ -210,6 +215,7 @@ mod tests {
         assert_eq!(
             db.conn()
                 .await
+                .unwrap()
                 .query_row("SELECT value FROM rekey_probe", [], |row| row.get::<_, i64>(0))
                 .unwrap(),
             7
@@ -223,6 +229,7 @@ mod tests {
         let db = Database::open(&name, &DatabaseKey::generate()).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute_batch("CREATE TABLE rollback_probe(value INTEGER)")
             .unwrap();
         let tx = db.new_transaction().await.unwrap();

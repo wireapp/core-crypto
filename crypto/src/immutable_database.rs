@@ -20,7 +20,7 @@ impl ImmutableDatabase {
     /// Wait for a connection to read openmls's storage through.
     ///
     /// It holds a lock on the database until it is dropped, so don't hold it across an `await`.
-    pub(crate) async fn mls_read_connection(&self) -> MlsReadConnection<'_> {
+    pub(crate) async fn mls_read_connection(&self) -> CryptoKeystoreResult<MlsReadConnection<'_>> {
         self.0.mls_read_connection().await
     }
 }
