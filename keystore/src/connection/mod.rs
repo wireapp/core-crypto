@@ -45,19 +45,11 @@ fn log_query(event: TraceEvent) {
 // etc) as required for their desired semantics.
 #[derive(derive_more::Debug)]
 pub struct Database {
-    // internal connection; mutexed in order to ensure unique access
-    // and provide `Sync`. `Arc` allows us to hand out lifetime-free
-    // lock guards to the connection.
-    //
-    // Note: it is important for the correctness of `Self::take` that
-    // nobody ever actually clones this `Arc`, other than through a lock guard
-    // which is gone by the time `take` runs. For now I don't believe it's
-    // worth the effort of making a `UniqueArc` work here, but if this proves
-    // to be a problem, we might make that effort in the future.
+    // internal connection; mutexed in order to ensure unique access and provide `Sync`.
     //
     // Only locked for one synchronous operation at a time, never for the life of a transaction:
     // `transaction_lock` is what keeps transactions apart.
-    pub(crate) conn: Arc<Mutex<Connection>>,
+    pub(crate) conn: Mutex<Connection>,
     // handler with which to delete the database;
     // mutexed to provide `Sync`
     pub(crate) filesystem: Mutex<Box<dyn Filesystem>>,
@@ -147,7 +139,7 @@ impl Database {
 
         crate::migrations::run_migrations(&mut conn, migration_target)?;
 
-        let conn = Arc::new(Mutex::new(conn));
+        let conn = Mutex::new(conn);
 
         Ok(Self {
             conn,
@@ -216,13 +208,8 @@ impl Database {
     /// The returned guard keeps other processes out for as long as the caller holds it, so that
     /// teardown is not interleaved with somebody else's transaction.
     async fn take(self) -> CryptoKeystoreResult<(Connection, Box<dyn Filesystem>, TransactionGuard)> {
-        // Nobody ever clones `self.conn`; the Arc is only so we can have a lifetime-free guard over
-        // the interior mutex, so the strong count here is 1.
-        let conn = Arc::into_inner(self.conn)
-            .expect("nobody holds a guard over self.conn")
-            .into_inner();
         let guard = self.transaction_lock.acquire().await?;
-        Ok((conn, self.filesystem.into_inner(), guard))
+        Ok((self.conn.into_inner(), self.filesystem.into_inner(), guard))
     }
 
     // Close this database connection
