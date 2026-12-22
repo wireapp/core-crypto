@@ -104,36 +104,27 @@ impl CoreCryptoContext {
         let transport = callback_shim(transport, self.cancellation_slot.clone());
         #[cfg(not(feature = "cancellable-transactions"))]
         let transport = callback_shim(transport);
-        self.inner
-            .mls_init(client_id.as_ref().as_ref().to_owned(), transport)
-            .await?;
+        self.inner.mls_init(client_id.as_ref().as_ref().to_owned(), transport)?;
         Ok(())
     }
 
     /// Returns the current MLS epoch of the given conversation.
     pub async fn conversation_epoch(&self, conversation_id: &ConversationId) -> CoreCryptoResult<u64> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
-        Ok(conversation.epoch().await)
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
+        Ok(conversation.epoch())
     }
 
     /// Returns the cipher suite in use for the given conversation.
     pub async fn conversation_cipher_suite(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CipherSuite> {
-        let cs = self
-            .inner
-            .conversation(conversation_id.as_ref())
-            .await?
-            .cipher_suite()
-            .await;
+        let cs = self.inner.conversation(conversation_id.as_ref())?.cipher_suite();
         Ok(CipherSuite::from(cs))
     }
 
     /// Get the credential ref for the given conversation.
     pub async fn conversation_credential(&self, conversation_id: &ConversationId) -> CoreCryptoResult<CredentialRef> {
         self.inner
-            .conversation(conversation_id.as_ref())
-            .await?
+            .conversation(conversation_id.as_ref())?
             .credential_ref()
-            .await
             .map(Into::into)
             .map_err(Into::into)
     }
@@ -145,8 +136,7 @@ impl CoreCryptoContext {
         credential_ref: Arc<CredentialRef>,
     ) -> CoreCryptoResult<()> {
         self.inner
-            .conversation(conversation_id.as_ref())
-            .await?
+            .conversation(conversation_id.as_ref())?
             .set_credential_by_ref(&credential_ref.0)
             .await
             .map_err(Into::into)
@@ -156,16 +146,14 @@ impl CoreCryptoContext {
     pub async fn conversation_exists(&self, conversation_id: &ConversationId) -> CoreCryptoResult<bool> {
         self.inner
             .conversation_exists(conversation_id.as_ref(), Some(PendingStatus::Operational))
-            .await
             .map_err(Into::into)
     }
 
     /// Returns the client ids of all members of the given conversation.
     pub async fn get_client_ids(&self, conversation_id: &ConversationId) -> CoreCryptoResult<Vec<Arc<ClientId>>> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
         let client_ids = conversation
-            .get_client_ids()
-            .await?
+            .get_client_ids()?
             .into_iter()
             .map(Into::into)
             .map(Arc::new)
@@ -183,22 +171,17 @@ impl CoreCryptoContext {
         conversation_id: &ConversationId,
         key_length: u32,
     ) -> CoreCryptoResult<SecretKey> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .export_secret_key(key_length as usize)
-            .await
             .map(Into::into)
             .map_err(Into::into)
     }
 
     /// Returns the serialized public key of the external sender for the given conversation.
     pub async fn get_external_sender(&self, conversation_id: &ConversationId) -> CoreCryptoResult<ExternalSender> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
-        conversation
-            .get_external_sender()
-            .await
-            .map(Into::into)
-            .map_err(Into::into)
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
+        conversation.get_external_sender().map(Into::into).map_err(Into::into)
     }
 
     /// Creates a new MLS group with the given conversation ID, using the specified credential.
@@ -218,8 +201,7 @@ impl CoreCryptoContext {
         };
 
         self.inner
-            .new_conversation(conversation_id.as_ref(), &credential_ref.0, lower_cfg)
-            .await?;
+            .new_conversation(conversation_id.as_ref(), &credential_ref.0, lower_cfg)?;
         Ok(())
     }
 
@@ -233,8 +215,7 @@ impl CoreCryptoContext {
     pub async fn process_welcome_message(&self, welcome_message: Arc<Welcome>) -> CoreCryptoResult<ConversationId> {
         let result = self
             .inner
-            .process_welcome_message(Arc::unwrap_or_clone(welcome_message).0)
-            .await?
+            .process_welcome_message(Arc::unwrap_or_clone(welcome_message).0)?
             .into();
         Ok(result)
     }
@@ -251,7 +232,7 @@ impl CoreCryptoContext {
             .map(Into::into)
             .collect();
 
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.add_members(keypackages).await.map_err(Into::into)
     }
 
@@ -262,19 +243,19 @@ impl CoreCryptoContext {
         clients: Vec<Arc<ClientId>>,
     ) -> CoreCryptoResult<()> {
         let clients: Vec<&core_crypto::ClientIdRef> = clients.iter().map(|c| c.as_ref().as_ref()).collect();
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.remove_members(&clients).await.map_err(Into::into)
     }
 
     /// Updates this client's key material in the conversation by sending an update commit.
     pub async fn update_keying_material(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.update_key_material().await.map_err(Into::into)
     }
 
     /// Commits all pending proposals in the conversation, sending the resulting commit via the transport.
     pub async fn commit_pending_proposals(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.commit_pending_proposals().await.map_err(Into::into)
     }
 
@@ -293,7 +274,7 @@ impl CoreCryptoContext {
         new_conversation_id: &ConversationId,
         cipher_suite: CipherSuite,
     ) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .reinit(new_conversation_id.0.clone(), cipher_suite.into())
             .await
@@ -321,7 +302,7 @@ impl CoreCryptoContext {
             .map(Into::into)
             .collect();
 
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         let new_conversation_id = conversation.complete_reinit(&credential_ref.0, key_packages).await?;
         Ok(new_conversation_id.into())
     }
@@ -330,9 +311,8 @@ impl CoreCryptoContext {
     pub async fn wipe_conversation(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
         let mut conversation = self
             .inner
-            .conversation_regardless_of_pending_status(conversation_id.as_ref())
-            .await?;
-        conversation.wipe().await.map_err(Into::into)
+            .conversation_regardless_of_pending_status(conversation_id.as_ref())?;
+        conversation.wipe().map_err(Into::into)
     }
 
     /// Decrypts an MLS message received in the given conversation.
@@ -386,7 +366,6 @@ impl CoreCryptoContext {
     ) -> CoreCryptoResult<Vec<DecryptionOutcome>> {
         self.inner
             .decrypt_message(conversation_id.as_ref(), &payload)
-            .await
             .map(|messages| messages.into_iter().map(Into::into).collect())
             .map_err(Into::into)
     }
@@ -397,8 +376,8 @@ impl CoreCryptoContext {
         conversation_id: &ConversationId,
         message: Vec<u8>,
     ) -> CoreCryptoResult<Vec<u8>> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
-        conversation.encrypt_message(message).await.map_err(Into::into)
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
+        conversation.encrypt_message(message).map_err(Into::into)
     }
 
     /// Encrypts a transient plaintext message for all members of the given conversation.
@@ -410,8 +389,8 @@ impl CoreCryptoContext {
         conversation_id: &ConversationId,
         message: Vec<u8>,
     ) -> CoreCryptoResult<Vec<u8>> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
-        conversation.encrypt_transient(message).await.map_err(Into::into)
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
+        conversation.encrypt_transient(message).map_err(Into::into)
     }
 
     /// Encrypts a plaintext message for one member of the given conversation.
@@ -425,10 +404,9 @@ impl CoreCryptoContext {
         policy: TargetedMessagePolicy,
         message: Vec<u8>,
     ) -> CoreCryptoResult<Vec<u8>> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .encrypt_targeted(recipient.as_ref().as_ref(), policy.into(), message)
-            .await
             .map_err(Into::into)
     }
 
@@ -447,27 +425,27 @@ impl CoreCryptoContext {
 
     /// Enables history sharing for the given conversation.
     pub async fn enable_history_sharing(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.enable_history_sharing().await.map_err(Into::into)
     }
 
     /// Disables history sharing for the given conversation.
     pub async fn disable_history_sharing(&self, conversation_id: &ConversationId) -> CoreCryptoResult<()> {
-        let mut conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let mut conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation.disable_history_sharing().await.map_err(Into::into)
     }
 
     /// Adds a `Credential` to this client.
     pub async fn add_credential(&self, credential: Arc<Credential>) -> CoreCryptoResult<CredentialRef> {
         let credential = std::sync::Arc::unwrap_or_clone(credential);
-        let credential_ref = self.inner.add_credential(credential.0).await?;
+        let credential_ref = self.inner.add_credential(credential.0)?;
         Ok(credential_ref.into())
     }
 
     /// Removes a `Credential` from this client.
     pub async fn remove_credential(&self, credential_ref: &Arc<CredentialRef>) -> CoreCryptoResult<()> {
         let credential_ref = credential_ref.as_ref();
-        self.inner.remove_credential(&credential_ref.0).await?;
+        self.inner.remove_credential(&credential_ref.0)?;
         Ok(())
     }
 
@@ -494,7 +472,6 @@ impl CoreCryptoContext {
         let credential_ref = &credential_ref.0;
         self.inner
             .generate_key_package(credential_ref, lifetime)
-            .await
             .map(KeyPackage::coerce_arc)
             .map_err(Into::into)
     }
@@ -503,7 +480,6 @@ impl CoreCryptoContext {
     pub async fn get_key_packages(&self) -> CoreCryptoResult<Vec<Arc<KeyPackageRef>>> {
         self.inner
             .get_key_package_refs()
-            .await
             .map(|kp_refs| kp_refs.into_iter().map(KeyPackageRef::coerce_arc).collect())
             .map_err(Into::into)
     }
@@ -563,9 +539,9 @@ mod tests {
                 device_id,
                 "example.com",
             );
-            tx.mls_init(id.clone(), transport).await.unwrap();
+            tx.mls_init(id.clone(), transport).unwrap();
             let credential = core_crypto::Credential::basic(Default::default(), id).unwrap();
-            let credential = tx.add_credential(credential).await.unwrap();
+            let credential = tx.add_credential(credential).unwrap();
             (client, tx, credential)
         };
 
@@ -574,11 +550,9 @@ mod tests {
         let (_, alice, alice_credential) = new_client(1, transport.clone()).await;
         alice
             .new_conversation(id.as_ref(), &alice_credential, Default::default())
-            .await
             .unwrap();
         alice
             .conversation(id.as_ref())
-            .await
             .unwrap()
             .update_key_material()
             .await
@@ -593,7 +567,6 @@ mod tests {
             .unwrap_err();
         assert!(
             tx.conversation_exists(id.as_ref(), Some(PendingStatus::Pending))
-                .await
                 .unwrap()
         );
 
@@ -606,6 +579,6 @@ mod tests {
         context.finish().await.unwrap();
 
         let tx = bob.new_transaction().await.unwrap();
-        assert!(!tx.conversation_exists(id.as_ref(), None).await.unwrap());
+        assert!(!tx.conversation_exists(id.as_ref(), None).unwrap());
     }
 }

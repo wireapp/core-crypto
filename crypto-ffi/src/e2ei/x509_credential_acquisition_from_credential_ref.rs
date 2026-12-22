@@ -41,7 +41,6 @@ impl X509CredentialAcquisition {
         let credential = credential_ref
             .0
             .load(&*database)
-            .await
             .map_err(RecursiveError::context("loading credential from ref"))?;
 
         let key_bytes = credential.signature_key_bytes();

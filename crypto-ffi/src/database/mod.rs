@@ -60,7 +60,7 @@ impl Database {
     ///
     /// Returns null if the database is in-memory.
     pub async fn get_location(&self) -> Option<String> {
-        self.location().await
+        self.location()
     }
 
     /// Updates the key of the database.

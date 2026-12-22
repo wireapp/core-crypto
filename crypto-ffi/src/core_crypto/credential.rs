@@ -12,14 +12,12 @@ impl CoreCryptoFfi {
         credential_ref
             .0
             .public_key(&self.inner.database())
-            .await
             .map_err(CoreCryptoError::generic())
     }
 
     /// Get all credentials from this client.
     pub async fn get_credentials(&self) -> CoreCryptoResult<Vec<Arc<CredentialRef>>> {
         CryptoCredentialRef::get_all(&self.inner.database())
-            .await
             .map(|credentials| credentials.into_iter().map(CredentialRef::from).map(Arc::new).collect())
             .map_err(CoreCryptoError::generic())
     }
@@ -105,7 +103,6 @@ impl CoreCryptoFfi {
         };
 
         CryptoCredentialRef::find(&self.inner.database(), find_filters)
-            .await
             .map(|credentials| credentials.into_iter().map(CredentialRef::from).map(Arc::new).collect())
             .map_err(CoreCryptoError::generic())
     }
@@ -119,7 +116,6 @@ impl CoreCryptoFfi {
         let credential = credential_ref
             .0
             .load(&self.inner.database())
-            .await
             .map_err(CoreCryptoError::generic())?;
         Ok(credential.export_pem())
     }
