@@ -98,7 +98,6 @@ where
         let func = self
             .func
             .lock()
-            .await
             .take()
             .expect("inner function must only be called once");
         let return_value = func(context).await?;

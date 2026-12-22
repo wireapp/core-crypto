@@ -153,13 +153,9 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
 
     let transaction = cc.new_transaction().await?;
     let success_provider = Arc::new(MlsTransportSuccessProvider::default());
-    transaction
-        .mls_init(main_client_id.clone(), success_provider.clone())
-        .await?;
-    let credential_ref = transaction.add_credential(credential).await?;
-    transaction
-        .new_conversation(&conversation_id, &credential_ref, config)
-        .await?;
+    transaction.mls_init(main_client_id.clone(), success_provider.clone())?;
+    let credential_ref = transaction.add_credential(credential)?;
+    transaction.new_conversation(&conversation_id, &credential_ref, config)?;
 
     spinner.success("[MLS] Step 0: Initializing clients [OK]");
 
@@ -178,8 +174,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     let spinner = util::RunningProcess::new("[MLS] Step 2: Adding clients to conversation...", true);
 
     transaction
-        .conversation(&conversation_id)
-        .await?
+        .conversation(&conversation_id)?
         .add_members(key_packages)
         .await?;
 
@@ -208,11 +203,11 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     for client in &mut clients {
         for policy in [TargetedMessagePolicy::Persisted, TargetedMessagePolicy::Transient] {
             let message = format!("targeted message for {} ({policy:?})", client.client_name());
-            let encrypted = transaction
-                .conversation(&conversation_id)
-                .await?
-                .encrypt_targeted(client.client_id(), policy, message.as_bytes().to_vec())
-                .await?;
+            let encrypted = transaction.conversation(&conversation_id)?.encrypt_targeted(
+                client.client_id(),
+                policy,
+                message.as_bytes().to_vec(),
+            )?;
             let decrypted = client
                 .decrypt_message(conversation_id.as_ref().as_ref(), &encrypted)
                 .await?
@@ -229,7 +224,6 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
                 .await?;
             let decrypted = transaction
                 .decrypt_message(&conversation_id, encrypted)
-                .await
                 .map_err(anyhow::Error::from)
                 .and_then(single_message)?;
             let plaintext = match decrypted {
@@ -251,10 +245,8 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     let spinner = util::RunningProcess::new(STEP_5_MESSAGE, true);
     let message = b"transient interop message";
     let encrypted = transaction
-        .conversation(&conversation_id)
-        .await?
-        .encrypt_transient(message.to_vec())
-        .await?;
+        .conversation(&conversation_id)?
+        .encrypt_transient(message.to_vec())?;
     for client in &mut clients {
         let decrypted = client
             .decrypt_message(conversation_id.as_ref().as_ref(), &encrypted)
@@ -267,7 +259,6 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
             .await?;
         let decrypted = transaction
             .decrypt_message(&conversation_id, encrypted)
-            .await
             .map_err(anyhow::Error::from)
             .and_then(single_message)?;
         let plaintext = decrypted
@@ -284,8 +275,7 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     );
     let successor_id: ConversationId = MLS_SUCCESSOR_CONVERSATION_ID.into();
     transaction
-        .conversation(&conversation_id)
-        .await?
+        .conversation(&conversation_id)?
         .reinit(successor_id.clone(), CIPHERSUITE_AFTER_REINIT.into())
         .await?;
     // The successor has to be created in a new transaction, after the one which sent the reinit commit.
@@ -318,10 +308,9 @@ async fn run_mls_test(chrome_driver_addr: &std::net::SocketAddr, web_server: &st
     }
 
     let credential = Credential::basic(CIPHERSUITE_AFTER_REINIT.into(), main_client_id.clone())?;
-    let credential_ref = transaction.add_credential(credential).await?;
+    let credential_ref = transaction.add_credential(credential)?;
     let completed_id = transaction
-        .conversation(&conversation_id)
-        .await?
+        .conversation(&conversation_id)?
         .complete_reinit(&credential_ref, key_packages)
         .await?;
     assert_eq!(completed_id, successor_id);
@@ -380,11 +369,7 @@ async fn roundtrip_messages(
             message
         );
 
-        let mut message_to_decrypt = transaction
-            .conversation(conversation_id)
-            .await?
-            .encrypt_message(&message)
-            .await?;
+        let mut message_to_decrypt = transaction.conversation(conversation_id)?.encrypt_message(&message)?;
 
         for c in clients.iter_mut() {
             let decrypted_message_raw = c
@@ -420,7 +405,6 @@ async fn roundtrip_messages(
 
         let decrypted_main_raw = transaction
             .decrypt_message(conversation_id, message_to_decrypt)
-            .await
             .map_err(anyhow::Error::from)
             .and_then(single_message)?
             .into_application_message()
@@ -469,9 +453,9 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
 
     let main_client = CoreCrypto::new(db);
     let transaction = main_client.new_transaction().await?;
-    transaction.proteus_init().await?;
+    transaction.proteus_init()?;
 
-    let main_fingerprint = main_client.proteus_fingerprint().await?;
+    let main_fingerprint = main_client.proteus_fingerprint()?;
 
     spinner.success("[Proteus] Step 0: Initializing clients [OK]");
 
@@ -501,12 +485,10 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
             "[Proteus] Step 2: Session main -> {fingerprint}@{}",
             client_type_mapping[&fingerprint]
         ));
-        transaction.proteus_session_from_prekey(&fingerprint, &prekey).await?;
+        transaction.proteus_session_from_prekey(&fingerprint, &prekey)?;
         messages.insert(
             fingerprint.clone(),
-            transaction
-                .proteus_encrypt(&fingerprint, PROTEUS_INITIAL_MESSAGE)
-                .await?,
+            transaction.proteus_encrypt(&fingerprint, PROTEUS_INITIAL_MESSAGE)?,
         );
         main_sessions.push(fingerprint);
     }
@@ -540,7 +522,7 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
 
         prng.fill_bytes(&mut message);
 
-        let mut messages_to_decrypt = transaction.proteus_encrypt_batched(&main_sessions, &message).await?;
+        let mut messages_to_decrypt = transaction.proteus_encrypt_batched(&main_sessions, &message)?;
 
         for c in clients.iter_mut() {
             let fingerprint = c.fingerprint().await?;
@@ -564,7 +546,7 @@ async fn run_proteus_test(chrome_driver_addr: &std::net::SocketAddr, web_server:
         }
 
         for (fingerprint, encrypted) in main_messages_to_decrypt.drain() {
-            let decrypted = transaction.proteus_decrypt(&fingerprint, &encrypted).await?;
+            let decrypted = transaction.proteus_decrypt(&fingerprint, &encrypted)?;
             assert_eq!(decrypted, message);
         }
 

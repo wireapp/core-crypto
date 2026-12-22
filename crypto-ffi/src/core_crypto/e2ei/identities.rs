@@ -18,15 +18,12 @@ impl CoreCryptoFfi {
     ) -> CoreCryptoResult<DeviceIdentities> {
         let conversation = self
             .inner
-            .mls_session()
-            .await?
+            .mls_session()?
             .get_raw_conversation(conversation_id.as_ref())
-            .await
             .map_err(RecursiveError::context("getting raw conversation"))?;
         let device_ids = device_ids.iter().map(|c| c.as_ref().as_ref()).collect::<Vec<_>>();
         let wire_identities = conversation
-            .get_device_identities(&device_ids)
-            .await?
+            .get_device_identities(&device_ids)?
             .into_iter()
             .map(WireIdentity::from)
             .collect::<Vec<_>>();
@@ -42,12 +39,10 @@ impl CoreCryptoFfi {
         let user_ids = user_ids.into_iter().map(|uuid| **uuid).collect::<Vec<_>>();
         let conversation = self
             .inner
-            .mls_session()
-            .await?
+            .mls_session()?
             .get_raw_conversation(conversation_id.as_ref())
-            .await
             .map_err(RecursiveError::context("getting raw conversation"))?;
-        let identities = conversation.get_user_identities(&user_ids).await?;
+        let identities = conversation.get_user_identities(&user_ids)?;
         let identities = identities
             .into_iter()
             .map(|(k, v)| -> CoreCryptoResult<_> {

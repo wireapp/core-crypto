@@ -12,10 +12,9 @@ impl CoreCryptoContext {
         &self,
         conversation_id: &ConversationId,
     ) -> CoreCryptoResult<E2eiConversationState> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .e2ei_conversation_state()
-            .await
             .map(Into::into)
             .map_err(Into::into)
     }
@@ -28,8 +27,8 @@ impl CoreCryptoContext {
     ) -> CoreCryptoResult<Vec<WireIdentity>> {
         let device_ids = device_ids.iter().map(|c| c.as_ref().as_ref()).collect::<Vec<_>>();
 
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
-        let wire_ids = conversation.get_device_identities(device_ids.as_slice()).await?;
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
+        let wire_ids = conversation.get_device_identities(device_ids.as_slice())?;
         Ok(wire_ids.into_iter().map(Into::into).collect())
     }
 
@@ -39,11 +38,10 @@ impl CoreCryptoContext {
         conversation_id: &ConversationId,
         user_ids: Vec<Arc<Uuid>>,
     ) -> CoreCryptoResult<UserIdentities> {
-        let conversation = self.inner.conversation(conversation_id.as_ref()).await?;
+        let conversation = self.inner.conversation(conversation_id.as_ref())?;
         let user_ids = user_ids.into_iter().map(|uuid| **uuid).collect::<Vec<_>>();
         let user_identities = conversation
-            .get_user_identities(&user_ids)
-            .await?
+            .get_user_identities(&user_ids)?
             .into_iter()
             .collect::<Vec<_>>();
         let user_ids = user_identities
