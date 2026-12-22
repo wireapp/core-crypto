@@ -349,7 +349,7 @@ mod tests {
     }
 
     async fn legacy_probe(db: &Database) -> Vec<i64> {
-        let conn = db.conn().await;
+        let conn = db.conn().await.unwrap();
         let mut stmt = conn.prepare("SELECT value FROM legacy_probe ORDER BY value").unwrap();
         stmt.query_map([], |row| row.get(0))
             .unwrap()
@@ -429,6 +429,7 @@ mod tests {
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute("INSERT INTO legacy_probe VALUES (7)", [])
             .unwrap();
         Arc::into_inner(db).unwrap().close().await.unwrap();
@@ -551,6 +552,7 @@ mod tests {
         let db = Database::open(&name, &key).await.unwrap();
         db.conn()
             .await
+            .unwrap()
             .execute("INSERT INTO legacy_probe VALUES (2)", [])
             .unwrap();
         Arc::into_inner(db).unwrap().close().await.unwrap();
