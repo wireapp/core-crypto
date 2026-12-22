@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, MutexGuardArc, RwLock};
+use async_lock::{Mutex, MutexGuardArc};
 use core_crypto_keystore::{
     CryptoKeystoreError, Database,
     entities::ConsumerData,
@@ -11,6 +11,7 @@ use core_crypto_keystore::{
 };
 pub use error::{Error, Result};
 use log::info;
+use parking_lot::RwLock;
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
 use crate::{
@@ -43,7 +44,9 @@ pub mod test_utils;
 /// see `inner` and `take_inner`.
 #[derive(Debug, Clone)]
 pub struct TransactionContext {
-    inner: Arc<RwLock<Option<TransactionContextInner>>>,
+    /// Only locked to clone or take the `Arc`. Each operation holds its own clone while it runs, so taking
+    /// it from here keeps new operations from starting, but does not stop the ones in flight.
+    inner: Arc<RwLock<Option<Arc<TransactionContextInner>>>>,
 }
 
 #[derive(derive_more::Debug)]
@@ -89,12 +92,12 @@ impl TransactionContext {
             Self::clear_caches(&core_crypto).await;
         }
         Ok(Self {
-            inner: Arc::new(RwLock::new(Some(TransactionContextInner {
+            inner: Arc::new(RwLock::new(Some(Arc::new(TransactionContextInner {
                 core_crypto,
                 pending_epoch_changes: Default::default(),
                 touched_conversations: Default::default(),
                 transaction,
-            }))),
+            })))),
         })
     }
 
@@ -158,19 +161,28 @@ impl TransactionContext {
     /// Commits the transaction, meaning it takes all the enqueued operations and persist them into
     /// the keystore. After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
+    ///
+    /// If another operation is still running on this transaction, this rolls back instead, and fails with
+    /// [`Error::OperationInFlight`].
     pub async fn finish(&self) -> Result<()> {
+        let (inner, operation_in_flight) = self.take_inner()?;
         let TransactionContextInner {
             core_crypto,
             pending_epoch_changes,
             transaction: tx,
             ..
-        } = self.take_inner().await?;
+        } = &*inner;
 
-        let commit_result = tx
-            .commit()
-            .await
-            .map_err(KeystoreError::wrap("commiting transaction"))
-            .map_err(Into::into);
+        let commit_result = if operation_in_flight {
+            // We can't wait for the operation, and committing now might persist only a part of it.
+            let _ = tx.rollback();
+            Err(Error::OperationInFlight)
+        } else {
+            tx.commit()
+                .await
+                .map_err(KeystoreError::wrap("commiting transaction"))
+                .map_err(Into::into)
+        };
 
         if commit_result.is_ok() {
             // release both locks before awaiting: the observer is foreign code
@@ -188,7 +200,7 @@ impl TransactionContext {
             // Commit failed: the keystore is back to its pre-transaction state, but the in-memory
             // caches may have absorbed mutations that never made it to disk. Clear them
             // so subsequent reads load fresh state from the keystore.
-            Self::clear_caches(&core_crypto).await;
+            Self::clear_caches(core_crypto).await;
         }
 
         commit_result
@@ -198,7 +210,7 @@ impl TransactionContext {
     /// After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
     pub async fn abort(&self) -> Result<()> {
-        let inner = self.take_inner().await?;
+        let (inner, _) = self.take_inner()?;
 
         // Drop any in-memory state mutated during this transaction; it never reached
         // the keystore and would otherwise diverge from disk after rollback.

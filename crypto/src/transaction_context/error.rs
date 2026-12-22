@@ -13,6 +13,8 @@ pub enum Error {
     CallerError(&'static str),
     #[error("This transaction context has already been finished and can no longer be used.")]
     InvalidTransactionContext,
+    #[error("The transaction was rolled back because an operation was still running when it was finished.")]
+    OperationInFlight,
     /// This error is emitted when the requested conversation already exists with the given id
     #[error("Conversation already exists")]
     ConversationAlreadyExists(ConversationId),

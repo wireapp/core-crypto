@@ -1,46 +1,33 @@
-use std::ops::Deref;
-
-use async_lock::RwLockReadGuardArc;
+use std::{ops::Deref, sync::Arc};
 
 use crate::transaction_context::{Error, Result, TransactionContext, TransactionContextInner};
 
-struct InnerGuard {
-    guard: RwLockReadGuardArc<Option<TransactionContextInner>>,
-}
-
-impl Deref for InnerGuard {
-    type Target = TransactionContextInner;
-
-    fn deref(&self) -> &Self::Target {
-        self.guard
-            .deref()
-            .as_ref()
-            .expect("we ensure at construction that the guard is valid")
-        // ... and it can't go invalid because we still hold that guard
-    }
-}
+/// Marks an operation as in flight for as long as it exists.
+#[derive(derive_more::Deref)]
+struct InnerGuard(#[deref(forward)] Arc<TransactionContextInner>);
 
 impl TransactionContext {
     /// Get a guard which derefs to [`TransactionContextInner`], or produce an appropriate error.
+    ///
+    /// This may be held across await points. It doesn't keep the transaction from ending, but it does keep
+    /// it from being committed.
     pub(crate) fn inner(&self) -> Result<impl use<> + Deref<Target = TransactionContextInner>> {
-        // Access to inner is designed to be immutable, concurrent, and fast.
-        // There is exactly one place where we take a write guard: `take_inner`, below, where we invalidate the context.
-        // If we can't immediately acquire a read guard, we'll never be able to (unless the future containing
-        // the `take_inner` is cancelled, which is a niche enough edge case I'm not going to worry about it).
-        //
-        // NOTE: there is no structural guarantee that there is exactly one place which acquires a write lock.
-        // We depend on convention to enforce the precondition underlying this logic.
-        let guard = self.inner.try_read_arc().ok_or(Error::InvalidTransactionContext)?;
-        match *guard {
-            Some(_) => Ok(InnerGuard { guard }),
-            None => Err(Error::InvalidTransactionContext),
-        }
+        self.inner
+            .read()
+            .clone()
+            .map(InnerGuard)
+            .ok_or(Error::InvalidTransactionContext)
     }
 
     /// Take the [`TransactionContextInner`] from self, leaving it in an invalid state.
-    pub(super) async fn take_inner(&self) -> Result<TransactionContextInner> {
-        let mut guard = self.inner.write().await;
-        guard.take().ok_or(Error::InvalidTransactionContext)
+    ///
+    /// Also returns whether an operation was in flight.
+    pub(super) fn take_inner(&self) -> Result<(Arc<TransactionContextInner>, bool)> {
+        let mut guard = self.inner.write();
+        let inner = guard.take().ok_or(Error::InvalidTransactionContext)?;
+        // While we hold the lock, nobody can clone this through `Self::inner`, and `InnerGuard` never does.
+        let operation_in_flight = Arc::strong_count(&inner) > 1;
+        Ok((inner, operation_in_flight))
     }
 }
 

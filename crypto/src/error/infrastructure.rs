@@ -51,6 +51,7 @@ impl Infrastructural for crate::transaction_context::Error {
         match self {
             Self::Keystore(_)
             | Self::InvalidTransactionContext
+            | Self::OperationInFlight
             | Self::ProteusNotInitialized
             | Self::PkiEnvironmentUnset => true,
             Self::OpenMls(openmls) => openmls.is_infrastructure(),
