@@ -51,7 +51,9 @@ $(STAMPS)/docs-ts: $(BROWSER_OUT) $(TS_NATIVE_OUT)
 docs-ts: $(STAMPS)/docs-ts ## Generate TypeScript docs for the browser
 
 # Swift docs via Jazzy (macOS only)
-docs-swift-deps := $(IOS_DEVICE) $(IOS_SIMULATOR_ARM) $(UNIFFI_SWIFT_OUTPUT)
+SWIFT_WRAPPER_SOURCES := $(shell $(FD) --type f --extension swift . $(SWIFT_WRAPPER) | LC_ALL=C sort)
+
+docs-swift-deps := $(IOS_DEVICE) $(IOS_SIMULATOR_ARM) $(UNIFFI_SWIFT_OUTPUT) $(SWIFT_WRAPPER_SOURCES) $(SWIFT_WRAPPER_GENERATED)
 $(STAMPS)/docs-swift: $(docs-swift-deps)
 	mkdir -p target/swift/doc
 	cd crypto-ffi/bindings/swift/WireCoreCrypto && \
