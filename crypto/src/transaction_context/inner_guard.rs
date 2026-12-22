@@ -1,46 +1,64 @@
-use std::ops::Deref;
+use std::sync::Arc;
 
-use async_lock::RwLockReadGuardArc;
+use event_listener::Event;
 
 use crate::transaction_context::{Error, Result, TransactionContext, TransactionContextInner};
 
-struct InnerGuard {
-    guard: RwLockReadGuardArc<Option<TransactionContextInner>>,
+/// Marks an operation as running for as long as it exists.
+#[derive(Debug, derive_more::Deref)]
+pub(crate) struct InnerGuard {
+    // Fields are dropped in declaration order, and whoever gets notified expects this one to be gone.
+    #[deref(forward)]
+    inner: Arc<TransactionContextInner>,
+    _notify: NotifyOnDrop,
 }
 
-impl Deref for InnerGuard {
-    type Target = TransactionContextInner;
+#[derive(Debug)]
+struct NotifyOnDrop(Arc<Event>);
 
-    fn deref(&self) -> &Self::Target {
-        self.guard
-            .deref()
-            .as_ref()
-            .expect("we ensure at construction that the guard is valid")
-        // ... and it can't go invalid because we still hold that guard
+impl Drop for NotifyOnDrop {
+    fn drop(&mut self) {
+        self.0.notify(usize::MAX);
     }
 }
 
 impl TransactionContext {
     /// Get a guard which derefs to [`TransactionContextInner`], or produce an appropriate error.
-    pub(crate) fn inner(&self) -> Result<impl use<> + Deref<Target = TransactionContextInner>> {
-        // Access to inner is designed to be immutable, concurrent, and fast.
-        // There is exactly one place where we take a write guard: `take_inner`, below, where we invalidate the context.
-        // If we can't immediately acquire a read guard, we'll never be able to (unless the future containing
-        // the `take_inner` is cancelled, which is a niche enough edge case I'm not going to worry about it).
-        //
-        // NOTE: there is no structural guarantee that there is exactly one place which acquires a write lock.
-        // We depend on convention to enforce the precondition underlying this logic.
-        let guard = self.inner.try_read_arc().ok_or(Error::InvalidTransactionContext)?;
-        match *guard {
-            Some(_) => Ok(InnerGuard { guard }),
-            None => Err(Error::InvalidTransactionContext),
-        }
+    ///
+    /// This may be held across await points. Finishing the transaction waits for it, aborting doesn't.
+    pub(crate) fn inner(&self) -> Result<InnerGuard> {
+        let inner = self.inner.read().clone().ok_or(Error::InvalidTransactionContext)?;
+        Ok(InnerGuard {
+            inner,
+            _notify: NotifyOnDrop(self.operation_ended.clone()),
+        })
     }
 
     /// Take the [`TransactionContextInner`] from self, leaving it in an invalid state.
-    pub(super) async fn take_inner(&self) -> Result<TransactionContextInner> {
-        let mut guard = self.inner.write().await;
-        guard.take().ok_or(Error::InvalidTransactionContext)
+    ///
+    /// Operations which are still running keep it alive, but can't get to it again.
+    pub(super) fn take_inner(&self) -> Result<Arc<TransactionContextInner>> {
+        self.inner.write().take().ok_or(Error::InvalidTransactionContext)
+    }
+
+    /// Like [`Self::take_inner`], but wait until no operation is running.
+    ///
+    /// Until then the context stays valid, because running operations may need it again to complete.
+    pub(super) async fn take_unused_inner(&self) -> Result<Arc<TransactionContextInner>> {
+        loop {
+            // start listening before checking, so we can't miss the last operation ending in between
+            let operation_ended = self.operation_ended.listen();
+            {
+                let mut guard = self.inner.write();
+                let inner = guard.take().ok_or(Error::InvalidTransactionContext)?;
+                // While we hold the lock, nobody can clone this through `Self::inner`, and `InnerGuard` never does.
+                if Arc::strong_count(&inner) == 1 {
+                    return Ok(inner);
+                }
+                *guard = Some(inner);
+            }
+            operation_ended.await;
+        }
     }
 }
 

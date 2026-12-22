@@ -3,14 +3,16 @@
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, MutexGuardArc, RwLock};
+use async_lock::{Mutex, MutexGuardArc};
 use core_crypto_keystore::{
     CryptoKeystoreError, Database,
     entities::ConsumerData,
     traits::{EntityDatabaseMutation as _, FetchFromDatabase as _},
 };
 pub use error::{Error, Result};
+use event_listener::Event;
 use log::info;
+use parking_lot::RwLock;
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
 use crate::{
@@ -43,7 +45,11 @@ pub mod test_utils;
 /// see `inner` and `take_inner`.
 #[derive(Debug, Clone)]
 pub struct TransactionContext {
-    inner: Arc<RwLock<Option<TransactionContextInner>>>,
+    /// Only locked to clone or take the `Arc`. Each operation holds its own clone while it runs, so we know
+    /// whether there are any.
+    inner: Arc<RwLock<Option<Arc<TransactionContextInner>>>>,
+    /// Notified whenever an operation lets go of `inner`.
+    operation_ended: Arc<Event>,
 }
 
 #[derive(derive_more::Debug)]
@@ -89,12 +95,13 @@ impl TransactionContext {
             Self::clear_caches(&core_crypto).await;
         }
         Ok(Self {
-            inner: Arc::new(RwLock::new(Some(TransactionContextInner {
+            inner: Arc::new(RwLock::new(Some(Arc::new(TransactionContextInner {
                 core_crypto,
                 pending_epoch_changes: Default::default(),
                 touched_conversations: Default::default(),
                 transaction,
-            }))),
+            })))),
+            operation_ended: Default::default(),
         })
     }
 
@@ -158,13 +165,16 @@ impl TransactionContext {
     /// Commits the transaction, meaning it takes all the enqueued operations and persist them into
     /// the keystore. After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
+    ///
+    /// Waits for operations which are still running on this transaction.
     pub async fn finish(&self) -> Result<()> {
+        let inner = self.take_unused_inner().await?;
         let TransactionContextInner {
             core_crypto,
             pending_epoch_changes,
             transaction: tx,
             ..
-        } = self.take_inner().await?;
+        } = &*inner;
 
         let commit_result = tx
             .commit()
@@ -188,7 +198,7 @@ impl TransactionContext {
             // Commit failed: the keystore is back to its pre-transaction state, but the in-memory
             // caches may have absorbed mutations that never made it to disk. Clear them
             // so subsequent reads load fresh state from the keystore.
-            Self::clear_caches(&core_crypto).await;
+            Self::clear_caches(core_crypto).await;
         }
 
         commit_result
@@ -198,7 +208,7 @@ impl TransactionContext {
     /// After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
     pub async fn abort(&self) -> Result<()> {
-        let inner = self.take_inner().await?;
+        let inner = self.take_inner()?;
 
         // Drop any in-memory state mutated during this transaction; it never reached
         // the keystore and would otherwise diverge from disk after rollback.
