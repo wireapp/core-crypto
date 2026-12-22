@@ -9,15 +9,15 @@ impl Transaction {
     /// The only difference here is the `outcome_check`: this function is used to determine
     /// whether or not the savepoint should be committed or rolled back. If it returns `true`,
     /// the savepoint is committed. If `false`, it is rolled back.
-    pub async fn with_savepoint_with_outcome_check<T, E>(
+    pub fn with_savepoint_with_outcome_check<T, E>(
         &self,
         savepoint_name: &str,
-        operation: impl AsyncFnOnce() -> Result<T, E>,
+        operation: impl FnOnce() -> Result<T, E>,
         map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
         outcome_check: impl FnOnce(&Result<T, E>) -> bool,
     ) -> Result<T, E> {
         self.begin_savepoint(savepoint_name, &map_err)?;
-        let outcome = operation().await;
+        let outcome = operation();
         self.end_savepoint(savepoint_name, outcome_check(&outcome), &map_err)?;
         outcome
     }
@@ -118,13 +118,12 @@ impl Transaction {
     /// into an instance of `E`.
     ///
     /// This is like [`Self::with_savepoint_with_outcome_check`], but it uses a default outcome check: `Result::is_ok`.
-    pub async fn with_savepoint<T, E>(
+    pub fn with_savepoint<T, E>(
         &self,
         savepoint_name: &str,
-        operation: impl AsyncFnOnce() -> Result<T, E>,
+        operation: impl FnOnce() -> Result<T, E>,
         map_err: impl Fn(&'static str) -> Box<dyn FnOnce(CryptoKeystoreError) -> E>,
     ) -> Result<T, E> {
         self.with_savepoint_with_outcome_check(savepoint_name, operation, map_err, Result::is_ok)
-            .await
     }
 }

@@ -53,8 +53,8 @@ impl Database {
     /// Wait for a connection to read openmls's storage through.
     ///
     /// Reads through it see the writes of a transaction in flight.
-    pub async fn mls_read_connection(&self) -> CryptoKeystoreResult<MlsReadConnection<'_>> {
-        Ok(MlsReadConnection(self.conn().await?))
+    pub fn mls_read_connection(&self) -> CryptoKeystoreResult<MlsReadConnection<'_>> {
+        Ok(MlsReadConnection(self.conn()?))
     }
 }
 

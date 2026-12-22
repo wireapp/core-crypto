@@ -350,8 +350,8 @@ mod tests {
         }
     }
 
-    async fn remaining_foreign_credentials(store: &Database) -> Vec<Sha256Hash> {
-        let conn = store.conn().await.unwrap();
+    fn remaining_foreign_credentials(store: &Database) -> Vec<Sha256Hash> {
+        let conn = store.conn().unwrap();
         let mut statement = conn
             .prepare("SELECT hash FROM foreign_credentials ORDER BY hash")
             .unwrap();
@@ -423,7 +423,7 @@ mod tests {
         .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(
-            remaining_foreign_credentials(&store).await,
+            remaining_foreign_credentials(&store),
             [shared_hash],
             "pruning an epoch must drop the credentials only it referred to, and keep the ones other epochs \
              still refer to"
@@ -433,7 +433,7 @@ mod tests {
         PersistedMlsGroup::delete(&*tx, &CONVERSATION_A.into()).unwrap();
         tx.commit().await.unwrap();
         assert_eq!(
-            remaining_foreign_credentials(&store).await,
+            remaining_foreign_credentials(&store),
             [shared_hash],
             "wiping a conversation must keep the credentials another conversation still refers to"
         );
@@ -442,7 +442,7 @@ mod tests {
         PersistedMlsGroup::delete(&*tx, &CONVERSATION_B.into()).unwrap();
         tx.commit().await.unwrap();
         assert!(
-            remaining_foreign_credentials(&store).await.is_empty(),
+            remaining_foreign_credentials(&store).is_empty(),
             "once nothing refers to a foreign credential it must be gone"
         );
     }

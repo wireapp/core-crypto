@@ -1,33 +1,29 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
-
 use crate::{
     CryptoKeystoreResult,
     traits::{BorrowPrimaryKey, Entity, EntityGetBorrowed, SearchableEntity, UniqueEntityExt},
 };
 
 /// Interface to immutably access the database either from the connection directly or through a transaction.
-#[cfg_attr(target_os = "unknown", async_trait(?Send))]
-#[cfg_attr(not(target_os = "unknown"), async_trait)]
 pub trait FetchFromDatabase: Send + Sync {
     /// Get an instance of `E` from the database by its primary key.
-    async fn get<E>(&self, id: &E::PrimaryKey) -> CryptoKeystoreResult<Option<Arc<E>>>
+    fn get<E>(&self, id: &E::PrimaryKey) -> CryptoKeystoreResult<Option<Arc<E>>>
     where
         E: 'static + Entity + Clone + Send + Sync;
 
     /// Count the number of `E`s in the database.
-    async fn count<E>(&self) -> CryptoKeystoreResult<u32>
+    fn count<E>(&self) -> CryptoKeystoreResult<u32>
     where
         E: 'static + Entity + Clone + Send + Sync;
 
     /// Load all `E`s from the database.
-    async fn load_all<E>(&self) -> CryptoKeystoreResult<Vec<Arc<E>>>
+    fn load_all<E>(&self) -> CryptoKeystoreResult<Vec<Arc<E>>>
     where
         E: 'static + Entity + Clone + Send + Sync;
 
     /// Get an instance of `E` from the database by the borrowed form of its primary key.
-    async fn get_borrowed<E>(
+    fn get_borrowed<E>(
         &self,
         id: <E as BorrowPrimaryKey>::BorrowedPrimaryKey<'_>,
     ) -> CryptoKeystoreResult<Option<Arc<E>>>
@@ -35,24 +31,24 @@ pub trait FetchFromDatabase: Send + Sync {
         E: 'static + EntityGetBorrowed + Clone + Send + Sync;
 
     /// Get the requested unique entity from the database.
-    async fn get_unique<'a, U>(&self) -> CryptoKeystoreResult<Option<Arc<U>>>
+    fn get_unique<U>(&self) -> CryptoKeystoreResult<Option<Arc<U>>>
     where
         U: 'static + UniqueEntityExt + Entity + Clone + Send + Sync,
     {
-        self.get::<U>(&U::KEY).await
+        self.get::<U>(&U::KEY)
     }
 
     /// Determine whether a unique entity is present in the database.
-    async fn exists<'a, U>(&self) -> CryptoKeystoreResult<bool>
+    fn exists<U>(&self) -> CryptoKeystoreResult<bool>
     where
         U: 'static + UniqueEntityExt + Entity + Clone + Send + Sync,
     {
-        let count = self.count::<U>().await?;
+        let count = self.count::<U>()?;
         Ok(count > 0)
     }
 
     /// Search for relevant instances of `E` given a search key.
-    async fn search<E, SearchKey>(&self, search_key: &SearchKey) -> CryptoKeystoreResult<Vec<Arc<E>>>
+    fn search<E, SearchKey>(&self, search_key: &SearchKey) -> CryptoKeystoreResult<Vec<Arc<E>>>
     where
         E: 'static + Entity + SearchableEntity<SearchKey> + Clone + Send + Sync,
         SearchKey: Send + Sync + ?Sized;
