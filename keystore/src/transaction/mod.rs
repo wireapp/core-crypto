@@ -31,7 +31,9 @@ use crate::{CryptoKeystoreResult, Database, UniqueArc, connection::TransactionGu
 pub struct Transaction {
     /// Ensures that only one transaction is ever live simultaneously. Sqlite already gives us that
     /// protection, but we can `.await` this guard instead of just catching the error if we try to double-up.
-    _lock_guard: TransactionGuard,
+    ///
+    /// `None` once this transaction has ended. Only changes while the connection is locked.
+    lock_guard: Mutex<Option<TransactionGuard>>,
     /// The database whose connection this transaction runs on.
     ///
     /// The connection is locked separately for each operation. The compiler ensures we don't hold its
@@ -75,7 +77,7 @@ impl Transaction {
         };
 
         let mut transaction = Self {
-            _lock_guard: lock_guard,
+            lock_guard: Mutex::new(Some(lock_guard)),
             database,
             externally_modified: false,
             inbox_message_max_arrival_sequence: Default::default(),
@@ -218,7 +220,7 @@ mod external_modification_tests {
         externally_modified(&database).await;
         let transaction = other.new_transaction().await.unwrap();
         ConsumerData::from(b"some data".to_vec()).save(&*transaction).unwrap();
-        transaction.rollback().await.unwrap();
+        transaction.rollback().unwrap();
 
         assert!(!externally_modified(&database).await);
     }

@@ -49,6 +49,8 @@ pub struct Database {
     //
     // Only locked for one synchronous operation at a time, never for the life of a transaction:
     // `transaction_lock` is what keeps transactions apart.
+    //
+    // Lock order: this lock comes before `transaction` and before the locks in `Transaction`.
     pub(crate) conn: Mutex<Connection>,
     // handler with which to delete the database;
     // mutexed to provide `Sync`

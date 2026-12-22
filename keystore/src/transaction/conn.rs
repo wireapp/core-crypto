@@ -25,9 +25,13 @@ impl Deref for TransactionConnection<'_> {
 impl Transaction {
     /// Guard over this transaction's connection.
     ///
-    /// Errors if SQLite has already rolled this transaction back under us.
+    /// Errors if this transaction has ended, or if SQLite has already rolled it back under us.
     pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection<'_>> {
         let guard = self.database.conn.lock();
+        // Check this first: the active transaction on this connection might be somebody else's by now.
+        if self.lock_guard.lock().is_none() {
+            return Err(CryptoKeystoreError::TransactionEnded);
+        }
         if !Self::is_active(&guard) {
             return Err(CryptoKeystoreError::UnexpectedRollback);
         }
