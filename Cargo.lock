@@ -1130,7 +1130,6 @@ version = "11.0.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
- "async-lock",
  "async-trait",
  "base64 0.23.1",
  "blake3",
@@ -6996,7 +6995,6 @@ name = "wire-e2e-identity"
 version = "0.13.0"
 dependencies = [
  "argon2",
- "async-lock",
  "async-trait",
  "base64 0.23.1",
  "certval",

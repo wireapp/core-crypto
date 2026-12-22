@@ -20,7 +20,6 @@ core-crypto-keystore.workspace = true
 obfuscate.workspace = true
 core-crypto-macros.workspace = true
 async-trait.workspace = true
-async-lock.workspace = true
 spki.workspace = true
 openmls_traits.workspace = true
 rusty-jwt-tools.workspace = true
