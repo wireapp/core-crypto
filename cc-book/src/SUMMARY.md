@@ -24,6 +24,7 @@
 # Development
 
 - [Architecture](development/ARCHITECTURE.md)
+- [Building the Bindings](development/BUILD.md)
 - [Crypto Dependencies](development/CRYPTO_DEPENDENCIES.md)
 - [CI Builds via GNU make and GHA](development/CI.md)
 - [Manually Publishing Release Artifacts](development/MANUAL_PUBLISH.md)
