@@ -20,50 +20,56 @@ impl Transaction {
     }
 }
 
-impl UniqueArc<Transaction> {
-    /// Consume this arc-wrapper and drop the internal transaction, first performing an operation
-    /// on the connection.
-    async fn consume(
-        self,
-        operation: impl FnOnce(&Connection) -> CryptoKeystoreResult<()>,
-    ) -> CryptoKeystoreResult<()> {
-        let transaction = UniqueArc::into_inner(self).await;
+impl Transaction {
+    /// End this transaction by performing an operation on the connection. If that fails, roll back.
+    ///
+    /// Either way the next transaction can start, even if somebody still has a handle on this one.
+    fn end(&self, operation: impl FnOnce(&Connection) -> CryptoKeystoreResult<()>) -> CryptoKeystoreResult<()> {
+        let conn = self.database.conn.lock();
+        let mut lock_guard = self.lock_guard.lock();
+        if lock_guard.is_none() {
+            return Err(CryptoKeystoreError::TransactionEnded);
+        }
 
-        // clear the weak reference to this transaction
-        *transaction.database.transaction.lock() = None;
+        let result = operation(&conn);
+        if result.is_err() {
+            // the first error is the interesting one
+            let _ = Self::execute_rollback(&conn);
+        }
 
-        // if this fails, dropping the transaction rolls it back
-        operation(&transaction.database.conn.lock())
-    }
+        // Clear these before anybody else can lock the connection. This has to happen in this order: once the
+        // lock guard is gone, the next transaction may start.
+        *self.database.transaction.lock() = None;
+        *lock_guard = None;
 
-    /// Persists all the operations in the database.
-    pub async fn commit(self) -> Result<(), CryptoKeystoreError> {
-        self.consume(|conn| {
-            let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
-            stmt.execute([])?;
-            Ok(())
-        })
-        .await
+        result
     }
 
     /// Roll back this transaction in the database.
     ///
-    /// There are two differences between manual rollback and implicit:
+    /// Unlike dropping the transaction, this works while there are other handles on it, and reports errors.
+    pub fn rollback(&self) -> CryptoKeystoreResult<()> {
+        self.end(Self::execute_rollback)
+    }
+}
+
+impl UniqueArc<Transaction> {
+    /// Persists all the operations in the database.
     ///
-    /// - manual rollback clears the database's weak transaction ref
-    /// - manual rollback permits propagation of db-level errors
-    pub async fn rollback(self) -> CryptoKeystoreResult<()> {
-        self.consume(Transaction::execute_rollback).await
+    /// Waits until nobody else is using the transaction.
+    pub async fn commit(self) -> CryptoKeystoreResult<()> {
+        UniqueArc::into_inner(self).await.end(|conn| {
+            let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
+            stmt.execute([])?;
+            Ok(())
+        })
     }
 }
 
 impl Drop for Transaction {
     fn drop(&mut self) {
-        // a dropped wrapper has rollback behavior, but we can't clear the weak arc
-        // in the database. that's fine, that's why it was weak in the first place.
-
         // This might wait for another thread to finish reading, but not for longer than that.
         // It does nothing if the transaction has already ended.
-        let _ = Self::execute_rollback(&self.database.conn.lock());
+        let _ = self.rollback();
     }
 }

@@ -78,7 +78,7 @@ impl Database {
         if result.is_ok() {
             transaction.commit().await?;
         } else {
-            transaction.rollback().await?;
+            transaction.rollback()?;
         }
 
         result
@@ -175,7 +175,7 @@ impl Database {
             if result.is_ok() {
                 tx.commit().await.map_err(&map_err)?;
             } else {
-                tx.rollback().await.map_err(&map_err)?;
+                tx.rollback().map_err(&map_err)?;
             }
         }
 
