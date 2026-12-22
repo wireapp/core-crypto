@@ -3,6 +3,7 @@ use std::sync::Arc;
 use core_crypto_keystore::Transaction;
 use proteus_wasm::{keys::IdentityKeyPair, message::Envelope, session::Session};
 
+use super::resolve_immediately;
 use crate::{ProteusError, Result};
 
 /// Proteus session IDs, it seems it's basically a string
@@ -28,9 +29,7 @@ impl ProteusConversationSession {
     /// Decrypts a message for this Proteus session
     pub async fn decrypt(&mut self, transaction: &Transaction, ciphertext: &[u8]) -> Result<Vec<u8>> {
         let envelope = Envelope::deserialise(ciphertext).map_err(ProteusError::wrap("deserializing envelope"))?;
-        self.session
-            .decrypt(transaction, &envelope)
-            .await
+        resolve_immediately(self.session.decrypt(transaction, &envelope))
             .map_err(ProteusError::wrap("decrypting message for proteus session"))
             .map_err(Into::into)
     }
