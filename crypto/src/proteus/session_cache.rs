@@ -130,7 +130,7 @@ mod tests {
             let from_alice = alice.encrypt(&tx, &session_id, b"hello bob").await.unwrap();
             assert_eq!(b"hello bob", bob.decrypt(&session_id, &from_alice).await.as_slice());
 
-            let session = alice.session(&session_id, &tx).await.unwrap().unwrap();
+            let session = alice.session(&session_id, &*tx).await.unwrap().unwrap();
             tx.commit().await.unwrap();
 
             (session.fingerprint_remote(), session.session.serialise().unwrap())
@@ -145,7 +145,7 @@ mod tests {
         {
             let session = alice
                 .proteus_sessions
-                .get_or_fetch(&session_id, &tx)
+                .get_or_fetch(&session_id, &*tx)
                 .await
                 .unwrap()
                 .expect("the persisted session should be found in the keystore");

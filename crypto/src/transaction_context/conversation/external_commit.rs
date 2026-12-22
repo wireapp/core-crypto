@@ -112,7 +112,7 @@ impl TransactionContext {
         let mls_provider = self.mls_provider().await?;
         let provider = mls_provider.with_transaction(inner.transaction());
         let credential = credential_ref
-            .load(&inner.transaction)
+            .load(inner.transaction())
             .await
             .map_err(RecursiveError::context("loading credential"))?;
 

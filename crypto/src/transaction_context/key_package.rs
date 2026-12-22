@@ -39,7 +39,7 @@ impl TransactionContext {
         let inner = self.inner()?;
         let lifetime = Lifetime::new(lifetime.unwrap_or(KEYPACKAGE_DEFAULT_LIFETIME).as_secs());
         let credential = credential_ref
-            .load(&inner.transaction)
+            .load(inner.transaction())
             .await
             .map_err(RecursiveError::context("loading credential"))?;
         let mls_provider = self.mls_provider().await?;
