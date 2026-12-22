@@ -210,14 +210,23 @@ impl TransactionContext {
     /// Aborts the transaction, meaning it discards all the enqueued operations.
     /// After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
+    ///
+    /// Operations which are still running fail the next time they use the database.
     pub async fn abort(&self) -> Result<()> {
         let inner = self.take_inner()?;
+
+        // Don't rely on dropping the transaction: an operation in flight would keep it alive.
+        let rollback_result = inner
+            .transaction
+            .rollback()
+            .map_err(KeystoreError::wrap("rolling back transaction"))
+            .map_err(Into::into);
 
         // Drop any in-memory state mutated during this transaction; it never reached
         // the keystore and would otherwise diverge from disk after rollback.
         Self::clear_caches(&inner.core_crypto).await;
 
-        Ok(())
+        rollback_result
     }
 
     /// Initializes the MLS client of [super::CoreCrypto].
