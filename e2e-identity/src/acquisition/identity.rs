@@ -25,8 +25,7 @@ pub struct WireIdentity {
 pub trait WireIdentityReader {
     /// Verifies a proof of identity, may it be a x509 certificate (or a Verifiable Presentation (later)).
     /// We do not verify anything else e.g. expiry, it is left to MLS implementation
-    #[expect(async_fn_in_trait)]
-    async fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity>;
+    fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity>;
 
     /// returns the 'Not Before' claim which usually matches the creation timestamp
     fn extract_created_at(&self) -> Result<u64>;
@@ -36,14 +35,14 @@ pub trait WireIdentityReader {
 }
 
 impl WireIdentityReader for x509_cert::Certificate {
-    async fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
+    fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
         let validity = self.tbs_certificate().validity();
         let serial_number = hex::encode(self.tbs_certificate().serial_number().as_bytes());
         let not_before = validity.not_before.to_unix_duration().as_secs();
         let not_after = validity.not_after.to_unix_duration().as_secs();
         let (client_id, handle) = try_extract_san(self.tbs_certificate())?;
         let (display_name, domain) = try_extract_subject(self.tbs_certificate())?;
-        let status = IdentityStatus::from_cert(self, env).await;
+        let status = IdentityStatus::from_cert(self, env);
         let thumbprint = try_compute_jwk_canonicalized_thumbprint(self.tbs_certificate())?;
 
         Ok(WireIdentity {
@@ -79,8 +78,8 @@ impl WireIdentityReader for x509_cert::Certificate {
 }
 
 impl WireIdentityReader for &[u8] {
-    async fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
-        x509_cert::Certificate::from_der(self)?.extract_identity(env).await
+    fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
+        x509_cert::Certificate::from_der(self)?.extract_identity(env)
     }
 
     fn extract_created_at(&self) -> Result<u64> {
@@ -93,8 +92,8 @@ impl WireIdentityReader for &[u8] {
 }
 
 impl WireIdentityReader for Vec<u8> {
-    async fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
-        self.as_slice().extract_identity(env).await
+    fn extract_identity(&self, env: &PkiEnvironment) -> Result<WireIdentity> {
+        self.as_slice().extract_identity(env)
     }
 
     fn extract_created_at(&self) -> Result<u64> {
@@ -197,14 +196,14 @@ OfqfZA1YMtN5NLz/AA==
     #[rstest::fixture]
     async fn pki_env() -> PkiEnvironment {
         let db = Database::open_in_memory().unwrap();
-        PkiEnvironment::with_dummy_hooks(db).await.unwrap()
+        PkiEnvironment::with_dummy_hooks(db).unwrap()
     }
 
     #[rstest]
     #[tokio::test]
     async fn should_find_claims_in_x509(#[future] pki_env: PkiEnvironment) {
         let cert_der = pem::parse(CERT).unwrap();
-        let identity = cert_der.contents().extract_identity(&pki_env.await).await.unwrap();
+        let identity = cert_der.contents().extract_identity(&pki_env.await).unwrap();
 
         assert_eq!(&identity.client_id, "obakjPOHQ2CkNb0rOrNM3A:ba54e8ace8b4c90d@wire.com");
         assert_eq!(identity.handle.as_str(), "wireapp://%40alice_wire@wire.com");
@@ -236,7 +235,7 @@ OfqfZA1YMtN5NLz/AA==
     #[tokio::test]
     async fn should_have_expired_status(#[future] pki_env: PkiEnvironment) {
         let cert_der = pem::parse(CERT_EXPIRED).unwrap();
-        let identity = cert_der.contents().extract_identity(&pki_env.await).await.unwrap();
+        let identity = cert_der.contents().extract_identity(&pki_env.await).unwrap();
         assert_eq!(&identity.status, &IdentityStatus::Expired);
     }
 
@@ -244,7 +243,7 @@ OfqfZA1YMtN5NLz/AA==
     #[tokio::test]
     async fn should_have_thumbprint(#[future] pki_env: PkiEnvironment) {
         let cert_der = pem::parse(CERT).unwrap();
-        let identity = cert_der.contents().extract_identity(&pki_env.await).await.unwrap();
+        let identity = cert_der.contents().extract_identity(&pki_env.await).unwrap();
         assert!(!identity.thumbprint.is_empty());
     }
 }

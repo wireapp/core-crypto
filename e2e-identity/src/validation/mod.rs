@@ -67,8 +67,8 @@ pub enum IdentityStatus {
 }
 
 impl IdentityStatus {
-    pub async fn from_cert(cert: &x509_cert::Certificate, env: &crate::pki_env::PkiEnvironment) -> Self {
-        match env.validate_cert(cert).await {
+    pub fn from_cert(cert: &x509_cert::Certificate, env: &crate::pki_env::PkiEnvironment) -> Self {
+        match env.validate_cert(cert) {
             Err(Error::CertValError(certval::Error::PathValidation(e))) => match e {
                 PathValidationStatus::InvalidNotAfterDate => IdentityStatus::Expired,
                 PathValidationStatus::CertificateRevoked

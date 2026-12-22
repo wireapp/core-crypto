@@ -210,8 +210,8 @@ async fn prepare_pki_env_and_config(
 
     let db = Database::open_in_memory().unwrap();
     let tx = db.new_transaction().await.unwrap();
-    let pki_env = PkiEnvironment::new(hooks, db).await.unwrap();
-    pki_env.add_trust_anchor(&tx, acme_cert).await.unwrap();
+    let pki_env = PkiEnvironment::new(hooks, db).unwrap();
+    pki_env.add_trust_anchor(&tx, acme_cert).unwrap();
     (pki_env, config, tx)
 }
 
@@ -295,7 +295,7 @@ async fn fetching_crls_works(test_env: TestEnvironment, #[case] sign_alg: JwsAlg
 async fn should_fail_without_trust_anchor(test_env: TestEnvironment) {
     let (pki_env, config, tx) = prepare_pki_env_and_config(&test_env, JwsAlgorithm::ES256).await;
 
-    let certs = pki_env.get_trust_anchors().await;
+    let certs = pki_env.get_trust_anchors();
     assert_eq!(certs.len(), 1);
 
     pki_env
@@ -307,9 +307,8 @@ async fn should_fail_without_trust_anchor(test_env: TestEnvironment) {
                 .fingerprint_bytes()
                 .expect("Getting fingerprint of subject plublic key info"),
         )
-        .await
         .unwrap();
-    assert_eq!(pki_env.get_trust_anchors().await.len(), 0);
+    assert_eq!(pki_env.get_trust_anchors().len(), 0);
 
     let acq = X509CredentialAcquisition::try_new(Arc::new(pki_env), config).unwrap();
     let result = acq
