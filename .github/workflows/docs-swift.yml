@@ -69,14 +69,14 @@ jobs:
         with:
           swift-version: "6.0"
 
-      - name: swift docs
-        run: |
-          mkdir -p target/doc/core_crypto_ffi/bindings/swift
-          cd crypto-ffi/bindings/swift/WireCoreCrypto
-          jazzy \
-          	  --modules WireCoreCrypto,WireCoreCryptoUniffi \
-          	  --build-tool-arguments -project,WireCoreCrypto.xcodeproj,-scheme,WireCoreCrypto,-configuration,Release \
-          	  -o ../../../../target/swift/doc
+      - name: generate Swift docs
+        uses: ./.github/actions/make
+        with:
+          key: docs-swift
+          make-rule: docs-swift
+          target-path: target/swift/doc
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          artifact-generation: ${{ inputs.artifact_generation || vars.ARTIFACT_GENERATION }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
