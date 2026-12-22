@@ -194,8 +194,8 @@ mod tests {
         let [session] = case.sessions().await;
         Box::pin(async move {
             let conversation = case.create_conversation([&session]).await;
-            let guard = conversation.guard().await;
-            let group = guard.group().await;
+            let guard = conversation.guard();
+            let group = guard.group();
 
             let capabilities = group.extensions().required_capabilities().unwrap();
 
@@ -215,8 +215,8 @@ mod tests {
         let [session] = case.sessions().await;
         Box::pin(async move {
             let conversation = case.create_conversation([&session]).await;
-            let guard = conversation.guard().await;
-            let group = guard.group().await;
+            let guard = conversation.guard();
+            let group = guard.group();
 
             // verifying https://www.rfc-editor.org/rfc/rfc9420.html#section-7.2
             let creator_capabilities = group.own_leaf().unwrap().capabilities();
@@ -256,7 +256,6 @@ mod tests {
             let (_sk, pk) = cc
                 .transaction
                 .mls_provider()
-                .await
                 .unwrap()
                 .crypto()
                 .signature_key_gen(case.signature_scheme())

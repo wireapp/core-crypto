@@ -370,11 +370,10 @@ mod tests {
         let bob_kp = bob
             .transaction
             .generate_key_package(&bob.initial_credential, None)
-            .await
             .unwrap()
             .into();
 
-        assert!(conversation.guard().await.add_members(vec![bob_kp]).await.is_err());
+        assert!(conversation.guard().add_members(vec![bob_kp]).await.is_err());
     }
 
     #[apply(all_cred_cipher)]
@@ -382,7 +381,7 @@ mod tests {
         if !case.is_x509() {
             return;
         }
-        let mut x509_test_chain = case.set_test_chain(&[], &[], None).await;
+        let mut x509_test_chain = case.set_test_chain(&[], &[], None);
         let expiration_time = core::time::Duration::from_secs(8);
         let start = web_time::Instant::now();
 
@@ -402,7 +401,7 @@ mod tests {
         assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
 
         assert_eq!(
-            conversation.guard().await.e2ei_conversation_state().await.unwrap(),
+            conversation.guard().e2ei_conversation_state().unwrap(),
             E2eiConversationState::Verified
         );
 
@@ -414,7 +413,7 @@ mod tests {
 
         assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
         assert_eq!(
-            conversation.guard().await.e2ei_conversation_state().await.unwrap(),
+            conversation.guard().e2ei_conversation_state().unwrap(),
             E2eiConversationState::NotVerified
         );
     }
@@ -431,16 +430,11 @@ mod tests {
             // this should work since the certificate is not yet expired
             assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
             assert_eq!(
-                conversation.guard().await.e2ei_conversation_state().await.unwrap(),
+                conversation.guard().e2ei_conversation_state().unwrap(),
                 E2eiConversationState::Verified
             );
             assert_eq!(
-                conversation
-                    .guard_of(&bob)
-                    .await
-                    .e2ei_conversation_state()
-                    .await
-                    .unwrap(),
+                conversation.guard_of(&bob).e2ei_conversation_state().unwrap(),
                 E2eiConversationState::Verified
             );
 
@@ -450,12 +444,12 @@ mod tests {
                 .await;
 
             assert_eq!(
-                conversation.guard().await.e2ei_conversation_state().await.unwrap(),
+                conversation.guard().e2ei_conversation_state().unwrap(),
                 E2eiConversationState::NotVerified
             );
             assert!(conversation.is_functional_and_contains([&alice, &bob, &charlie]).await);
             assert_eq!(
-                conversation.guard().await.e2ei_conversation_state().await.unwrap(),
+                conversation.guard().e2ei_conversation_state().unwrap(),
                 E2eiConversationState::NotVerified
             );
         })
@@ -481,7 +475,7 @@ mod tests {
             let an_hour_ago = now_std() - core::time::Duration::from_secs(3600);
             // Must be alice's own client id: `add_credential` rejects a credential belonging to
             // anyone else.
-            let client_id = alice.get_client_id().await;
+            let client_id = alice.get_client_id();
             let cert = local_ca.create_and_sign_end_identity(CertificateParams {
                 common_name: Some("Alice Smith".to_string()),
                 handle: Some("alice_wire".to_string()),
@@ -504,7 +498,6 @@ mod tests {
 
             let credential_ref = alice
                 .add_credential(credential)
-                .await
                 .expect("adding the credential should succeed");
 
             assert_eq!(
@@ -574,18 +567,15 @@ mod tests {
         let pki_env = alice
             .session
             .read()
-            .await
             .mls_provider
             .authentication_service()
             .pki_env()
-            .await
             .unwrap();
         let dp = &intermediate.crl_dps[0];
 
         let inner = alice.transaction.inner().unwrap();
         pki_env
             .save_crl(inner.transaction(), dp, &crl.to_der().unwrap())
-            .await
             .unwrap();
 
         assert!(alice.transaction.check_credentials().await.is_err());
@@ -607,27 +597,22 @@ mod tests {
         let pki_env = alice
             .session
             .read()
-            .await
             .mls_provider
             .authentication_service()
             .pki_env()
-            .await
             .unwrap();
 
         let inner = alice.transaction.inner().unwrap();
         pki_env
             .save_crl(inner.transaction(), &intermediate.crl_dps[0], &crl.to_der().unwrap())
-            .await
             .unwrap();
         drop(inner);
 
-        assert!(pki_env.validate_cert(cert).await.is_err());
+        assert!(pki_env.validate_cert(cert).is_err());
         alice.transaction.finish().await.unwrap();
 
-        let restored = PkiEnvironment::new(Arc::new(DummyPkiEnvironmentHooks), pki_env.database_arc())
-            .await
-            .unwrap();
-        let result = restored.validate_cert(cert).await;
+        let restored = PkiEnvironment::new(Arc::new(DummyPkiEnvironmentHooks), pki_env.database_arc()).unwrap();
+        let result = restored.validate_cert(cert);
         assert!(
             result.is_err(),
             "revoked certificate was accepted after restoration: {result:?}"

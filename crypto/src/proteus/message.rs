@@ -8,7 +8,7 @@ use crate::{ProteusError, ProteusErrorKind, Result};
 impl ProteusCentral {
     /// Decrypt a proteus message for an already existing session
     /// Note: This cannot be used for handshake messages, see [ProteusCentral::session_from_message]
-    pub(crate) async fn decrypt(
+    pub(crate) fn decrypt(
         &mut self,
         transaction: &Transaction,
         session_id: &str,
@@ -16,27 +16,20 @@ impl ProteusCentral {
     ) -> Result<Vec<u8>> {
         let session = self
             .proteus_sessions
-            .get_or_fetch(session_id, transaction)
-            .await?
+            .get_or_fetch(session_id, transaction)?
             .ok_or_else(|| ProteusErrorKind::SessionNotFound(session_id.to_owned()))
             .map_err(ProteusError::wrap("getting session"))?;
 
-        let plaintext = session.decrypt(transaction, ciphertext).await?;
+        let plaintext = session.decrypt(transaction, ciphertext)?;
         Self::session_save_by_ref(transaction, session)?;
 
         Ok(plaintext)
     }
 
     /// Encrypt a message for a session
-    pub(crate) async fn encrypt(
-        &mut self,
-        transaction: &Transaction,
-        session_id: &str,
-        plaintext: &[u8],
-    ) -> Result<Vec<u8>> {
+    pub(crate) fn encrypt(&mut self, transaction: &Transaction, session_id: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
         let session = self
-            .session(session_id, transaction)
-            .await?
+            .session(session_id, transaction)?
             .ok_or_else(|| ProteusErrorKind::SessionNotFound(session_id.to_owned()))
             .map_err(ProteusError::wrap("getting session"))?;
 
@@ -48,7 +41,7 @@ impl ProteusCentral {
 
     /// Encrypts a message for a list of sessions
     /// This is mainly used for conversations with multiple clients, this allows to minimize FFI roundtrips
-    pub(crate) async fn encrypt_batched(
+    pub(crate) fn encrypt_batched(
         &mut self,
         transaction: &Transaction,
         sessions: &[impl AsRef<str>],
@@ -58,7 +51,7 @@ impl ProteusCentral {
         // the operations are async
         let mut acc = HashMap::new();
         for session_id in sessions {
-            if let Some(session) = self.session(session_id.as_ref(), transaction).await? {
+            if let Some(session) = self.session(session_id.as_ref(), transaction)? {
                 let identifier = session.identifier.clone();
                 let ciphertext = session.encrypt(plaintext)?;
                 Self::session_save_by_ref(transaction, session)?;
@@ -89,7 +82,7 @@ mod tests {
         let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
         let tx = keystore.new_transaction().await.unwrap();
 
-        let mut alice = ProteusCentral::try_new(&tx).await.unwrap();
+        let mut alice = ProteusCentral::try_new(&tx).unwrap();
 
         let mut bob = CryptoboxLike::init();
         let bob_pk_bundle = bob.new_prekey();
@@ -100,15 +93,15 @@ mod tests {
 
         let message = b"Hello world";
 
-        let encrypted = alice.encrypt(&tx, &session_id, message).await.unwrap();
+        let encrypted = alice.encrypt(&tx, &session_id, message).unwrap();
         let decrypted = bob.decrypt(&session_id, &encrypted).await;
         assert_eq!(decrypted, message);
 
         let encrypted = bob.encrypt(&session_id, message);
-        let decrypted = alice.decrypt(&tx, &session_id, &encrypted).await.unwrap();
+        let decrypted = alice.decrypt(&tx, &session_id, &encrypted).unwrap();
         assert_eq!(decrypted, message);
 
-        tx.commit().await.unwrap();
+        tx.commit().unwrap();
         #[cfg(not(target_os = "unknown"))]
         drop(db_file);
     }

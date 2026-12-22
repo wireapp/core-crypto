@@ -112,12 +112,12 @@ mod tests {
         let [alice] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
         // create a pending commit
-        let conversation = conversation.update_unmerged().await.finish();
-        let mut conversation = conversation.guard().await;
+        let conversation = conversation.update_unmerged().finish();
+        let mut conversation = conversation.guard();
         // This should work, even though there is a pending commit!
-        assert!(conversation.group().await.pending_commit().is_some());
+        assert!(conversation.group().pending_commit().is_some());
         conversation.update_key_material().await.unwrap();
-        assert!(conversation.group().await.pending_commit().is_none());
+        assert!(conversation.group().pending_commit().is_none());
     }
 
     #[apply(all_cred_cipher)]
@@ -128,21 +128,16 @@ mod tests {
 
             // Bob creates a commit but won't merge it immediately (e.g, because his app crashes before he receives the
             // success response from the ds)
-            let unmerged_commit_guard = conversation.acting_as(&bob).await.update_unmerged().await;
+            let unmerged_commit_guard = conversation.acting_as(&bob).update_unmerged();
             let unmerged_commit = unmerged_commit_guard.message();
 
             // Alice decrypts the commit...
-            let conversation = unmerged_commit_guard.notify_member(&alice).await.finish();
+            let conversation = unmerged_commit_guard.notify_member(&alice).finish();
 
             // ...then Alice generates new messages for this epoch
-            let app_msg = conversation
-                .guard()
-                .await
-                .encrypt_message(b"Hello Bob !")
-                .await
-                .unwrap();
+            let app_msg = conversation.guard().encrypt_message(b"Hello Bob !").unwrap();
 
-            let proposal_guard = conversation.remove_proposal(&debbie).await;
+            let proposal_guard = conversation.remove_proposal(&debbie);
             let remove_proposal = proposal_guard.message();
             let conversation = proposal_guard.finish();
 
@@ -159,7 +154,7 @@ mod tests {
                 .map(|m| m.to_bytes().unwrap())
                 .chain(std::iter::once(app_msg));
             for m in messages {
-                let decrypt = conversation.guard_of(&bob).await.decrypt_message(m).await;
+                let decrypt = conversation.guard_of(&bob).decrypt_message(m);
                 assert!(
                     matches!(
                         decrypt.unwrap().into_single_deferred(),
@@ -170,21 +165,15 @@ mod tests {
             }
 
             // Bob should have buffered the messages
-            assert_eq!(bob.transaction.count_entities().await.pending_messages, 3);
+            assert_eq!(bob.transaction.count_entities().pending_messages, 3);
 
             let observer = TestEpochObserver::new();
-            bob.session()
-                .await
-                .register_epoch_observer(observer.clone())
-                .await
-                .unwrap();
+            bob.session().register_epoch_observer(observer.clone()).unwrap();
 
             // Finally, Bob receives the green light from the DS and he can merge the external commit
             let mut restored_messages = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(unmerged_commit.to_bytes().unwrap())
-                .await
                 .unwrap();
             // the first decrypted message is the commit; the rest were restored from the inbox
             assert!(
@@ -214,13 +203,12 @@ mod tests {
             assert!(conversation.is_functional_and_contains([&alice, &bob, &charlie]).await);
 
             // After merging we should erase all those pending messages
-            assert_eq!(bob.transaction.count_entities().await.pending_messages, 0);
+            assert_eq!(bob.transaction.count_entities().pending_messages, 0);
 
             bob.transaction.finish().await.unwrap();
 
             let observed_epochs = observer
                 .observed_epochs()
-                .await
                 .into_iter()
                 .map(|(_conversation_id, epoch)| epoch)
                 .collect::<Vec<_>>();
@@ -242,22 +230,17 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
 
             // Bob creates a commit...
-            let commit_guard = conversation.acting_as(&bob).await.update().await;
+            let commit_guard = conversation.acting_as(&bob).update().await;
             let ext_commit = commit_guard.message();
             let conversation = commit_guard.process_member_changes().await.finish();
 
             // And before Alice had the chance to get the commit, Bob will create & send messages in the next epoch
             // which Alice will have to buffer until she receives the commit.
             // This simulates what the DS does with unordered messages
-            let app_msg = conversation
-                .guard_of(&bob)
-                .await
-                .encrypt_message(b"Hello Alice !")
-                .await
-                .unwrap();
-            let proposal_guard = conversation.acting_as(&bob).await.remove_proposal(&charlie).await;
+            let app_msg = conversation.guard_of(&bob).encrypt_message(b"Hello Alice !").unwrap();
+            let proposal_guard = conversation.acting_as(&bob).remove_proposal(&charlie);
             let proposal = proposal_guard.message();
-            let commit_guard = proposal_guard.finish().acting_as(&bob).await.invite([&debbie]).await;
+            let commit_guard = proposal_guard.finish().acting_as(&bob).invite([&debbie]).await;
             let commit = commit_guard.message();
             let conversation = commit_guard.process_member_changes().await.finish();
 
@@ -265,7 +248,7 @@ mod tests {
             // To add more fun, he will buffer the messages in the reverse order from which they were sent.
             let messages = vec![commit, proposal].into_iter().map(|m| m.to_bytes().unwrap());
             for m in messages {
-                let decrypt = conversation.guard_of(&alice).await.decrypt_message(m).await;
+                let decrypt = conversation.guard_of(&alice).decrypt_message(m);
                 assert!(
                     matches!(
                         decrypt.unwrap().into_single_deferred(),
@@ -274,7 +257,7 @@ mod tests {
                     "the message must have been deferred"
                 );
             }
-            let decrypt = conversation.guard().await.decrypt_message(app_msg).await;
+            let decrypt = conversation.guard().decrypt_message(app_msg);
             assert!(
                 matches!(
                     decrypt.unwrap().into_single_deferred(),
@@ -284,24 +267,14 @@ mod tests {
             );
 
             // Alice should have buffered the messages
-            assert_eq!(alice.transaction.count_entities().await.pending_messages, 3);
+            assert_eq!(alice.transaction.count_entities().pending_messages, 3);
 
             let observer = TestEpochObserver::new();
-            alice
-                .session()
-                .await
-                .register_epoch_observer(observer.clone())
-                .await
-                .unwrap();
+            alice.session().register_epoch_observer(observer.clone()).unwrap();
 
             // Finally, Alice receives the original commit for this epoch
             let original_commit = ext_commit.to_bytes().unwrap();
-            let mut restored_messages = conversation
-                .guard()
-                .await
-                .decrypt_message(original_commit)
-                .await
-                .unwrap();
+            let mut restored_messages = conversation.guard().decrypt_message(original_commit).unwrap();
             // the first decrypted message is the commit; the rest were restored from the inbox
             assert!(
                 restored_messages.first().is_some_and(|outcome| matches!(
@@ -328,13 +301,12 @@ mod tests {
             assert!(conversation.is_functional_and_contains([&alice, &bob, &debbie]).await);
 
             // After merging we should erase all those pending messages
-            assert_eq!(alice.transaction.count_entities().await.pending_messages, 0);
+            assert_eq!(alice.transaction.count_entities().pending_messages, 0);
 
             alice.transaction.finish().await.unwrap();
 
             let observed_epochs = observer
                 .observed_epochs()
-                .await
                 .into_iter()
                 .map(|(_conversation_id, epoch)| epoch)
                 .collect::<Vec<_>>();
@@ -365,11 +337,10 @@ mod tests {
         let conversation_id = conversation.id().clone();
 
         // Bob removes Alice. Charlie hears about it; Alice does not, so she stays at epoch 1.
-        let commit_guard = conversation.acting_as(&bob).await.remove(&alice).await;
+        let commit_guard = conversation.acting_as(&bob).remove(&alice).await;
         let removal_commit = commit_guard.message().to_bytes().unwrap();
         let conversation = commit_guard
             .notify_member(&charlie)
-            .await
             .process_member_changes()
             .await
             .finish();
@@ -377,13 +348,11 @@ mod tests {
         // Bob then speaks in the new epoch.
         let app_msg = conversation
             .guard_of(&bob)
-            .await
             .encrypt_message(b"Hello from epoch 2!")
-            .await
             .unwrap();
 
         // Alice is still at epoch 1, so she buffers the message.
-        let decrypt = conversation.guard_of(&alice).await.decrypt_message(app_msg).await;
+        let decrypt = conversation.guard_of(&alice).decrypt_message(app_msg);
         assert!(
             matches!(
                 decrypt.unwrap().into_single_deferred(),
@@ -392,7 +361,7 @@ mod tests {
             "the message must have been deferred"
         );
         assert_eq!(
-            alice.transaction.count_entities().await.pending_messages,
+            alice.transaction.count_entities().pending_messages,
             1,
             "the message Alice could not decrypt must have been buffered"
         );
@@ -406,10 +375,8 @@ mod tests {
         let decrypted = alice
             .transaction
             .conversation(&conversation_id)
-            .await
             .unwrap()
             .decrypt_message(&removal_commit)
-            .await
             .expect("Alice must be able to process her own removal")
             .into_single_decrypted()
             .into_commit()
@@ -421,7 +388,7 @@ mod tests {
 
         alice.commit_transaction().await;
 
-        let counts = alice.transaction.count_entities().await;
+        let counts = alice.transaction.count_entities();
         assert_eq!(
             counts.group, 0,
             "processing her own removal must have wiped the conversation"
@@ -449,26 +416,21 @@ mod tests {
 
         // Bob commits at epoch 1, advancing the group to epoch 2. Charlie hears about it;
         // Alice does not, so she stays at epoch 1.
-        let commit_guard = conversation.acting_as(&bob).await.update().await;
+        let commit_guard = conversation.acting_as(&bob).update().await;
         let first_commit = commit_guard.message().to_bytes().unwrap();
-        let conversation = commit_guard.notify_member(&charlie).await.finish();
+        let conversation = commit_guard.notify_member(&charlie).finish();
 
         // Bob then removes Alice, at epoch 2.
-        let commit_guard = conversation.acting_as(&bob).await.remove(&alice).await;
+        let commit_guard = conversation.acting_as(&bob).remove(&alice).await;
         let removal_commit = commit_guard.message().to_bytes().unwrap();
         let conversation = commit_guard
             .notify_member(&charlie)
-            .await
             .process_member_changes()
             .await
             .finish();
 
         // The DS delivers the removal to Alice first. She's still at epoch 1, so she buffers it.
-        let decrypt = conversation
-            .guard_of(&alice)
-            .await
-            .decrypt_message(&removal_commit)
-            .await;
+        let decrypt = conversation.guard_of(&alice).decrypt_message(&removal_commit);
         assert!(
             matches!(
                 decrypt.unwrap().into_single_deferred(),
@@ -477,7 +439,7 @@ mod tests {
             "the message must have been deferred"
         );
         assert_eq!(
-            alice.transaction.count_entities().await.pending_messages,
+            alice.transaction.count_entities().pending_messages,
             1,
             "the commit Alice could not yet apply must have been buffered"
         );
@@ -491,10 +453,8 @@ mod tests {
         let decrypted = alice
             .transaction
             .conversation(&conversation_id)
-            .await
             .unwrap()
             .decrypt_message(&first_commit)
-            .await
             .expect("the earlier commit must apply");
         let [
             DecryptionOutcome::Decrypted(DecryptedMessage::Commit(first_commit)),
@@ -511,7 +471,7 @@ mod tests {
 
         alice.commit_transaction().await;
 
-        let counts = alice.transaction.count_entities().await;
+        let counts = alice.transaction.count_entities();
         assert_eq!(
             counts.group, 0,
             "processing her own removal must have wiped the conversation"
@@ -544,7 +504,7 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         // Bob commits and merges immediately into his own state; Alice does not receive it yet.
-        let commit_guard = conversation.acting_as(&bob).await.update().await;
+        let commit_guard = conversation.acting_as(&bob).update().await;
         let commit = commit_guard.message();
         let conversation = commit_guard.process_member_changes().await.finish();
 
@@ -552,14 +512,14 @@ mod tests {
         // at generations 0..MESSAGE_COUNT.
         let mut app_messages = Vec::with_capacity(MESSAGE_COUNT.into());
         for i in 0..MESSAGE_COUNT {
-            let msg = conversation.guard_of(&bob).await.encrypt_message([i]).await.unwrap();
+            let msg = conversation.guard_of(&bob).encrypt_message([i]).unwrap();
             app_messages.push(msg);
         }
 
         // The DS hands these to Alice newest first, oldest last. Alice is still on the old epoch,
         // so each one gets buffered individually, in that same order.
         for msg in app_messages.iter().rev() {
-            let decrypt = conversation.guard_of(&alice).await.decrypt_message(msg).await;
+            let decrypt = conversation.guard_of(&alice).decrypt_message(msg);
             assert!(
                 matches!(
                     decrypt.unwrap().into_single_deferred(),
@@ -569,7 +529,7 @@ mod tests {
             );
         }
         assert_eq!(
-            alice.transaction.count_entities().await.pending_messages,
+            alice.transaction.count_entities().pending_messages,
             u32::from(MESSAGE_COUNT)
         );
 
@@ -577,9 +537,7 @@ mod tests {
         // decryptable must come back with it.
         let mut restored = conversation
             .guard_of(&alice)
-            .await
             .decrypt_message(commit.to_bytes().unwrap())
-            .await
             .expect("the commit must merge even though some buffered messages can't be decrypted");
         // the first decrypted message is the commit; the rest were restored from the inbox
         assert!(
@@ -614,12 +572,12 @@ mod tests {
         );
 
         assert_eq!(
-            conversation.guard_of(&alice).await.group().await.epoch().as_u64(),
-            conversation.guard_of(&bob).await.group().await.epoch().as_u64(),
+            conversation.guard_of(&alice).group().epoch().as_u64(),
+            conversation.guard_of(&bob).group().epoch().as_u64(),
             "the commit must have merged into Alice's group"
         );
         assert_eq!(
-            alice.transaction.count_entities().await.pending_messages,
+            alice.transaction.count_entities().pending_messages,
             0,
             "the buffer must be cleared even though some of its messages could not be decrypted"
         );
@@ -648,33 +606,29 @@ mod tests {
             // At this point only the observer is going to receive messages, because that shouldn't impact group state.
 
             // external 0 sends a proposal to remove 114
-            let proposal_guard = conversation.external_remove_proposal(&external_0, &member_114).await;
+            let proposal_guard = conversation.external_remove_proposal(&external_0, &member_114);
             let proposal_remove_114_1 = proposal_guard.message();
             let conversation = proposal_guard.finish();
 
             let id = conversation.id().clone();
 
             // now bump the epoch in external_0: the new member has joined
-            let commit_guard = conversation.external_join_unmerged(&new_member).await;
+            let commit_guard = conversation.external_join_unmerged(&new_member);
 
             let new_member_join_commit = commit_guard.message();
 
             new_member
                 .transaction
                 .conversation_regardless_of_pending_status(&id)
-                .await
                 .unwrap()
                 .merge_commit()
-                .await
                 .unwrap();
             let conversation = commit_guard.process_member_changes().await.finish();
 
             // also create the same proposal with the epoch increased by 1
             let proposal_guard = conversation
                 .acting_as(&new_member)
-                .await
-                .external_remove_proposal(&external_0, &member_114)
-                .await;
+                .external_remove_proposal(&external_0, &member_114);
             let proposal_remove_114_2 = proposal_guard.message();
             let conversation = proposal_guard.finish();
 
@@ -682,16 +636,12 @@ mod tests {
             println!("observer executing first proposal");
             conversation
                 .guard()
-                .await
-                .decrypt_message(&proposal_remove_114_1.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_114_1.to_bytes().unwrap())
                 .unwrap();
             println!("observer executing second proposal");
             let result = conversation
                 .guard()
-                .await
-                .decrypt_message(&proposal_remove_114_2.to_bytes().unwrap())
-                .await;
+                .decrypt_message(proposal_remove_114_2.to_bytes().unwrap());
             assert!(
                 matches!(
                     result.unwrap().into_single_deferred(),
@@ -702,9 +652,7 @@ mod tests {
             println!("executing commit adding new user");
             conversation
                 .guard()
-                .await
-                .decrypt_message(&new_member_join_commit.to_bytes().unwrap())
-                .await
+                .decrypt_message(new_member_join_commit.to_bytes().unwrap())
                 .unwrap();
 
             // now the new member receives the messages in order
@@ -712,9 +660,7 @@ mod tests {
             assert!(matches!(
                 conversation
                     .guard_of(&new_member)
-                    .await
-                    .decrypt_message(&proposal_remove_114_1.to_bytes().unwrap())
-                    .await
+                    .decrypt_message(proposal_remove_114_1.to_bytes().unwrap())
                     .unwrap()
                     .into_single_rejected(),
                 RejectionReason::StaleProposal,
@@ -722,9 +668,7 @@ mod tests {
             println!("new_member executing second proposal");
             conversation
                 .guard_of(&new_member)
-                .await
-                .decrypt_message(&proposal_remove_114_2.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_114_2.to_bytes().unwrap())
                 .unwrap();
 
             // now let's switch to the perspective of member 27
@@ -732,21 +676,17 @@ mod tests {
             // plus a "remove 115" proposal. We can assume that they observe the 2nd
             // "remove 114" proposal because they advanced the epoch correctly when
             // the new member was added.
-            let proposal_guard = conversation.external_remove_proposal(&external_0, &member_115).await;
+            let proposal_guard = conversation.external_remove_proposal(&external_0, &member_115);
             let proposal_remove_115 = proposal_guard.message();
             let conversation = proposal_guard.finish();
 
             conversation
                 .guard_of(&member_27)
-                .await
-                .decrypt_message(&proposal_remove_114_1.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_114_1.to_bytes().unwrap())
                 .unwrap();
             let result = conversation
                 .guard_of(&member_27)
-                .await
-                .decrypt_message(&proposal_remove_114_2.to_bytes().unwrap())
-                .await;
+                .decrypt_message(proposal_remove_114_2.to_bytes().unwrap());
             assert!(
                 matches!(
                     result.unwrap().into_single_deferred(),
@@ -756,37 +696,29 @@ mod tests {
             );
             conversation
                 .guard_of(&member_27)
-                .await
-                .decrypt_message(&new_member_join_commit.to_bytes().unwrap())
-                .await
+                .decrypt_message(new_member_join_commit.to_bytes().unwrap())
                 .unwrap();
             conversation
                 .guard_of(&member_27)
-                .await
-                .decrypt_message(&proposal_remove_115.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_115.to_bytes().unwrap())
                 .unwrap();
 
             // In this case, note that observer receives the proposal before the commit.
             // This is the straightforward ordering and easy to deal with.
             conversation
                 .guard()
-                .await
-                .decrypt_message(&proposal_remove_115.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_115.to_bytes().unwrap())
                 .unwrap();
 
             let commit_guard = conversation
                 .acting_as(&member_27)
-                .await
                 .commit_pending_proposals()
                 .await
-                .notify_member(&observer)
-                .await;
+                .notify_member(&observer);
 
             // In this case, new_member receives the commit before the proposal. This means that
             // the commit has to be buffered until the proposal it references is received.
-            let (commit_guard, result) = commit_guard.notify_member_fallible(&new_member).await;
+            let (commit_guard, result) = commit_guard.notify_member_fallible(&new_member);
             assert!(
                 matches!(result.unwrap().into_single_deferred(), DeferralReason::MissingProposal),
                 "the commit must have been deferred until its proposal arrives"
@@ -794,9 +726,7 @@ mod tests {
             let conversation = commit_guard.process_member_changes().await.finish();
             conversation
                 .guard_of(&new_member)
-                .await
-                .decrypt_message(&proposal_remove_115.to_bytes().unwrap())
-                .await
+                .decrypt_message(proposal_remove_115.to_bytes().unwrap())
                 .unwrap();
 
             assert!(

@@ -48,8 +48,8 @@ mod tests {
         assert!(matches!(context.finish().await, Err(Error::OperationInFlight)));
 
         // the operation can neither carry on nor keep the next transaction from starting
-        assert!(operation.transaction.get_unique::<ConsumerData>().await.is_err());
-        assert!(!database.exists::<ConsumerData>().await.unwrap());
+        assert!(operation.transaction.get_unique::<ConsumerData>().is_err());
+        assert!(!database.exists::<ConsumerData>().unwrap());
         core_crypto.new_transaction().await.unwrap();
     }
 
@@ -59,7 +59,7 @@ mod tests {
         let context = core_crypto.new_transaction().await.unwrap();
 
         let _operation = context.inner().unwrap();
-        context.abort().await.unwrap();
+        context.abort().unwrap();
 
         assert!(matches!(
             context.inner().map(|_| ()),

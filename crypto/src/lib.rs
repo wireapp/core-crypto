@@ -148,21 +148,21 @@ impl CoreCrypto {
     }
 
     /// Set the session's PKI Environment
-    pub async fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
-        *self.pki_environment.write().await = pki_environment.clone();
-        if let Some(mls_session) = self.mls.read().await.as_ref() {
-            mls_session.mls_provider.set_pki_environment(pki_environment).await;
+    pub fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
+        *self.pki_environment.write() = pki_environment.clone();
+        if let Some(mls_session) = self.mls.read().as_ref() {
+            mls_session.mls_provider.set_pki_environment(pki_environment);
         }
     }
 
     /// Get the session's PKI Environment
-    pub async fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
-        self.pki_environment.read().await.clone()
+    pub fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
+        self.pki_environment.read().clone()
     }
 
     /// Get the mls session if initialized
-    pub async fn mls_session(&self) -> Result<Arc<Session>> {
-        match self.mls.read().await.as_ref() {
+    pub fn mls_session(&self) -> Result<Arc<Session>> {
+        match self.mls.read().as_ref() {
             Some(session) => Ok(session.clone()),
             None => Err(RecursiveError::context("Getting mls session")(mls::session::Error::MlsNotInitialized).into()),
         }

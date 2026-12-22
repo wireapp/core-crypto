@@ -64,7 +64,7 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
             assert_eq!(1, conversation.member_count().await);
-            let alice_can_send_message = conversation.guard().await.encrypt_message(b"me").await;
+            let alice_can_send_message = conversation.guard().encrypt_message(b"me");
             assert!(alice_can_send_message.is_ok());
         })
         .await;
@@ -106,32 +106,32 @@ mod tests {
         use super::Error;
         use crate::{ClientId, CredentialType, E2eiConversationState, mls::conversation::Conversation, test_utils::*};
 
-        async fn all_identities_check<const N: usize>(
+        fn all_identities_check<const N: usize>(
             conversation: &Conversation,
             user_ids: &[Uuid; N],
             expected_sizes: [usize; N],
         ) {
-            let all_identities = conversation.get_user_identities(user_ids).await.unwrap();
+            let all_identities = conversation.get_user_identities(user_ids).unwrap();
             assert_eq!(all_identities.len(), N);
             for (expected_size, user_id) in expected_sizes.into_iter().zip(user_ids.iter()) {
                 let alice_identities = all_identities.get(user_id).unwrap();
                 assert_eq!(alice_identities.len(), expected_size);
             }
             // Not found
-            let not_found = conversation.get_user_identities(&[Uuid::new_v4()]).await.unwrap();
+            let not_found = conversation.get_user_identities(&[Uuid::new_v4()]).unwrap();
             assert!(not_found.is_empty());
 
             // Invalid usage
-            let invalid = conversation.get_user_identities(&[]).await;
+            let invalid = conversation.get_user_identities(&[]);
             assert!(matches!(invalid.unwrap_err(), Error::CallerError(_)));
         }
 
-        async fn check_identities_device_status<const N: usize>(
+        fn check_identities_device_status<const N: usize>(
             conversation: &Conversation,
             client_ids: &[ClientId; N],
             device_status: &[IdentityStatus; N],
         ) {
-            let mut identities = conversation.get_device_identities(client_ids).await.unwrap();
+            let mut identities = conversation.get_device_identities(client_ids).unwrap();
 
             for (client_id, status) in client_ids.iter().zip(device_status.iter()) {
                 let client_identity = identities.remove(
@@ -149,7 +149,7 @@ mod tests {
             assert!(identities.is_empty());
 
             assert_eq!(
-                conversation.e2ei_conversation_state().await.unwrap(),
+                conversation.e2ei_conversation_state().unwrap(),
                 E2eiConversationState::NotVerified
             );
         }
@@ -162,53 +162,39 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice_android, &alice_ios]).await;
 
-                let (android_id, ios_id) = (alice_android.get_client_id().await, alice_ios.get_client_id().await);
+                let (android_id, ios_id) = (alice_android.get_client_id(), alice_ios.get_client_id());
 
                 let mut android_ids = conversation
                     .guard()
-                    .await
                     .get_device_identities(&[android_id.clone(), ios_id.clone()])
-                    .await
                     .unwrap();
                 android_ids.sort_by(|a, b| a.client_id.cmp(&b.client_id));
                 assert_eq!(android_ids.len(), 2);
                 let mut ios_ids = conversation
                     .guard_of(&alice_ios)
-                    .await
                     .get_device_identities(&[android_id.clone(), ios_id.clone()])
-                    .await
                     .unwrap();
                 ios_ids.sort_by(|a, b| a.client_id.cmp(&b.client_id));
                 assert_eq!(ios_ids.len(), 2);
 
                 assert_eq!(android_ids, ios_ids);
 
-                let android_identities = conversation
-                    .guard()
-                    .await
-                    .get_device_identities(&[android_id])
-                    .await
-                    .unwrap();
+                let android_identities = conversation.guard().get_device_identities(&[android_id]).unwrap();
                 let android_id = android_identities.first().unwrap();
                 assert_eq!(
                     android_id.client_id.clone().unwrap().as_bytes(),
-                    alice_android.transaction.client_id().await.unwrap().as_bytes()
+                    alice_android.transaction.client_id().unwrap().as_bytes()
                 );
 
-                let ios_identities = conversation
-                    .guard()
-                    .await
-                    .get_device_identities(&[ios_id])
-                    .await
-                    .unwrap();
+                let ios_identities = conversation.guard().get_device_identities(&[ios_id]).unwrap();
                 let ios_id = ios_identities.first().unwrap();
                 assert_eq!(
                     ios_id.client_id.clone().unwrap().as_bytes(),
-                    alice_ios.transaction.client_id().await.unwrap().as_bytes()
+                    alice_ios.transaction.client_id().unwrap().as_bytes()
                 );
 
                 let empty_slice: &[ClientId] = &[];
-                let invalid = conversation.guard().await.get_device_identities(empty_slice).await;
+                let invalid = conversation.guard().get_device_identities(empty_slice);
                 assert!(matches!(invalid.unwrap_err(), Error::CallerError(_)));
             })
             .await
@@ -233,18 +219,14 @@ mod tests {
             Box::pin(async move {
                 let [alice, bob, rupert] = &sessions;
                 let conversation = case.create_conversation(&sessions).await;
-                let client_ids = [
-                    alice.get_client_id().await,
-                    bob.get_client_id().await,
-                    rupert.get_client_id().await,
-                ];
+                let client_ids = [alice.get_client_id(), bob.get_client_id(), rupert.get_client_id()];
                 let device_status = [IdentityStatus::Valid, IdentityStatus::Valid, IdentityStatus::Revoked];
 
                 // Do it a multiple times to avoid WPB-6904 happening again
                 for _ in 0..2 {
                     for session in sessions.iter() {
-                        let conversation = conversation.guard_of(session).await;
-                        check_identities_device_status(&conversation, &client_ids, &device_status).await;
+                        let conversation = conversation.guard_of(session);
+                        check_identities_device_status(&conversation, &client_ids, &device_status);
                     }
                 }
             })
@@ -257,21 +239,17 @@ mod tests {
             let [alice_android, alice_ios] = case.sessions().await;
             let conversation = case.create_conversation([&alice_android, &alice_ios]).await;
 
-            let (android_id, ios_id) = (alice_android.get_client_id().await, alice_ios.get_client_id().await);
+            let (android_id, ios_id) = (alice_android.get_client_id(), alice_ios.get_client_id());
 
             let mut android_ids = conversation
                 .guard()
-                .await
                 .get_device_identities(&[android_id.clone(), ios_id.clone()])
-                .await
                 .unwrap();
             android_ids.sort_by_key(|id| id.client_id.clone());
 
             let mut ios_ids = conversation
                 .guard_of(&alice_ios)
-                .await
                 .get_device_identities(&[android_id, ios_id])
-                .await
                 .unwrap();
             ios_ids.sort_by_key(|id| id.client_id.clone());
 
@@ -304,27 +282,23 @@ mod tests {
                 assert_eq!(nb_members, 3);
 
                 let [alice_android, alice_ios, bob_android] = &sessions;
-                assert_eq!(alice_android.get_user_id().await, alice_ios.get_user_id().await);
+                assert_eq!(alice_android.get_user_id(), alice_ios.get_user_id());
 
                 // Finds both Alice's devices
-                let alice_user_id = alice_android.get_user_id().await;
+                let alice_user_id = alice_android.get_user_id();
                 let alice_identities = conversation
                     .guard()
-                    .await
                     .get_user_identities(std::slice::from_ref(&alice_user_id))
-                    .await
                     .unwrap();
                 assert_eq!(alice_identities.len(), 1);
                 let identities = alice_identities.get(&alice_user_id).unwrap();
                 assert_eq!(identities.len(), 2);
 
                 // Finds Bob only device
-                let bob_user_id = bob_android.get_user_id().await;
+                let bob_user_id = bob_android.get_user_id();
                 let bob_identities = conversation
                     .guard()
-                    .await
                     .get_user_identities(std::slice::from_ref(&bob_user_id))
-                    .await
                     .unwrap();
                 assert_eq!(bob_identities.len(), 1);
                 let identities = bob_identities.get(&bob_user_id).unwrap();
@@ -334,7 +308,7 @@ mod tests {
                 let expected_sizes = [2, 1];
 
                 for session in &sessions {
-                    all_identities_check(&*conversation.guard_of(session).await, &user_ids, expected_sizes).await;
+                    all_identities_check(&conversation.guard_of(session), &user_ids, expected_sizes);
                 }
             })
             .await
@@ -354,7 +328,7 @@ mod tests {
                 let conversation = case.create_conversation([&alice]).await;
 
                 let key_length = 128;
-                let result = conversation.guard().await.export_secret_key(key_length).await;
+                let result = conversation.guard().export_secret_key(key_length);
                 assert!(result.is_ok());
                 assert_eq!(result.unwrap().len(), key_length);
             })
@@ -367,7 +341,7 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
 
-                let result = conversation.guard().await.export_secret_key(usize::MAX).await;
+                let result = conversation.guard().export_secret_key(usize::MAX);
                 let error = result.unwrap_err();
                 assert!(innermost_source_matches!(
                     error,
@@ -387,11 +361,11 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
 
-                assert_eq!(conversation.guard().await.get_client_ids().await.unwrap().len(), 1);
+                assert_eq!(conversation.guard().get_client_ids().unwrap().len(), 1);
 
                 let conversation = conversation.invite_notify([&bob]).await;
 
-                assert_eq!(conversation.guard().await.get_client_ids().await.unwrap().len(), 2);
+                assert_eq!(conversation.guard().get_client_ids().unwrap().len(), 2);
             })
             .await
         }
@@ -410,7 +384,7 @@ mod tests {
                     .create_conversation_with_external_sender(&external_sender, [&alice])
                     .await;
 
-                let alice_ext_sender = conversation.guard().await.get_external_sender().await.unwrap();
+                let alice_ext_sender = conversation.guard().get_external_sender().unwrap();
                 let signature_key: Vec<u8> = alice_ext_sender.serialize();
                 assert!(!signature_key.is_empty());
                 assert_eq!(

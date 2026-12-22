@@ -19,10 +19,10 @@ impl ConversationMut {
     /// # Errors
     /// If the conversation can't be found, an error will be returned. Other errors are originating
     /// from OpenMls and the KeyStore
-    pub async fn encrypt_message(&mut self, message: impl AsRef<[u8]>) -> Result<Vec<u8>> {
+    pub fn encrypt_message(&mut self, message: impl AsRef<[u8]>) -> Result<Vec<u8>> {
         #[cfg(debug_assertions)]
         {
-            let group = &self.group().await;
+            let group = &self.group();
             debug_assert!(
                 group.pending_commit().is_none(),
                 "precondition failed; a pending commit exists"
@@ -33,10 +33,10 @@ impl ConversationMut {
             );
         }
 
-        let credential = self.credential().await?;
+        let credential = self.credential()?;
         let signer = credential.signer();
 
-        self.mutate_group(async |provider, group, _| {
+        self.mutate_group(|provider, group, _| {
             let encrypted = group
                 .create_message(provider, &signer, message.as_ref())
                 .map_err(OpenMlsError::wrap("creating encrypted message"))?;
@@ -47,7 +47,6 @@ impl ConversationMut {
                 .map_err(OpenMlsError::wrap("constructing byte vector of encrypted message"))
                 .map_err(Into::into)
         })
-        .await
     }
 }
 
@@ -62,13 +61,11 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob]).await;
 
             let msg = b"Hello bob";
-            let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+            let encrypted = conversation.guard().encrypt_message(msg).unwrap();
             assert_ne!(&msg[..], &encrypted[..]);
             let decrypted = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(encrypted)
-                .await
                 .unwrap()
                 .into_single_decrypted()
                 .into_application_message()
@@ -87,13 +84,11 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob]).await;
 
             let msg = b"Hello bob";
-            let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+            let encrypted = conversation.guard().encrypt_message(msg).unwrap();
             assert_ne!(&msg[..], &encrypted[..]);
             let decrypted = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(encrypted)
-                .await
                 .unwrap()
                 .into_single_decrypted()
                 .into_application_message()
@@ -102,13 +97,11 @@ mod tests {
             assert_eq!(&decrypted[..], &msg[..]);
 
             let msg = b"Hello bob again";
-            let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+            let encrypted = conversation.guard().encrypt_message(msg).unwrap();
             assert_ne!(&msg[..], &encrypted[..]);
             let decrypted = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(encrypted)
-                .await
                 .unwrap()
                 .into_single_decrypted()
                 .into_application_message()

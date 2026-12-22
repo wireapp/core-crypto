@@ -31,7 +31,7 @@ impl TransactionContext {
     /// is used.
     ///
     /// As a side effect, stores the keypackages and some related data in the keystore.
-    pub async fn generate_key_package(
+    pub fn generate_key_package(
         &self,
         credential_ref: &CredentialRef,
         lifetime: Option<Duration>,
@@ -40,9 +40,8 @@ impl TransactionContext {
         let lifetime = Lifetime::new(lifetime.unwrap_or(KEYPACKAGE_DEFAULT_LIFETIME).as_secs());
         let credential = credential_ref
             .load(inner.transaction())
-            .await
             .map_err(RecursiveError::context("loading credential"))?;
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
 
         // The bundle also holds the key package's private keys, which openmls has just stored.
         let bundle = Keypackage::builder()
@@ -59,11 +58,10 @@ impl TransactionContext {
     }
 
     /// Get all [`KeypackageRef`]s known to the keystore.
-    pub async fn get_key_package_refs(&self) -> Result<Vec<KeypackageRef>> {
-        let session = self.session().await?;
+    pub fn get_key_package_refs(&self) -> Result<Vec<KeypackageRef>> {
+        let session = self.session()?;
         session
             .get_keypackage_refs()
-            .await
             .map_err(RecursiveError::context("getting all key package refs for transaction"))
             .map_err(Into::into)
     }

@@ -22,7 +22,7 @@ use crate::{
 ///
 /// This takes a slice, not an iterator: an iterator adapter held across the `await` makes callers' futures fail to be
 /// `Send` in the FFI.
-pub(crate) async fn validate_credentials(
+pub(crate) fn validate_credentials(
     authentication_service: &AuthenticationService,
     credentials: &[impl Borrow<MlsCredential> + Sync],
 ) -> Result<()> {
@@ -32,13 +32,9 @@ pub(crate) async fn validate_credentials(
         credential_client_id(credential)?;
 
         let status = match credential.credential_type() {
-            MlsCredentialType::Basic => {
-                authentication_service
-                    .validate_credential(CredentialRef::Basic {
-                        identity: credential.serialized_content(),
-                    })
-                    .await
-            }
+            MlsCredentialType::Basic => authentication_service.validate_credential(CredentialRef::Basic {
+                identity: credential.serialized_content(),
+            }),
             MlsCredentialType::X509 => {
                 let credential = X509Credential::try_from(credential.clone()).map_err(Error::DecodeX509Chain)?;
                 let chain = credential
@@ -46,9 +42,7 @@ pub(crate) async fn validate_credentials(
                     .iter()
                     .map(|certificate| certificate.as_slice())
                     .collect::<Vec<_>>();
-                authentication_service
-                    .validate_credential(CredentialRef::X509 { certificates: &chain })
-                    .await
+                authentication_service.validate_credential(CredentialRef::X509 { certificates: &chain })
             }
             other => return Err(Error::UnsupportedCredentialType(other.into())),
         };
@@ -66,7 +60,7 @@ pub(crate) async fn validate_credentials(
 /// Validate key packages of members to add, and check their credentials.
 ///
 /// openmls only takes key packages which have been validated.
-pub(crate) async fn validate_key_packages(
+pub(crate) fn validate_key_packages(
     provider: &MlsProvider,
     key_packages: impl IntoIterator<Item = KeyPackageIn>,
 ) -> Result<Vec<KeyPackage>> {
@@ -81,8 +75,7 @@ pub(crate) async fn validate_key_packages(
             .iter()
             .map(|key_package| key_package.leaf_node().credential())
             .collect::<Vec<_>>(),
-    )
-    .await?;
+    )?;
     Ok(key_packages)
 }
 
@@ -100,7 +93,7 @@ mod tests {
     };
 
     /// A key package of `session`'s, with a certificate from a CA no one else trusts.
-    async fn untrusted_key_package(case: &TestContext, session: &SessionContext) -> KeyPackage {
+    fn untrusted_key_package(case: &TestContext, session: &SessionContext) -> KeyPackage {
         let mut untrusted_chain = X509TestChain::init_empty(case.signature_scheme());
         let certificate_bundle = untrusted_chain.issue_simple_certificate_bundle("mallory", None);
         let credential = Credential::x509(case.cipher_suite(), certificate_bundle).unwrap();
@@ -108,16 +101,14 @@ mod tests {
             .transaction
             .add_credential_without_clientid_check(credential)
             .unwrap();
-        session
-            .new_keypackage_from_ref(CredentialRef::from_credential(&credential), None)
-            .await
+        session.new_keypackage_from_ref(CredentialRef::from_credential(&credential), None)
     }
 
     /// A key package of `session`'s, with a certificate from the trusted CA that has no client id in it.
     ///
     /// core-crypto doesn't make credentials like this, so this one is made from a valid credential by swapping in a
     /// certificate for the same key without the client id, as a client without our checks could.
-    async fn key_package_without_client_id(case: &TestContext, session: &SessionContext) -> KeyPackage {
+    fn key_package_without_client_id(case: &TestContext, session: &SessionContext) -> KeyPackage {
         let intermediate = session.x509_chain_unchecked().find_local_intermediate_ca();
         let [client_id] = case.client_ids();
         let certificate = intermediate.create_and_sign_end_identity(CertificateParams {
@@ -144,7 +135,7 @@ mod tests {
         .unwrap();
 
         // core-crypto can't load this credential to make a key package with it, so make one with openmls.
-        let provider = session.transaction.mls_provider().await.unwrap();
+        let provider = session.transaction.mls_provider().unwrap();
         let inner = session.transaction.inner().unwrap();
         KeyPackage::builder()
             .leaf_node_capabilities(ConversationConfiguration::default_leaf_capabilities())
@@ -159,19 +150,17 @@ mod tests {
     }
 
     /// Add a member with openmls directly, skipping core-crypto's checks, as a client without them would.
-    async fn add_unchecked(conversation: &TestConversation<'_>, key_package: KeyPackage) -> MlsMessageOut {
-        let credential = conversation.credential().await;
+    fn add_unchecked(conversation: &TestConversation<'_>, key_package: KeyPackage) -> MlsMessageOut {
+        let credential = conversation.credential();
         conversation
             .guard()
-            .await
-            .mutate_group_test(async |provider, group, _| {
+            .mutate_group_test(|provider, group, _| {
                 let (commit, ..) = group
                     .add_members(provider, &credential.signer(), &[key_package])
                     .unwrap();
                 group.merge_pending_commit(provider).unwrap();
                 Ok(commit)
             })
-            .await
             .unwrap()
     }
 
@@ -200,9 +189,9 @@ mod tests {
         }
         let [alice, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let key_package = untrusted_key_package(&case, &mallory).await;
+        let key_package = untrusted_key_package(&case, &mallory);
 
-        let result = conversation.guard().await.add_members(vec![key_package.into()]).await;
+        let result = conversation.guard().add_members(vec![key_package.into()]).await;
 
         assert_rejected!(result);
     }
@@ -214,14 +203,10 @@ mod tests {
         }
         let [alice, bob, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let key_package = untrusted_key_package(&case, &mallory).await;
-        let commit = add_unchecked(&conversation, key_package).await;
+        let key_package = untrusted_key_package(&case, &mallory);
+        let commit = add_unchecked(&conversation, key_package);
 
-        let result = conversation
-            .guard_of(&bob)
-            .await
-            .decrypt_message(commit.to_bytes().unwrap())
-            .await;
+        let result = conversation.guard_of(&bob).decrypt_message(commit.to_bytes().unwrap());
 
         assert_untrusted!(result);
     }
@@ -233,9 +218,9 @@ mod tests {
         }
         let [alice, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let key_package = key_package_without_client_id(&case, &mallory).await;
+        let key_package = key_package_without_client_id(&case, &mallory);
 
-        let result = conversation.guard().await.add_members(vec![key_package.into()]).await;
+        let result = conversation.guard().add_members(vec![key_package.into()]).await;
 
         assert!(innermost_source_matches!(
             result.unwrap_err(),
@@ -250,21 +235,17 @@ mod tests {
         }
         let [alice, bob, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let key_package = key_package_without_client_id(&case, &mallory).await;
-        let commit = add_unchecked(&conversation, key_package).await;
+        let key_package = key_package_without_client_id(&case, &mallory);
+        let commit = add_unchecked(&conversation, key_package);
 
-        let result = conversation
-            .guard_of(&bob)
-            .await
-            .decrypt_message(commit.to_bytes().unwrap())
-            .await;
+        let result = conversation.guard_of(&bob).decrypt_message(commit.to_bytes().unwrap());
 
         assert!(matches!(
             result.unwrap().into_single_rejected(),
             RejectionReason::MalformedCredential(crate::mls::credential::Error::InvalidIdentity)
         ));
         assert!(
-            conversation.guard_of(&bob).await.get_client_ids().await.is_ok(),
+            conversation.guard_of(&bob).get_client_ids().is_ok(),
             "the rejected commit must leave the group's members readable"
         );
     }
@@ -277,22 +258,22 @@ mod tests {
         }
         let [alice, bob, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let key_package = key_package_without_client_id(&case, &mallory).await;
-        add_unchecked(&conversation, key_package).await;
+        let key_package = key_package_without_client_id(&case, &mallory);
+        add_unchecked(&conversation, key_package);
 
-        let guard = conversation.guard().await;
-        let mut expected = vec![alice.get_client_id().await, bob.get_client_id().await];
+        let guard = conversation.guard();
+        let mut expected = vec![alice.get_client_id(), bob.get_client_id()];
         expected.sort();
 
-        let mut client_ids = guard.get_client_ids().await.unwrap();
+        let mut client_ids = guard.get_client_ids().unwrap();
         client_ids.sort();
         assert_eq!(client_ids, expected);
 
-        let mut next_epoch = guard.members_in_next_epoch().await.unwrap();
+        let mut next_epoch = guard.members_in_next_epoch().unwrap();
         next_epoch.sort();
         assert_eq!(next_epoch, expected);
 
-        let mut with_key = guard.members_with_key().await.unwrap().into_keys().collect::<Vec<_>>();
+        let mut with_key = guard.members_with_key().unwrap().into_keys().collect::<Vec<_>>();
         with_key.sort();
         assert_eq!(with_key, expected);
     }
@@ -304,25 +285,21 @@ mod tests {
         }
         let [alice, bob, mallory] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let key_package = untrusted_key_package(&case, &mallory).await;
-        let credential = conversation.credential().await;
+        let key_package = untrusted_key_package(&case, &mallory);
+        let credential = conversation.credential();
         let proposal = conversation
             .guard()
-            .await
-            .mutate_group_test(async |provider, group, _| {
+            .mutate_group_test(|provider, group, _| {
                 let (proposal, _) = group
                     .propose_add_member(provider, &credential.signer(), &key_package)
                     .unwrap();
                 Ok(proposal)
             })
-            .await
             .unwrap();
 
         let result = conversation
             .guard_of(&bob)
-            .await
-            .decrypt_message(proposal.to_bytes().unwrap())
-            .await;
+            .decrypt_message(proposal.to_bytes().unwrap());
 
         assert_untrusted!(result);
     }
@@ -334,19 +311,18 @@ mod tests {
         }
         let [alice, mallory, dave] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let key_package = untrusted_key_package(&case, &mallory).await;
-        add_unchecked(&conversation, key_package).await;
+        let key_package = untrusted_key_package(&case, &mallory);
+        add_unchecked(&conversation, key_package);
 
-        let dave_key_package = dave.new_keypackage(&case).await;
+        let dave_key_package = dave.new_keypackage(&case);
         conversation
             .guard()
-            .await
             .add_members(vec![dave_key_package.into()])
             .await
             .unwrap();
-        let welcome = conversation.transport().await.latest_welcome_message().await;
+        let welcome = conversation.transport().latest_welcome_message().await;
 
-        let result = dave.transaction.process_welcome_message(welcome).await;
+        let result = dave.transaction.process_welcome_message(welcome);
 
         assert_rejected!(result);
     }
@@ -360,9 +336,9 @@ mod tests {
         }
         let [alice, mallory, guest] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let key_package = untrusted_key_package(&case, &mallory).await;
-        add_unchecked(&conversation, key_package).await;
-        let group_info = conversation.export_group_info().await;
+        let key_package = untrusted_key_package(&case, &mallory);
+        add_unchecked(&conversation, key_package);
+        let group_info = conversation.export_group_info();
 
         let result = guest
             .transaction
@@ -371,11 +347,7 @@ mod tests {
 
         assert_rejected!(result);
         assert!(
-            !guest
-                .transaction
-                .conversation_exists(conversation.id(), None)
-                .await
-                .unwrap(),
+            !guest.transaction.conversation_exists(conversation.id(), None).unwrap(),
             "the rejected join must not leave a group behind"
         );
     }

@@ -32,7 +32,7 @@ impl ConversationMut {
     ///
     /// This function requires acquiring a write lock on the immutable conversation; it will deadlock
     /// if any lock already exists on that conversation.
-    pub(super) async fn mutate_group_with_operation_check<T>(
+    pub(super) fn mutate_group_with_operation_check<T>(
         &mut self,
         operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
         is_immutable_operation: impl FnOnce(&T) -> bool,
@@ -44,18 +44,18 @@ impl ConversationMut {
             .inner()
             .map_err(RecursiveError::context("getting inner from context to mutate group"))?;
         let tx = context_inner.transaction();
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
         let provider = mls_provider.with_transaction(tx);
 
         let Conversation { group, id, .. } = &*self.inner;
-        context_inner.conversation_touched(id).await;
-        let mut group = group.write().await;
+        context_inner.conversation_touched(id);
+        let mut group = group.write();
         if !group.pending_status.is_pending() {
-            self.record_epoch_data(group.mls_group()).await?;
+            self.record_epoch_data(group.mls_group())?;
         }
         let epoch_before_operation = group.epoch();
 
-        let ok_result = operation(&provider, &mut *group, id).await?;
+        let ok_result = operation(&provider, &mut group, id)?;
 
         if is_immutable_operation(&ok_result) {
             return Ok(ok_result);
@@ -81,7 +81,7 @@ impl ConversationMut {
                 .map_err(KeystoreError::wrap("clearing stale inbox messages on epoch change"))?;
         }
 
-        group.persist(tx).await?;
+        group.persist(tx)?;
 
         Ok(ok_result)
     }
@@ -103,19 +103,19 @@ impl ConversationMut {
     ///
     /// This function requires acquiring a write lock on the immutable conversation; it will deadlock
     /// if any lock already exists on that conversation.
-    pub(super) async fn mutate_group<T>(
+    pub(super) fn mutate_group<T>(
         &mut self,
         operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
     ) -> Result<T> {
-        self.mutate_group_with_operation_check(operation, |_| false).await
+        self.mutate_group_with_operation_check(operation, |_| false)
     }
 
     /// Exactly as [`Self::mutate_group`], but accessible from anywhere in core-crypto for testing.
     #[cfg(test)]
-    pub(crate) async fn mutate_group_test<T>(
+    pub(crate) fn mutate_group_test<T>(
         &mut self,
         operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
     ) -> Result<T> {
-        self.mutate_group(operation).await
+        self.mutate_group(operation)
     }
 }

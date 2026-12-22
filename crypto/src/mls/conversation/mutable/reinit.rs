@@ -33,8 +33,7 @@ impl ConversationMut {
         key_packages: Vec<KeyPackageIn>,
     ) -> Result<ConversationId> {
         let proposal = self
-            .reinit_proposal()
-            .await?
+            .reinit_proposal()?
             .ok_or(Error::CallerError("this conversation hasn't committed to a reinit"))?;
         if *credential_ref.cipher_suite() != proposal.ciphersuite() {
             return Err(Error::CallerError(
@@ -42,30 +41,23 @@ impl ConversationMut {
             ));
         }
         let new_id = ConversationId::from(proposal.group_id().as_slice());
-        let reinit_info = self
-            .group()
-            .await
-            .reinit_info(proposal)
-            .ok_or(Error::MlsGroupInvalidState(
-                "a conversation which committed to a reinit must be suspended",
-            ))?;
+        let reinit_info = self.group().reinit_info(proposal).ok_or(Error::MlsGroupInvalidState(
+            "a conversation which committed to a reinit must be suspended",
+        ))?;
 
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
         let key_packages =
-            validate_key_packages(&mls_provider, key_packages)
-                .await
-                .map_err(RecursiveError::mls_credential(
-                    "validating the key packages of the members of the reinitialized conversation",
-                ))?;
+            validate_key_packages(&mls_provider, key_packages).map_err(RecursiveError::mls_credential(
+                "validating the key packages of the members of the reinitialized conversation",
+            ))?;
         let credential = credential_ref
             .load(&*self.database()?)
-            .await
             .map_err(RecursiveError::mls_credential(
                 "loading the credential for the reinitialized conversation",
             ))?;
         let configuration = ConversationConfiguration {
             cipher_suite: credential_ref.cipher_suite(),
-            external_senders: self.configuration().await.external_senders.clone(),
+            external_senders: self.configuration().external_senders.clone(),
         };
 
         let tx_context = self.tx_context.clone();
@@ -78,7 +70,6 @@ impl ConversationMut {
             .with_async_savepoint("complete_reinit", async || {
                 if tx_context
                     .conversation_exists(&new_id, None)
-                    .await
                     .map_err(RecursiveError::transaction("checking whether the successor exists"))?
                 {
                     return Err(Error::CallerError("the successor of this conversation already exists"));
@@ -100,12 +91,11 @@ impl ConversationMut {
 
                 let mut successor = tx_context
                     .persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                    .await
                     .map_err(RecursiveError::transaction("persisting the successor"))?;
 
                 // Once the commit is sent, the delivery service has the successor, and a retry would fail. So wipe
                 // first: if sending fails, the savepoint brings this conversation back.
-                self.wipe().await?;
+                self.wipe()?;
                 successor.send_and_merge_commit(commit).await
             })
             .await?;
@@ -132,7 +122,7 @@ impl ConversationMut {
     }
 
     /// The Reinit proposal this conversation committed to, if it did.
-    pub(crate) async fn reinit_proposal(&self) -> Result<Option<ReInitProposal>> {
+    pub(crate) fn reinit_proposal(&self) -> Result<Option<ReInitProposal>> {
         let inner = self
             .tx_context
             .inner()
@@ -140,7 +130,6 @@ impl ConversationMut {
         let Some(stored) = inner
             .transaction()
             .get_borrowed::<StoredReinitProposal>(self.id.keystore())
-            .await
             .map_err(KeystoreError::wrap("loading reinit proposal"))?
         else {
             return Ok(None);

@@ -19,7 +19,7 @@ impl TransactionContext {
     /// * if no [openmls::key_packages::KeyPackage] can be read from the KeyStore
     /// * if the message can't be decrypted
     #[cfg_attr(test, crate::dispotent)]
-    pub async fn process_welcome_message(&self, welcome: impl Into<MlsMessageIn>) -> Result<ConversationId> {
+    pub fn process_welcome_message(&self, welcome: impl Into<MlsMessageIn>) -> Result<ConversationId> {
         let MlsMessageBodyIn::Welcome(welcome) = welcome.into().extract() else {
             return Err(Error::CallerError(
                 "the message provided to process_welcome_message was not a welcome message",
@@ -32,12 +32,9 @@ impl TransactionContext {
         };
 
         let inner = self.inner()?;
-        let conversation = inner
-            .with_savepoint("process_welcome_message_savepoint", async || {
-                self.persist_conversation_from_welcome_message(welcome, configuration)
-                    .await
-            })
-            .await?;
+        let conversation = inner.with_savepoint("process_welcome_message_savepoint", || {
+            self.persist_conversation_from_welcome_message(welcome, configuration)
+        })?;
 
         let id = conversation.id().to_owned();
 
@@ -58,13 +55,13 @@ mod tests {
             let commit_guard = case.create_conversation([&alice]).await.invite([&bob]).await;
 
             // Keep track of the whatever amount was initially generated
-            let prev_count = bob.transaction.count_entities().await;
+            let prev_count = bob.transaction.count_entities();
             // Bob accepts the welcome message, and as such, it should prune the used keypackage from the store
             commit_guard.notify_members().await;
 
             // Ensure we're left with 1 less keypackage bundle in the store, because it was consumed with the OpenMLS
             // Welcome message
-            let next_count = bob.transaction.count_entities().await;
+            let next_count = bob.transaction.count_entities();
             assert_eq!(next_count.key_package, prev_count.key_package - 1);
             assert_eq!(next_count.hpke_private_key, prev_count.hpke_private_key - 1);
             // The key package's leaf encryption key is stored with the key package, so it went with it.
@@ -84,13 +81,12 @@ mod tests {
                 bob
                     .transaction
                     .new_conversation(&id, credential_ref, case.cfg.clone())
-                    .await
                     .unwrap();
 
                 // Bob's key packages before processing the welcome
-                let key_package_refs_before = bob.transaction.get_key_package_refs().await.unwrap();
+                let key_package_refs_before = bob.transaction.get_key_package_refs().unwrap();
 
-                let welcome = conversation.transport().await.latest_welcome_message().await;
+                let welcome = conversation.transport().latest_welcome_message().await;
 
                 // We need Bob's created key package to be persisted, so we can restore it on error.
                 // Assuming that key package creation happens in its own transaction matches a sufficiently large
@@ -99,11 +95,10 @@ mod tests {
 
                 let join_welcome = bob
                     .transaction
-                    .process_welcome_message(welcome)
-                    .await;
+                    .process_welcome_message(welcome);
 
                 // Bob's key packages after processing the welcome
-                let key_package_refs_after = bob.transaction.get_key_package_refs().await.unwrap();
+                let key_package_refs_after = bob.transaction.get_key_package_refs().unwrap();
 
                 assert!(!key_package_refs_before.is_empty());
                 assert_eq!(key_package_refs_before, key_package_refs_after);
@@ -131,16 +126,15 @@ mod tests {
         // persisting the conversation from the welcome message is bound to fail
         bob.transaction
             .new_conversation(&id, credential_ref, case.cfg.clone())
-            .await
             .unwrap();
 
-        let welcome = conversation.transport().await.latest_welcome_message().await;
+        let welcome = conversation.transport().latest_welcome_message().await;
 
-        let count_before = bob.transaction.count_entities().await;
-        let key_package_refs_before = bob.transaction.get_key_package_refs().await.unwrap();
+        let count_before = bob.transaction.count_entities();
+        let key_package_refs_before = bob.transaction.get_key_package_refs().unwrap();
         assert!(!key_package_refs_before.is_empty());
 
-        let join_welcome = bob.transaction.process_welcome_message(welcome).await;
+        let join_welcome = bob.transaction.process_welcome_message(welcome);
         assert!(innermost_source_matches!(
             join_welcome.unwrap_err(),
             super::Error::ConversationAlreadyExists(i) if i == &id
@@ -148,9 +142,9 @@ mod tests {
 
         // Every entity the welcome touched must be back where it was: the key package itself,
         // its hpke init private key, and its leaf node encryption keypair.
-        let count_after = bob.transaction.count_entities().await;
+        let count_after = bob.transaction.count_entities();
         assert_eq!(count_before, count_after);
-        let key_package_refs_after = bob.transaction.get_key_package_refs().await.unwrap();
+        let key_package_refs_after = bob.transaction.get_key_package_refs().unwrap();
         assert_eq!(key_package_refs_before, key_package_refs_after);
     }
 
@@ -168,39 +162,31 @@ mod tests {
         // The conflicting conversation which makes the first attempt fail
         bob.transaction
             .new_conversation(&id, credential_ref, case.cfg.clone())
-            .await
             .unwrap();
 
-        let welcome = conversation.transport().await.latest_welcome_message().await;
+        let welcome = conversation.transport().latest_welcome_message().await;
 
-        let join_welcome = bob.transaction.process_welcome_message(welcome.clone()).await;
+        let join_welcome = bob.transaction.process_welcome_message(welcome.clone());
         assert!(innermost_source_matches!(
             join_welcome.unwrap_err(),
             super::Error::ConversationAlreadyExists(i) if i == &id
         ));
 
         // Bob gets rid of the conversation which was in the way
-        bob.transaction.conversation(&id).await.unwrap().wipe().await.unwrap();
+        bob.transaction.conversation(&id).unwrap().wipe().unwrap();
 
         // The restored key material is complete, so the second attempt goes through
-        let joined_id = bob.transaction.process_welcome_message(welcome).await.unwrap();
+        let joined_id = bob.transaction.process_welcome_message(welcome).unwrap();
         assert_eq!(joined_id, id);
 
         // And the conversation Bob joined is the real thing: he can talk in it
         let message = bob
             .transaction
             .conversation(&id)
-            .await
             .unwrap()
             .encrypt_message(b"hello")
-            .await
             .unwrap();
-        let decrypted = conversation
-            .guard_of(&alice)
-            .await
-            .decrypt_message(&message)
-            .await
-            .unwrap();
+        let decrypted = conversation.guard_of(&alice).decrypt_message(&message).unwrap();
         assert_eq!(
             decrypted
                 .into_single_decrypted()

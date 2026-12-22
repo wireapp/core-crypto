@@ -28,8 +28,8 @@ impl Session {
     ///
     /// This function should be called 0 or 1 times in a session's lifetime. If called
     /// when an epoch observer already exists, this will return an error.
-    pub async fn register_epoch_observer(&self, epoch_observer: Arc<dyn EpochObserver>) -> Result<()> {
-        let mut observer_guard = self.epoch_observer.write().await;
+    pub fn register_epoch_observer(&self, epoch_observer: Arc<dyn EpochObserver>) -> Result<()> {
+        let mut observer_guard = self.epoch_observer.write();
         if observer_guard.is_some() {
             return Err(Error::EpochObserverAlreadyExists);
         }
@@ -65,9 +65,7 @@ mod tests {
             let observer = TestEpochObserver::new();
             session_context
                 .session()
-                .await
                 .register_epoch_observer(observer.clone())
-                .await
                 .unwrap();
 
             // trigger an epoch
@@ -75,7 +73,7 @@ mod tests {
             session_context.transaction.finish().await.unwrap();
 
             // ensure we have observed the epoch change
-            let observed_epochs = observer.observed_epochs().await;
+            let observed_epochs = observer.observed_epochs();
             assert_eq!(
                 observed_epochs.len(),
                 1,
@@ -97,18 +95,14 @@ mod tests {
 
             //  bob has the observer
             let observer = TestEpochObserver::new();
-            bob.session()
-                .await
-                .register_epoch_observer(observer.clone())
-                .await
-                .unwrap();
+            bob.session().register_epoch_observer(observer.clone()).unwrap();
 
             // alice triggers an epoch
             let id = test_conv.advance_epoch().await.id;
             bob.transaction.finish().await.unwrap();
 
             // ensure we have observed the epoch change
-            let observed_epochs = observer.observed_epochs().await;
+            let observed_epochs = observer.observed_epochs();
             assert_eq!(
                 observed_epochs.len(),
                 1,

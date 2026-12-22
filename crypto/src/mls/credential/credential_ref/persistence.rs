@@ -31,10 +31,9 @@ impl CredentialRef {
     /// Load the credential which matches this ref from the database.
     ///
     /// Note that this does not attach the credential to any Session; it just does the data manipulation.
-    pub async fn load(&self, database: &impl FetchFromDatabase) -> Result<Credential> {
+    pub fn load(&self, database: &impl FetchFromDatabase) -> Result<Credential> {
         database
             .get::<StoredCredential>(&self.keystore_pk())
-            .await
             .map_err(KeystoreError::wrap("finding credential"))?
             .ok_or_else(|| Error::CredentialRefNotFound(self.public_key_hash()))
             .and_then(|stored_credential| {
@@ -50,10 +49,9 @@ impl CredentialRef {
     /// you can't get it simpliy by calling [`Self::load`]. The reason for this is that keys
     /// can be quite large, especially in a post-quantum world, and most of the time, we do not
     /// actually need the public key. We therefore offer this method to load it dynamically.
-    pub async fn public_key(&self, database: &impl FetchFromDatabase) -> Result<Vec<u8>> {
+    pub fn public_key(&self, database: &impl FetchFromDatabase) -> Result<Vec<u8>> {
         database
             .get::<StoredCredential>(&self.keystore_pk())
-            .await
             .map_err(KeystoreError::wrap("finding credential"))?
             .ok_or_else(|| Error::CredentialRefNotFound(self.public_key_hash()))
             .map_err(RecursiveError::context("retrieving public key"))

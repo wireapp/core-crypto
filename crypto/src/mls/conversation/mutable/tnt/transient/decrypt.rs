@@ -11,31 +11,28 @@ use crate::{
 };
 
 impl ConversationMut {
-    pub(in crate::mls::conversation::mutable::tnt) async fn decrypt_transient(
+    pub(in crate::mls::conversation::mutable::tnt) fn decrypt_transient(
         &self,
         message: TransientMessage,
         protocol_version: ProtocolVersion,
         sender: &Member,
     ) -> Result<DecryptionOutcome> {
-        let mls_group = self.group().await;
+        let mls_group = self.group();
         let group_epoch = mls_group.epoch().as_u64();
 
         let message_sender = message.sender();
         let message_counter = message.counter;
-        if self
-            .message_is_duplicate(
-                group_epoch,
-                TntWireFormat::TRANSIENT_MESSAGE,
-                message_sender,
-                message_counter,
-            )
-            .await?
-        {
+        if self.message_is_duplicate(
+            group_epoch,
+            TntWireFormat::TRANSIENT_MESSAGE,
+            message_sender,
+            message_counter,
+        )? {
             return Ok(RejectionReason::DuplicateMessage.into());
         };
 
-        let mls_provider = self.mls_provider().await?;
-        let cipher_suite = self.cipher_suite().await;
+        let mls_provider = self.mls_provider()?;
+        let cipher_suite = self.cipher_suite();
         let aad = message.aad(protocol_version);
         let secrets = transient_message_secrets(mls_provider.crypto(), &aad, &mls_group)?;
         let aad_bytes = message
@@ -63,7 +60,7 @@ impl ConversationMut {
             }
         };
 
-        let decrypted_bytes = self.extract_sender_id(sender, plaintext).await?;
+        let decrypted_bytes = self.extract_sender_id(sender, plaintext)?;
 
         self.persist_rx_message_counter(
             group_epoch,

@@ -22,8 +22,8 @@ impl Session {
     ///
     /// This function should be called 0 or 1 times in a session's lifetime. If called
     /// when an epoch observer already exists, this will return an error.
-    pub async fn register_history_observer(&self, history_observer: Arc<dyn HistoryObserver>) -> crate::Result<()> {
-        let mut history_guard = self.history_observer.write().await;
+    pub fn register_history_observer(&self, history_observer: Arc<dyn HistoryObserver>) -> crate::Result<()> {
+        let mut history_guard = self.history_observer.write();
         if history_guard.is_some() {
             return Err(RecursiveError::context("cannot register a new history observer")(
                 Error::HistoryObserverAlreadyExists,
@@ -41,7 +41,7 @@ impl Session {
         history_secret: &HistorySecret,
     ) {
         // Clone the handle out and release the lock before awaiting; see `notify_epoch_changed`.
-        let handler = self.history_observer.read().await.clone();
+        let handler = self.history_observer.read().clone();
         if let Some(handler) = handler {
             handler.history_client_created(conversation_id, history_secret).await;
         }

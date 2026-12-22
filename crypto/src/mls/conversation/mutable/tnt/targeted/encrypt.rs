@@ -38,7 +38,7 @@ impl ConversationMut {
     ///
     /// Any feature using a targeted, transient or transient targeted message MUST specify why the lower security
     /// guarantees (compared to MLS application messages) are acceptable and/or how they are mitigated.
-    pub async fn encrypt_targeted(
+    pub fn encrypt_targeted(
         &mut self,
         recipient: impl Borrow<ClientIdRef>,
         policy: TargetedMessagePolicy,
@@ -47,27 +47,24 @@ impl ConversationMut {
         let mls_provider = self
             .tx_context
             .mls_provider()
-            .await
             .map_err(RecursiveError::transaction("obtaining crypto provider"))?;
 
-        let targeted = self
-            .mutate_group(async |_, group_state, _| {
-                let recipient = group_state
-                    .mls_group()
-                    .members()
-                    .find(|member| {
-                        credential_client_id(&member.credential).is_ok_and(|identity| &*identity == recipient.borrow())
-                    })
-                    .ok_or_else(|| Error::MemberNotFound(recipient.borrow().to_owned()))?;
-                Self::create_targeted_message(policy, group_state, &mls_provider, &recipient, &message)
-            })
-            .await?;
+        let targeted = self.mutate_group(|_, group_state, _| {
+            let recipient = group_state
+                .mls_group()
+                .members()
+                .find(|member| {
+                    credential_client_id(&member.credential).is_ok_and(|identity| &*identity == recipient.borrow())
+                })
+                .ok_or_else(|| Error::MemberNotFound(recipient.borrow().to_owned()))?;
+            Self::create_targeted_message(policy, group_state, &mls_provider, &recipient, &message)
+        })?;
 
         let tbs = match policy {
             TargetedMessagePolicy::Transient => TntMessageTBS::new_transient_targeted(targeted),
             TargetedMessagePolicy::Persisted => TntMessageTBS::new_targeted(targeted),
         };
-        self.sign_tnt_message(tbs).await
+        self.sign_tnt_message(tbs)
     }
 
     fn create_targeted_message(

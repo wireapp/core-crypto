@@ -35,29 +35,27 @@ impl ConversationMut {
     /// Apply a pending commit
     ///
     /// Returns the Reinit proposal if the commit carried one.
-    pub(super) async fn commit_accepted(&mut self) -> Result<Option<ReInitProposal>> {
-        let (was_pending, reinit_proposal) = self
-            .mutate_group(async |provider, group, _| {
-                let was_pending = std::mem::replace(&mut group.pending_status, PendingStatus::Operational).is_pending();
-                let reinit_proposal = group
-                    .pending_commit()
-                    .and_then(|commit| commit.reinit_proposal())
-                    .cloned();
+    pub(super) fn commit_accepted(&mut self) -> Result<Option<ReInitProposal>> {
+        let (was_pending, reinit_proposal) = self.mutate_group(|provider, group, _| {
+            let was_pending = std::mem::replace(&mut group.pending_status, PendingStatus::Operational).is_pending();
+            let reinit_proposal = group
+                .pending_commit()
+                .and_then(|commit| commit.reinit_proposal())
+                .cloned();
 
-                group
-                    .merge_pending_commit(provider)
-                    .map_err(OpenMlsError::wrap("merging pending commit"))?;
+            group
+                .merge_pending_commit(provider)
+                .map_err(OpenMlsError::wrap("merging pending commit"))?;
 
-                Ok((was_pending, reinit_proposal))
-            })
-            .await?;
+            Ok((was_pending, reinit_proposal))
+        })?;
 
         if let Some(reinit_proposal) = &reinit_proposal {
             self.store_reinit_proposal(reinit_proposal)?;
         }
 
         if was_pending {
-            self.record_initial_epoch_data().await.map_err(RecursiveError::context(
+            self.record_initial_epoch_data().map_err(RecursiveError::context(
                 "recording initial epoch data when realizing a group",
             ))?;
         }
@@ -73,8 +71,8 @@ impl ConversationMut {
     ///
     /// # Errors
     /// When there is no pending commit
-    pub(crate) async fn clear_pending_commit(&mut self) -> Result<()> {
-        self.mutate_group(async |provider, group, id| {
+    pub(crate) fn clear_pending_commit(&mut self) -> Result<()> {
+        self.mutate_group(|provider, group, id| {
             if group.pending_commit().is_none() {
                 return Err(Error::PendingCommitNotFound);
             }
@@ -84,13 +82,12 @@ impl ConversationMut {
             log::info!(group_id = id.to_owned(); "Cleared pending commit.");
             Ok(())
         })
-        .await
     }
 
     /// Clear a pending commit if it exists. Unlike [Self::clear_pending_commit],
     /// don't throw an error if there is none.
-    pub(crate) async fn ensure_no_pending_commit(&mut self) -> Result<()> {
-        match self.clear_pending_commit().await {
+    pub(crate) fn ensure_no_pending_commit(&mut self) -> Result<()> {
+        match self.clear_pending_commit() {
             Err(Error::PendingCommitNotFound) => Ok(()),
             result => result,
         }
@@ -110,12 +107,12 @@ mod tests {
             let [alice, bob] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
-                let commit_guard = conversation.update_unmerged().await.notify_member(&bob).await;
+                let commit_guard = conversation.update_unmerged().notify_member(&bob);
                 let conversation = commit_guard.conversation();
 
-                assert!(conversation.has_pending_commit().await);
+                assert!(conversation.has_pending_commit());
 
-                conversation.guard().await.commit_accepted().await.unwrap();
+                conversation.guard().commit_accepted().unwrap();
 
                 assert_eq!(conversation.member_count().await, 2);
                 assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
@@ -131,18 +128,16 @@ mod tests {
                     .create_conversation([&alice, &bob])
                     .await
                     .remove_proposal_notify(&bob)
-                    .await
-                    .update_unmerged()
-                    .await;
+                    .update_unmerged();
 
                 let conversation = commit.conversation();
 
-                assert!(conversation.has_pending_proposals().await);
-                assert!(conversation.has_pending_commit().await);
+                assert!(conversation.has_pending_proposals());
+                assert!(conversation.has_pending_commit());
 
-                conversation.guard().await.commit_accepted().await.unwrap();
-                assert!(!conversation.has_pending_proposals().await);
-                assert!(!conversation.has_pending_commit().await);
+                conversation.guard().commit_accepted().unwrap();
+                assert!(!conversation.has_pending_proposals());
+                assert!(!conversation.has_pending_commit());
             })
             .await
         }
@@ -156,12 +151,12 @@ mod tests {
             let [alice] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
-                assert!(!conversation.has_pending_commit().await);
+                assert!(!conversation.has_pending_commit());
 
-                let conversation = conversation.update_unmerged().await.finish();
-                assert!(conversation.has_pending_commit().await);
-                conversation.guard().await.clear_pending_commit().await.unwrap();
-                assert!(!conversation.has_pending_commit().await);
+                let conversation = conversation.update_unmerged().finish();
+                assert!(conversation.has_pending_commit());
+                conversation.guard().clear_pending_commit().unwrap();
+                assert!(!conversation.has_pending_commit());
             })
             .await
         }
@@ -171,8 +166,8 @@ mod tests {
             let [alice] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice]).await;
-                assert!(!conversation.has_pending_commit().await);
-                let clear = conversation.guard().await.clear_pending_commit().await;
+                assert!(!conversation.has_pending_commit());
+                let clear = conversation.guard().clear_pending_commit();
                 assert!(matches!(clear.unwrap_err(), Error::PendingCommitNotFound))
             })
             .await
@@ -183,20 +178,20 @@ mod tests {
             let [session] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&session]).await;
-                assert!(!conversation.has_pending_commit().await);
+                assert!(!conversation.has_pending_commit());
 
-                let init = session.transaction.count_entities().await;
+                let init = session.transaction.count_entities();
 
-                let conversation = conversation.update_unmerged().await.finish();
-                assert!(conversation.has_pending_commit().await);
+                let conversation = conversation.update_unmerged().finish();
+                assert!(conversation.has_pending_commit());
 
-                conversation.guard().await.clear_pending_commit().await.unwrap();
-                assert!(!conversation.has_pending_commit().await);
+                conversation.guard().clear_pending_commit().unwrap();
+                assert!(!conversation.has_pending_commit());
 
                 // This whole flow should be idempotent.
                 // Here we verify that we are indeed deleting the `EncryptionKeyPair` created
                 // for the Update commit
-                let after_clear_commit = session.transaction.count_entities().await;
+                let after_clear_commit = session.transaction.count_entities();
                 assert_eq!(init, after_clear_commit);
             })
             .await

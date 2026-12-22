@@ -13,40 +13,35 @@ use crate::{OpenMlsError, RecursiveError, mls::credential::validation::validate_
 /// Creating proposals
 impl ConversationMut {
     /// Used when adding or updating the history client.
-    pub(crate) async fn propose_add_member(&mut self, key_package: KeyPackageIn) -> Result<MlsMessageOut> {
-        let mls_provider = self.mls_provider().await?;
-        let credential = self.credential().await?;
+    pub(crate) fn propose_add_member(&mut self, key_package: KeyPackageIn) -> Result<MlsMessageOut> {
+        let mls_provider = self.mls_provider()?;
+        let credential = self.credential()?;
         let signer = &credential.signer();
         let [key_package] = validate_key_packages(&mls_provider, [key_package])
-            .await
             .map_err(RecursiveError::mls_credential(
                 "validating the key package of the member to add",
             ))?
             .try_into()
             .expect("one key package in, one key package out");
-        let (proposal, _ref) = self
-            .mutate_group(async |provider, group, _| {
-                group
-                    .propose_add_member(provider, signer, &key_package)
-                    .map_err(OpenMlsError::wrap("propose add member"))
-                    .map_err(Into::into)
-            })
-            .await?;
+        let (proposal, _ref) = self.mutate_group(|provider, group, _| {
+            group
+                .propose_add_member(provider, signer, &key_package)
+                .map_err(OpenMlsError::wrap("propose add member"))
+                .map_err(Into::into)
+        })?;
         Ok(proposal)
     }
 
     /// Used when updating the history client.
-    pub(crate) async fn propose_remove_member(&mut self, member: LeafNodeIndex) -> Result<MlsMessageOut> {
-        let credential = self.credential().await?;
+    pub(crate) fn propose_remove_member(&mut self, member: LeafNodeIndex) -> Result<MlsMessageOut> {
+        let credential = self.credential()?;
         let signer = &credential.signer();
-        let (proposal, _ref) = self
-            .mutate_group(async |provider, group, _| {
-                group
-                    .propose_remove_member(provider, signer, member)
-                    .map_err(OpenMlsError::wrap("propose remove member"))
-                    .map_err(Into::into)
-            })
-            .await?;
+        let (proposal, _ref) = self.mutate_group(|provider, group, _| {
+            group
+                .propose_remove_member(provider, signer, member)
+                .map_err(OpenMlsError::wrap("propose remove member"))
+                .map_err(Into::into)
+        })?;
         Ok(proposal)
     }
 }
@@ -63,19 +58,17 @@ mod tests {
             let [alice, bob, charlie] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
-                assert!(!conversation.has_pending_proposals().await);
+                assert!(!conversation.has_pending_proposals());
 
-                let proposal_guard = conversation.invite_proposal(&charlie).await;
-                assert_eq!(proposal_guard.conversation().pending_proposal_count().await, 1);
+                let proposal_guard = conversation.invite_proposal(&charlie);
+                assert_eq!(proposal_guard.conversation().pending_proposal_count(), 1);
                 let commit_guard = proposal_guard
                     .notify_members()
-                    .await
                     .acting_as(&bob)
-                    .await
                     .commit_pending_proposals()
                     .await;
-                assert_eq!(commit_guard.conversation().members_counted_by(&bob).await, 3);
-                assert_eq!(commit_guard.conversation().members_counted_by(&alice).await, 2);
+                assert_eq!(commit_guard.conversation().members_counted_by(&bob), 3);
+                assert_eq!(commit_guard.conversation().members_counted_by(&alice), 2);
 
                 // if 'new_proposal' wasn't durable this would fail because proposal would
                 // not be referenced in commit
@@ -96,14 +89,12 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
 
-                assert!(!conversation.has_pending_proposals().await);
-                let proposal_guard = conversation.remove_proposal(&charlie).await;
-                assert_eq!(proposal_guard.conversation().pending_proposal_count().await, 1);
+                assert!(!conversation.has_pending_proposals());
+                let proposal_guard = conversation.remove_proposal(&charlie);
+                assert_eq!(proposal_guard.conversation().pending_proposal_count(), 1);
                 let conversation = proposal_guard
                     .notify_members()
-                    .await
                     .acting_as(&bob)
-                    .await
                     .commit_pending_proposals_notify()
                     .await;
                 assert_eq!(conversation.member_count().await, 2);
@@ -128,13 +119,13 @@ mod tests {
                 // now, as e.g. a Delivery Service, let's create an external remove proposal
                 // and kick guest out of the conversation
 
-                let conversation = conversation.external_remove_proposal_notify(&ds, &guest).await;
+                let conversation = conversation.external_remove_proposal_notify(&ds, &guest);
                 let conversation = conversation.commit_pending_proposals_notify().await;
                 assert_eq!(conversation.member_count().await, 1);
 
                 // guest can no longer participate
-                assert!(guest.transaction.conversation(conversation.id()).await.is_err());
-                assert!(!conversation.can_talk(&owner, &guest).await);
+                assert!(guest.transaction.conversation(conversation.id()).is_err());
+                assert!(!conversation.can_talk(&owner, &guest));
             })
             .await
         }
@@ -150,18 +141,16 @@ mod tests {
                 assert_eq!(conversation.member_count().await, 2);
 
                 // now, attacker will try to remove guest from the group, and should fail
-                let proposal_guard = conversation
-                    .external_remove_proposal_with_sender_index(&attacker, 1, &guest)
-                    .await;
+                let proposal_guard = conversation.external_remove_proposal_with_sender_index(&attacker, 1, &guest);
 
-                let (proposal_guard, owner_decrypt) = proposal_guard.notify_member_fallible(&owner).await;
+                let (proposal_guard, owner_decrypt) = proposal_guard.notify_member_fallible(&owner);
 
                 assert!(matches!(
                     owner_decrypt.unwrap().into_single_rejected(),
                     RejectionReason::UnauthorizedExternalSender
                 ));
 
-                let (_, guest_decrypt) = proposal_guard.notify_member_fallible(&guest).await;
+                let (_, guest_decrypt) = proposal_guard.notify_member_fallible(&guest);
                 assert!(matches!(
                     guest_decrypt.unwrap().into_single_rejected(),
                     RejectionReason::UnauthorizedExternalSender
@@ -184,15 +173,15 @@ mod tests {
 
                 // Intentionally use the guest's credential, and therefore the guest's signature
                 // key when generating the proposal so that the signature verification fails.
-                let proposal_guard = conversation.external_remove_proposal(&guest, &guest).await;
+                let proposal_guard = conversation.external_remove_proposal(&guest, &guest);
 
-                let (proposal_guard, owner_decrypt) = proposal_guard.notify_member_fallible(&owner).await;
+                let (proposal_guard, owner_decrypt) = proposal_guard.notify_member_fallible(&owner);
                 assert!(matches!(
                     owner_decrypt.unwrap().into_single_rejected(),
                     RejectionReason::InvalidSignature
                 ));
 
-                let (_, guest_decrypt) = proposal_guard.notify_member_fallible(&guest).await;
+                let (_, guest_decrypt) = proposal_guard.notify_member_fallible(&guest);
                 assert!(matches!(
                     guest_decrypt.unwrap().into_single_rejected(),
                     RejectionReason::InvalidSignature
@@ -221,17 +210,13 @@ mod tests {
 
                 // joiner from Welcome should be able to verify the external remove proposal since
                 // it has fetched back the external_sender from Welcome
-                let conversation = conversation.external_remove_proposal_notify(&ds, &bob).await;
-                let conversation = conversation
-                    .acting_as(&charlie)
-                    .await
-                    .commit_pending_proposals_notify()
-                    .await;
+                let conversation = conversation.external_remove_proposal_notify(&ds, &bob);
+                let conversation = conversation.acting_as(&charlie).commit_pending_proposals_notify().await;
 
                 assert_eq!(conversation.member_count().await, 2);
 
                 assert!(conversation.is_functional_and_contains([&alice, &charlie]).await);
-                assert!(!conversation.can_talk(&alice, &bob).await);
+                assert!(!conversation.can_talk(&alice, &bob));
             })
             .await
         }
@@ -254,17 +239,13 @@ mod tests {
 
                 // joiner from external commit should be able to verify the external remove proposal
                 // since it has fetched back the external_sender from external commit
-                let conversation = conversation.external_remove_proposal_notify(&ds, &bob).await;
-                let conversation = conversation
-                    .acting_as(&charlie)
-                    .await
-                    .commit_pending_proposals_notify()
-                    .await;
+                let conversation = conversation.external_remove_proposal_notify(&ds, &bob);
+                let conversation = conversation.acting_as(&charlie).commit_pending_proposals_notify().await;
 
                 assert_eq!(conversation.member_count().await, 2);
 
                 assert!(conversation.is_functional_and_contains([&alice, &charlie]).await);
-                assert!(!conversation.can_talk(&alice, &bob).await);
+                assert!(!conversation.can_talk(&alice, &bob));
             })
             .await
         }
@@ -280,13 +261,11 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
                 let id = conversation.id().clone();
 
-                let proposal_guard = conversation.remove_proposal(&charlie).await;
+                let proposal_guard = conversation.remove_proposal(&charlie);
                 let proposal = proposal_guard.message();
                 proposal_guard
                     .notify_members()
-                    .await
                     .acting_as(&bob)
-                    .await
                     .commit_pending_proposals_notify()
                     .await;
                 // epoch++
@@ -295,10 +274,8 @@ mod tests {
                 let past_proposal = bob
                     .transaction
                     .conversation(&id)
-                    .await
                     .unwrap()
-                    .decrypt_message(&proposal.to_bytes().unwrap())
-                    .await;
+                    .decrypt_message(proposal.to_bytes().unwrap());
                 assert!(matches!(
                     past_proposal.unwrap().into_single_rejected(),
                     RejectionReason::StaleProposal

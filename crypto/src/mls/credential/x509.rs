@@ -79,13 +79,10 @@ impl CertificateBundle {
     }
 
     /// Reads the client_id from the leaf certificate
-    pub async fn get_client_id(&self, pki_env: &PkiEnvironment) -> Result<ClientId> {
+    pub fn get_client_id(&self, pki_env: &PkiEnvironment) -> Result<ClientId> {
         let leaf = self.certificate_chain.first().ok_or(Error::InvalidIdentity)?;
 
-        let identity = leaf
-            .extract_identity(pki_env)
-            .await
-            .map_err(|_| Error::InvalidIdentity)?;
+        let identity = leaf.extract_identity(pki_env).map_err(|_| Error::InvalidIdentity)?;
 
         ClientId::try_from_str_with_base64_user_id(&identity.client_id)
             .map_err(RecursiveError::context(
@@ -155,7 +152,7 @@ impl Credential {
     /// For now we only care about X509 credentials which require the pki_env as an external resource.
     /// As soon as we have validation logic for other types the pki_env parameter becomes very smelly.
     /// Other credential types will just return.
-    pub(crate) async fn check(&self, pki_env: &PkiEnvironment) -> Result<()> {
+    pub(crate) fn check(&self, pki_env: &PkiEnvironment) -> Result<()> {
         if self.credential_type == CredentialType::X509 {
             let cert = self
                 .mls_credential()
@@ -166,7 +163,6 @@ impl Credential {
 
             pki_env
                 .validate_cert(&cert)
-                .await
                 .map_err(RecursiveError::e2e_identity("validating credential certificate"))?;
         }
         Ok(())
