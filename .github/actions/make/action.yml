@@ -34,6 +34,9 @@ inputs:
     description: Set the value of RUSTFLAGS via setup-and-cache-rust
     required: false
     default: -D warnings
+  uses-android-ndk:
+    description: Whether to run setup-android-ndk if no artifact was found
+    required: false
   uses-jazzy:
     description: Whether to run setup-jazzy if no artifact was found
     required: false
@@ -135,6 +138,12 @@ runs:
         target: ${{ inputs.rust-target }}
         rustflags: ${{ inputs.rust-rustflags }}
         cache: ${{ inputs.rust-cache }}
+
+    - name: setup-android-ndk
+      if: >-
+        steps.download.outputs.found != 'true' && inputs.uses-android-ndk == 'true'
+        && env.MAKE_ANDROID_NDK_READY != 'true'
+      uses: ./.github/actions/setup-android-ndk
 
     - name: setup-jazzy
       if: steps.download.outputs.found != 'true' && inputs.uses-jazzy == 'true'

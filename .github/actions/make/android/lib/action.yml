@@ -45,5 +45,6 @@ runs:
           target/${{ env.ANDROID_TARGET }}/release/libcore_crypto_ffi.so
         gh-token: ${{ inputs.gh-token }}
         uses-rust: true
+        uses-android-ndk: true
         rust-target: ${{ env.ANDROID_TARGET }}
         artifact-generation: ${{ inputs.artifact-generation }}
