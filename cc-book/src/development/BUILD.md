@@ -75,3 +75,94 @@ doesn't end up in the released artifacts.
 
 For the published artifacts and the platforms they support, see
 [Release Artifacts](../release_artifacts.md#kotlin-multiplatform).
+
+## UBRN and ubjs
+
+[UBRN](https://github.com/jhugman/uniffi-bindgen-react-native) (`uniffi-bindgen-react-native`) generates the TypeScript
+bindings. Despite its name, we don't use it for React Native.
+
+The `@ubjs/*` packages are the runtime of these bindings, and are developed in the same repository. UBRN doesn't
+generate glue code for each exported function. It generates a table of the library's function signatures, and a *player*
+reads this table to call the library:
+
+- `@ubjs/core` contains the types and helpers which the generated code imports.
+- `@ubjs/wasm` is the player for WebAssembly.
+- `@ubjs/node` is the player for native libraries. It's a [Node-API](https://nodejs.org/api/n-api.html) (napi) addon
+  which loads the library at runtime.
+- `@ubjs/worker` forwards calls to a player in another JavaScript context through a `MessagePort`.
+
+UBRN may support an older UniFFI version than the one the other bindings use. Therefore, `crypto-ffi` depends on both
+versions, and its `wasm` and `napi` features select the one for UBRN.
+
+### How the players work
+
+UniFFI only uses a small, fixed set of types at the FFI boundary: numbers, handles, byte buffers, structs and callbacks.
+So a player only has to handle these types once, and can then call any UniFFI library whose signature table it's given.
+Both players work with the same kind of table and offer the generated code the same functions:
+
+```mermaid
+graph TD
+    G["Generated bindings<br/>convert between TypeScript types and FFI types"]
+    T["Generated signature table"]
+    M["UniFFI metadata in the compiled library"]
+    M -->|UBRN generates| G
+    M -->|UBRN generates| T
+    G -->|calls by name| W
+    G -->|calls by name| N
+    T -.->|registered with| W
+    T -.->|registered with| N
+    W["Wasm player<br/>@ubjs/wasm, JavaScript"]
+    N["Native player<br/>@ubjs/node, Node-API addon in Rust"]
+    W -->|"wasm exports,<br/>buffers in linear memory"| WL["CoreCrypto wasm module"]
+    N -->|"symbols called through libffi,<br/>buffers in native memory"| NL["CoreCrypto native library"]
+```
+
+- The wasm player instantiates the module and calls its exports. It writes structs and buffers to the module's linear
+  memory, the block of memory that Rust and JavaScript can both access. The `uniffi-runtime-wasm` crate adds the
+  functions to allocate it. For callbacks, it puts a function into the module's function table, which Rust calls like a
+  function pointer.
+- The native player opens the library with `dlopen`, looks up the functions by name and calls them through
+  [libffi](https://sourceware.org/libffi/), which can call functions whose signatures are only known at runtime.
+  Callbacks from other threads are dispatched to the JavaScript thread.
+
+### Browser
+
+In the setup above, the bindings call the player directly, so both run in the same JavaScript context. In the browser,
+that doesn't work for us: the database needs OPFS sync access handles, which only exist in dedicated workers, while
+clients use the bindings on the page.
+
+Therefore, `@ubjs/worker` inserts a bridge between the bindings and the player, so that the library runs in a worker.
+The sender takes the player's place on the page and offers the bindings the same functions. It posts each call to the
+receiver in the worker, which passes it on to the player and posts the result back to the page:
+
+```mermaid
+graph LR
+    subgraph Page
+        B[Generated bindings] --> S["Sender<br/>@ubjs/worker"]
+    end
+    subgraph Worker
+        R["Receiver<br/>@ubjs/worker"] --> P["Player<br/>@ubjs/wasm"] --> W[CoreCrypto wasm module]
+    end
+    S <-->|MessagePort| R
+```
+
+The bridge changes one thing for the bindings: the result of a call arrives in a later message, so every function has to
+return a `Promise`, even if the Rust function is synchronous.
+
+Therefore, `make ts-browser` runs two commands:
+
+1. `ubrn build wasm2` builds the wasm module and generates sync bindings.
+1. `ubrn generate wasm2 bindings --async` replaces them with async bindings.
+
+CoreCrypto sets up the bridge itself: `initWasmModule` starts the worker and creates the sender, and the worker creates
+the player and the receiver.
+
+Some of our dependencies use wasm-bindgen to call JavaScript APIs. After Cargo has compiled the module, the wasm-bindgen
+CLI generates the JavaScript code for these calls, which is bundled into the worker. The CLI's version must exactly
+match the wasm-bindgen version in `Cargo.lock`.
+
+### Native
+
+`make ts-native` builds `crypto-ffi` as a native library with the `napi` feature. `ubrn generate napi bindings` then
+generates bindings which load it through the napi player, `@ubjs/node`. The database can access the file system
+directly, so the bindings don't need a bridge to the player.
