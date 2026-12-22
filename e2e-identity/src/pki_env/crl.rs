@@ -1,33 +1,50 @@
 use std::collections::HashMap;
 
 use core_crypto_keystore::{Transaction, entities::X509Crl, traits::EntityDatabaseMutation as _};
+use futures_util::stream::StreamExt as _;
 
 use super::{Error, Result};
 use crate::pki_env::{PkiEnvironment, hooks::HttpMethod};
 
 impl PkiEnvironment {
-    /// Fetch certificate revocation lists from the given URIs, return a map from the URLs to a DER-encoded certificate
-    /// list.
-    pub async fn fetch_crls(&self, uris: impl Iterator<Item = &str>) -> Result<HashMap<String, Vec<u8>>> {
-        let mut crls = HashMap::with_capacity(uris.size_hint().0);
-
-        for uri in uris {
-            let uri = uri.to_owned();
-            let response = self
-                .hooks
-                .http_request(HttpMethod::Get, uri.clone(), vec![], vec![])
-                .await?;
-            if !(200..300).contains(&response.status) {
-                return Err(Error::CrlFetchUnsuccessful {
-                    uri,
-                    status: response.status,
-                });
+    async fn fetch_crl(&self, uri: &str) -> Option<Vec<u8>> {
+        match self
+            .hooks
+            .http_request(HttpMethod::Get, uri.to_owned(), vec![], vec![])
+            .await
+        {
+            Ok(response) if (200..300).contains(&response.status) => Some(response.body),
+            Ok(response) => {
+                log::error!(uri, "http_status" = response.status; "could not fetch CRL");
+                None
             }
-
-            crls.insert(uri, response.body);
+            Err(e) => {
+                log::error!(uri, e:err; "could not fetch CRL");
+                None
+            }
         }
+    }
 
-        Ok(crls)
+    /// Fetch certificate revocation lists (CRLs) from the given URIs.
+    ///
+    /// Return a map from the URLs to a DER-encoded CRL. HTTP requests are issued
+    /// concurrently, up to CONCURRENCY at a time. If a successful response
+    /// cannot be obtained from a specific CRL issuing distribution point, the error
+    /// is logged but is not propagated to the caller so that the rest of the distribution
+    /// points can be processed.
+    pub async fn fetch_crls<const CONCURRENCY: usize>(
+        &self,
+        uris: impl Iterator<Item = String>,
+    ) -> HashMap<String, Vec<u8>> {
+        futures_util::stream::iter(uris)
+            .map(|uri| async move {
+                let crl = self.fetch_crl(&uri).await;
+                (uri, crl)
+            })
+            .buffer_unordered(CONCURRENCY)
+            .filter_map(|(uri, crl)| async { crl.map(|bytes| (uri, bytes)) })
+            .collect()
+            .await
     }
 
     /// Validate the CRL (trust anchors must be configured prior to this) and
