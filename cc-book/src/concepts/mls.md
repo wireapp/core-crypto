@@ -52,7 +52,7 @@ await ctx.mlsInit(clientId, transport)
 ```
 
 ```swift
-try await ctx.mlsInit(clientId: clientId, transport: transport)
+try ctx.mlsInit(clientId: clientId, transport: transport)
 ```
 
 ```kotlin
