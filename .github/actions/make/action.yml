@@ -34,6 +34,9 @@ inputs:
     description: Set the value of RUSTFLAGS via setup-and-cache-rust
     required: false
     default: -D warnings
+  uses-jazzy:
+    description: Whether to run setup-jazzy if no artifact was found
+    required: false
   artifact-generation:
     description: suffix for artifact names that allows us to easily invalidate artifacts
     required: true
@@ -132,6 +135,10 @@ runs:
         target: ${{ inputs.rust-target }}
         rustflags: ${{ inputs.rust-rustflags }}
         cache: ${{ inputs.rust-cache }}
+
+    - name: setup-jazzy
+      if: steps.download.outputs.found != 'true' && inputs.uses-jazzy == 'true'
+      uses: ./.github/actions/setup-jazzy
 
     - name: Run make ${{ inputs.make-rule }} if needed
       if: steps.download.outputs.found != 'true' || inputs.always-run == 'true'
