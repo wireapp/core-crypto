@@ -1,4 +1,5 @@
 import dev.oxikt.gradle.plugin.tasks.BuildBindingsTask
+import dev.oxikt.gradle.plugin.tasks.MergeLibrariesTask
 import org.gradle.api.publish.maven.tasks.AbstractPublishToMaven
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.plugins.signing.Sign
@@ -132,6 +133,11 @@ cargo {
 
     // make builds the libraries into `target`, so that they aren't built twice.
     prebuiltLibraries = layout.projectDirectory.dir("../../../target")
+}
+
+// OxiKT's release builds always package a library for x86_64 macOS, which we don't support.
+tasks.withType<MergeLibrariesTask>().configureEach {
+    libraries.set(libraries.get().filter { it.directoryName.get() != "darwin-x86-64" })
 }
 
 // Stripped Linux libraries lack the metadata the bindings are generated from, so for release builds,
