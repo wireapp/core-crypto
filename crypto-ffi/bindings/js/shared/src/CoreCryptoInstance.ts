@@ -42,6 +42,12 @@ export interface CredentialFindFilters {
 type Adopted<T> =
     T extends PromiseLike<unknown> ? Promise<CoreCrypto> : CoreCrypto;
 
+/** What the FFI returns when finding credentials: a promise where every call is async (browser). */
+type FoundCredentials =
+    ReturnType<CoreCryptoFfi["findCredentialsFfi"]> extends PromiseLike<unknown>
+        ? Promise<CredentialRef[]>
+        : CredentialRef[];
+
 // `CoreCryptoFfi` has no primary constructor, so the generated one is private and the class can't be extended as is.
 // This is a type-level hack to allow extending the class anyway.
 const CoreCryptoFfiBase = CoreCryptoFfi as unknown as Omit<
@@ -152,36 +158,22 @@ export class CoreCrypto extends CoreCryptoFfiBase {
      *
      * @param findFilters a set of filters defining which credentials are of interest.
      */
-    async findCredentials(
-        findFilters: CredentialFindFilters,
-    ): Promise<CredentialRef[]> {
-        return await super.findCredentialsFfi(
+    findCredentials(findFilters: CredentialFindFilters): FoundCredentials {
+        return super.findCredentialsFfi(
             findFilters.clientId,
             findFilters.publicKey,
             findFilters.cipherSuite,
             findFilters.credentialType,
             findFilters.earliestValidity,
-        );
+        ) as FoundCredentials;
     }
 
     /** @internal
      *  We're overriding this just to hide it from the docs
      */
-    async findCredentialsFfi(
-        clientId?: ClientId,
-        publicKey?: Uint8Array,
-        cipherSuite?: CipherSuite,
-        credentialType?: CredentialType,
-        earliestValidity?: bigint,
-        asyncOpts_?: { signal: AbortSignal },
-    ): Promise<Array<CredentialRef>> {
-        return await super.findCredentialsFfi(
-            clientId,
-            publicKey,
-            cipherSuite,
-            credentialType,
-            earliestValidity,
-            asyncOpts_,
-        );
+    findCredentialsFfi(
+        ...args: Parameters<CoreCryptoFfi["findCredentialsFfi"]>
+    ): ReturnType<CoreCryptoFfi["findCredentialsFfi"]> {
+        return super.findCredentialsFfi(...args);
     }
 }

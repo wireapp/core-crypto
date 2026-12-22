@@ -231,9 +231,7 @@ mod tests {
             )?;
             let credential_ref = context.add_credential(Arc::new(Credential::from(credential)))?;
 
-            context
-                .create_conversation(&self.conversation_id, &credential_ref, None)
-                .await
+            context.create_conversation(&self.conversation_id, &credential_ref, None)
         }
     }
 

@@ -8,10 +8,7 @@ use crate::{
 #[uniffi::export]
 impl CoreCryptoContext {
     /// Returns the end-to-end identity verification state of the given conversation.
-    pub async fn e2ei_conversation_state(
-        &self,
-        conversation_id: &ConversationId,
-    ) -> CoreCryptoResult<E2eiConversationState> {
+    pub fn e2ei_conversation_state(&self, conversation_id: &ConversationId) -> CoreCryptoResult<E2eiConversationState> {
         let conversation = self.inner.conversation(conversation_id.as_ref())?;
         conversation
             .e2ei_conversation_state()
@@ -20,7 +17,7 @@ impl CoreCryptoContext {
     }
 
     /// Returns the E2EI identity claims for the specified devices in the given conversation.
-    pub async fn get_device_identities(
+    pub fn get_device_identities(
         &self,
         conversation_id: &ConversationId,
         device_ids: Vec<Arc<ClientId>>,
@@ -33,7 +30,7 @@ impl CoreCryptoContext {
     }
 
     /// Returns the E2EI identity claims for the specified users in the given conversation, grouped by user ID.
-    pub async fn get_user_identities(
+    pub fn get_user_identities(
         &self,
         conversation_id: &ConversationId,
         user_ids: Vec<Arc<Uuid>>,

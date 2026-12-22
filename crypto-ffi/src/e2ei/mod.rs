@@ -243,7 +243,7 @@ mod tests {
     #[macro_rules_attribute::apply(smol_macros::test)]
     async fn failed_dpop_challenge_finalizes_the_acquisition() {
         let database = Arc::new(Database::in_memory().unwrap());
-        let pki_environment = Arc::new(PkiEnvironment::new(Arc::new(FailingHooks), database).await.unwrap());
+        let pki_environment = Arc::new(PkiEnvironment::new(Arc::new(FailingHooks), database).unwrap());
         let client_id = Arc::new(ClientId::new(
             Arc::new(Uuid::new("b01ec765-db9d-4502-9859-a9fa8c437c6f").unwrap()),
             Arc::new(DeviceId::new(1)),

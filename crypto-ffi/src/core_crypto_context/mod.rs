@@ -42,7 +42,7 @@ impl CoreCryptoContext {
     }
 
     /// Returns data previously stored by `set_data`, or `None` if no data has been stored.
-    pub async fn get_data(&self) -> CoreCryptoResult<Option<Vec<u8>>> {
+    pub fn get_data(&self) -> CoreCryptoResult<Option<Vec<u8>>> {
         self.inner.get_data().map_err(Into::into)
     }
 
