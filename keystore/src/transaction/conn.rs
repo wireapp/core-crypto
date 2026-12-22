@@ -1,14 +1,13 @@
 use std::ops::Deref;
 
-use async_lock::MutexGuardArc;
 use parking_lot::{ArcMutexGuard, RawMutex};
 use rusqlite::Connection;
 
-use super::{GUARD_EXPECTATION, Transaction};
+use super::Transaction;
 use crate::{CryptoKeystoreError, CryptoKeystoreResult, unique_arc::ArcWithReadGuard};
 
 /// The type of the guard we end up holding over the connection.
-type InternalGuard = ArcMutexGuard<RawMutex, Option<MutexGuardArc<rusqlite::Connection>>>;
+type InternalGuard = ArcMutexGuard<RawMutex, Connection>;
 /// Keeps the wrapper alive for as long as this guard exists.
 ///
 /// - `None` when the caller already holds a [`&Transaction`][Transaction], where borrowck provides the same guarantee.
@@ -50,7 +49,7 @@ impl Deref for TransactionConnection {
     type Target = Connection;
 
     fn deref(&self) -> &Connection {
-        self.guard.as_ref().expect(GUARD_EXPECTATION)
+        &self.guard
     }
 }
 
@@ -59,7 +58,7 @@ impl Transaction {
     ///
     /// Errors if SQLite has already rolled this transaction back under us.
     pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection> {
-        TransactionConnection::new(self.conn.lock_arc(), None)
+        TransactionConnection::new(self.database.conn.lock_arc(), None)
     }
 }
 
@@ -67,7 +66,7 @@ impl TransactionConnection {
     /// As [`Transaction::conn`], for callers who reached the transaction
     /// through a weak reference and must keep it alive.
     pub(crate) fn shared(wrapper: ArcWithReadGuard<Transaction>) -> CryptoKeystoreResult<Self> {
-        let guard = wrapper.conn.lock_arc();
+        let guard = wrapper.database.conn.lock_arc();
         Self::new(guard, Some(wrapper))
     }
 }

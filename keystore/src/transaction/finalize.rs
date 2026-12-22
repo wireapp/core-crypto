@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-use super::{GUARD_EXPECTATION, Transaction};
+use super::Transaction;
 use crate::{CryptoKeystoreError, CryptoKeystoreResult, UniqueArc};
 
 impl Transaction {
@@ -27,35 +27,13 @@ impl UniqueArc<Transaction> {
         self,
         operation: impl FnOnce(&Connection) -> CryptoKeystoreResult<()>,
     ) -> CryptoKeystoreResult<()> {
-        // We're doing a little dance here, which is tricky but legal: this statement
-        // _consumes_ the `UniqueArc` which is `self`, but
-        // _borrows_ the `Transaction` contained in there. That struct impls `Drop`,
-        // which means it can't be consumably destructured like this, but because we know
-        // we have the only arc reference, we know it's going to run its destructor as soon
-        // as this function ends.
-        let Transaction {
-            ref database,
-            ref mut conn,
-            ..
-        } = UniqueArc::into_inner(self).await;
+        let transaction = UniqueArc::into_inner(self).await;
 
         // clear the weak reference to this transaction
-        *database.transaction.lock() = None;
+        *transaction.database.transaction.lock() = None;
 
-        // locking here is guaranteed not to block because we consumed the unique arc; there are no other
-        // live references to the data
-        let mut guard = conn.lock();
-
-        // we need to ensure we only actually clear the connection (preventing rollback)
-        // after we know the operation succeeded. Otherwise if something in this block errors,
-        // the transaction doesn't get rolled back and no new transaction can ever be created
-        {
-            let conn = guard.as_ref().expect(GUARD_EXPECTATION);
-            operation(conn)?;
-        }
-        let _ = guard.take();
-
-        Ok(())
+        // if this fails, dropping the transaction rolls it back
+        operation(&transaction.database.conn.lock())
     }
 
     /// Persists all the operations in the database.
@@ -84,9 +62,8 @@ impl Drop for Transaction {
         // a dropped wrapper has rollback behavior, but we can't clear the weak arc
         // in the database. that's fine, that's why it was weak in the first place.
 
-        // locking here is guaranteed not to wait because this is `Drop`; the strong count is 0
-        if let Some(conn) = self.conn.lock().take() {
-            let _ = Self::execute_rollback(&conn);
-        }
+        // This might wait for another thread to finish reading, but not for longer than that.
+        // It does nothing if the transaction has already ended.
+        let _ = Self::execute_rollback(&self.database.conn.lock());
     }
 }

@@ -1,12 +1,12 @@
 //! This module manages the lifecycle of keystore transactions.
 //!
-//! The keystore holds the database connection for the life of the SQLite transaction. Writes
-//! run on that connection as they are issued. The keystore's [`Transaction`] wrapper can be
-//! shared across async tasks, which requires `Send` and `Sync`.
+//! The keystore holds the transaction lock for the life of the SQLite transaction. Writes run on the
+//! database's connection as they are issued, locking it only for that long. The keystore's [`Transaction`] wrapper can
+//! be shared across async tasks, which requires `Send` and `Sync`.
 
 use std::{ops::Deref, sync::Arc};
 
-use async_lock::MutexGuard;
+use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
 use crate::{
@@ -92,8 +92,7 @@ impl Database {
     /// It is the caller's responsibility to ensure that mutating operations are only performed
     /// via a transaction!
     ///
-    /// The returned type is deliberately `!Send` because there is an inner lock
-    /// which is synchronous (for good reason, see field-level docs on `Transaction::conn`);
+    /// The returned type is deliberately `!Send` because it guards a synchronous lock;
     /// holding that lock across an await point would wedge the database.
     pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
         let transaction = self.transaction.lock().clone();
@@ -102,7 +101,7 @@ impl Database {
         {
             Ok(TransactionConnection::shared(wrapper)?.into())
         } else {
-            Ok(self.conn.lock().await.into())
+            Ok(self.conn.lock().into())
         }
     }
 
@@ -117,7 +116,6 @@ impl Database {
         {
             return Ok(TransactionConnection::shared(wrapper)?.into());
         }
-        // While a transaction is in flight, it holds this lock.
         self.conn.try_lock().map(Into::into).ok_or(CryptoKeystoreError::Busy)
     }
 
