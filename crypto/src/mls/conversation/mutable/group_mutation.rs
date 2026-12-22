@@ -34,7 +34,7 @@ impl ConversationMut {
     /// if any lock already exists on that conversation.
     pub(super) async fn mutate_group_with_operation_check<T>(
         &mut self,
-        operation: impl AsyncFnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
+        operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
         is_immutable_operation: impl FnOnce(&T) -> bool,
     ) -> Result<T> {
         // we can't get the transaction if the transaction context has been invalidated,
@@ -105,7 +105,7 @@ impl ConversationMut {
     /// if any lock already exists on that conversation.
     pub(super) async fn mutate_group<T>(
         &mut self,
-        operation: impl AsyncFnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
+        operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
     ) -> Result<T> {
         self.mutate_group_with_operation_check(operation, |_| false).await
     }
@@ -114,7 +114,7 @@ impl ConversationMut {
     #[cfg(test)]
     pub(crate) async fn mutate_group_test<T>(
         &mut self,
-        operation: impl AsyncFnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
+        operation: impl FnOnce(&MlsProviderRef<'_>, &mut MlsGroupState, &ConversationIdRef) -> Result<T>,
     ) -> Result<T> {
         self.mutate_group(operation).await
     }

@@ -9,10 +9,10 @@ pub(crate) mod user_id;
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, RwLock};
 pub use epoch_observer::EpochObserver;
 pub(crate) use error::{Error, Result};
 pub use history_observer::HistoryObserver;
+use parking_lot::{Mutex, RwLock};
 
 use crate::{
     ClientId, ImmutableDatabase, MlsTransport, OpenMlsError, RecursiveError,

@@ -222,8 +222,8 @@ impl TransactionContext {
 mod tests {
     use std::sync::{Arc, Weak};
 
-    use async_lock::Mutex;
     use core_crypto_keystore::{entities::PersistedMlsGroup, traits::FetchFromDatabase as _};
+    use parking_lot::Mutex;
 
     use crate::{
         CommitBundle, ConversationConfiguration, CoreCrypto, DecryptedMessage, DecryptionOutcome, DeferralReason,

@@ -16,9 +16,9 @@ pub mod proteus_utils;
 
 use std::sync::Arc;
 
-use async_lock::RwLock;
 use openmls::framing::MlsMessageOut;
 pub use openmls_traits::types::SignatureScheme;
+use parking_lot::RwLock;
 use uuid::Uuid;
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
