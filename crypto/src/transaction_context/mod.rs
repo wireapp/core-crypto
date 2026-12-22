@@ -75,7 +75,9 @@ impl CoreCrypto {
 impl TransactionContext {
     /// Clear the MLS and Proteus caches so accesses are forced to read from DB state.
     async fn clear_caches(core_crypto: &CoreCrypto) {
-        if let Some(session) = core_crypto.mls.read().await.as_ref() {
+        // don't hold the lock while waiting for the cache
+        let session = core_crypto.mls.read().await.clone();
+        if let Some(session) = session {
             session.conversation_cache.lock().await.clear();
         }
         #[cfg(feature = "proteus")]

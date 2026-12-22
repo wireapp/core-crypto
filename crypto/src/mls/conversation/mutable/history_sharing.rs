@@ -164,15 +164,16 @@ impl ConversationMut {
         // propose to add a new history client
         self.propose_add_member(key_package).await?;
 
-        let group = self.group().await;
-        proposals.extend(
-            group
-                .pending_proposals()
-                .filter(|&p| matches!(p.sender(), Sender::Member(i) if i == &group.own_leaf_index()))
-                .map(|proposal| proposal.proposal())
-                .cloned(),
-        );
-        drop(group);
+        {
+            let group = self.group().await;
+            proposals.extend(
+                group
+                    .pending_proposals()
+                    .filter(|&p| matches!(p.sender(), Sender::Member(i) if i == &group.own_leaf_index()))
+                    .map(|proposal| proposal.proposal())
+                    .cloned(),
+            );
+        }
 
         let commit = self
             .commit_inline_proposals(proposals)
