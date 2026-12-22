@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use async_lock::{Mutex, OnceCell};
+use parking_lot::Mutex;
 
 use super::CoreCryptoCommand;
 use crate::{CoreCryptoContext, CoreCryptoResult};
@@ -37,7 +37,7 @@ use crate::{CoreCryptoContext, CoreCryptoResult};
 /// same extractor in two different transactions will cause a panic.
 pub struct TransactionHelper<T, F> {
     func: Mutex<Option<F>>,
-    return_value: OnceCell<T>,
+    return_value: OnceLock<T>,
 }
 
 impl<T, F, Fut> TransactionHelper<T, F>
@@ -50,7 +50,7 @@ where
     pub fn new(func: F) -> Arc<Self> {
         Arc::new(Self {
             func: Mutex::new(Some(func)),
-            return_value: OnceCell::new(),
+            return_value: OnceLock::new(),
         })
     }
 
@@ -102,7 +102,7 @@ where
             .take()
             .expect("inner function must only be called once");
         let return_value = func(context).await?;
-        let set_result = self.return_value.set(return_value).await;
+        let set_result = self.return_value.set(return_value);
         if set_result.is_err() {
             // can't just `.expect()` here because `T` is not `Debug`
             // though TBH this would be a really weird case; we should already have
