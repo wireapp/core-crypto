@@ -85,8 +85,9 @@ impl Database {
 
     /// The connection on which to perform a database operation.
     ///
-    /// When a transaction is in flight this is tha transaction's connection.
+    /// When a transaction is in flight this is the transaction's connection.
     /// Otherwise it is the database's internal connection.
+    /// If SQLite rolled the transaction back by itself, this fails until its owner lets go of it.
     ///
     /// It is the caller's responsibility to ensure that mutating operations are only performed
     /// via a transaction!
@@ -97,9 +98,8 @@ impl Database {
     pub(crate) async fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
         if let Some(weak) = self.transaction.lock().await.clone()
             && let Some(wrapper) = weak.upgrade_without_type_erasure().await
-            && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
         {
-            Ok(transaction_connection.into())
+            Ok(TransactionConnection::shared(wrapper)?.into())
         } else {
             Ok(self.conn.lock().await.into())
         }
@@ -113,9 +113,8 @@ impl Database {
         let transaction = self.transaction.try_lock().ok_or(CryptoKeystoreError::Busy)?.clone();
         if let Some(weak) = transaction
             && let Some(wrapper) = weak.upgrade_sync_without_type_erasure()
-            && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
         {
-            return Ok(transaction_connection.into());
+            return Ok(TransactionConnection::shared(wrapper)?.into());
         }
         // While a transaction is in flight, it holds this lock.
         self.conn.try_lock().map(Into::into).ok_or(CryptoKeystoreError::Busy)
