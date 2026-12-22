@@ -173,11 +173,13 @@ impl TransactionContext {
             .map_err(Into::into);
 
         if commit_result.is_ok() {
-            if let Some(session) = core_crypto.mls.read().await.as_ref() {
+            // release both locks before awaiting: the observer is foreign code
+            let session = core_crypto.mls.read().await.clone();
+            if let Some(session) = session {
                 // We need owned values, so we could just clone the conversation ids, but we don't need the events
-                // anymore, so draining the vector works, too.
-                let mut epoch_changes = pending_epoch_changes.lock().await;
-                for (conversation_id, epoch) in epoch_changes.drain(..) {
+                // anymore, so taking the vector works, too.
+                let epoch_changes = std::mem::take(&mut *pending_epoch_changes.lock().await);
+                for (conversation_id, epoch) in epoch_changes {
                     session.notify_epoch_changed(conversation_id, epoch).await;
                 }
             }
