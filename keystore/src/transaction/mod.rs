@@ -96,17 +96,17 @@ impl Transaction {
             stmt.execute([])?;
         }
 
-        let inbox_message_max_arrival_sequence = InboxMessage::max_arrival_sequence(&conn)?.into();
+        let inbox_message_max_arrival_sequence = InboxMessage::max_arrival_sequence(&conn);
 
         let mut transaction = Self {
             _lock_guard: lock_guard,
             database,
             conn: Arc::new(parking_lot::Mutex::new(Some(conn))),
             externally_modified: false,
-            inbox_message_max_arrival_sequence,
+            inbox_message_max_arrival_sequence: Default::default(),
         };
-        // we have to set this after initialization so that a sqlite failure when querying the pragma
-        // causes a rollback.
+        // we have to set these after initialization so that a sqlite failure causes a rollback
+        transaction.inbox_message_max_arrival_sequence = inbox_message_max_arrival_sequence?.into();
         transaction.externally_modified = {
             let conn = transaction.conn.as_ref().lock();
             let conn = conn.as_ref().expect("mutex was just initialized with Some");
