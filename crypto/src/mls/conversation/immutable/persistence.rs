@@ -103,10 +103,12 @@ impl Conversation {
         let Some(persisted) = Self::load_including_pending(&session, self.id.as_ref()).await? else {
             return Ok(false);
         };
+        let external_senders = Self::get_external_sender_from_group(&*persisted.group().await).collect();
+        let cipher_suite = persisted.cipher_suite().await;
         {
             let mut configuration = self.configuration.write().await;
-            configuration.external_senders = Self::get_external_sender_from_group(&*persisted.group().await).collect();
-            configuration.cipher_suite = persisted.cipher_suite().await;
+            configuration.external_senders = external_senders;
+            configuration.cipher_suite = cipher_suite;
         }
         *self.group.write().await = persisted.group.into_inner();
         Ok(true)
