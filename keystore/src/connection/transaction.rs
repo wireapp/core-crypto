@@ -11,8 +11,8 @@ use rusqlite::Connection;
 
 use crate::{
     CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction, UniqueArc,
-    transaction::TransactionConnection,
-    unique_arc::{ArcWithReadGuard, UniqueWeak},
+    transaction::{TransactionConnection, TransactionUse},
+    unique_arc::UniqueWeak,
 };
 
 /// A connection to the database: reached through a transaction or directly.
@@ -151,8 +151,8 @@ impl Database {
     ) -> Result<T, E> {
         #[derive(derive_more::Deref, derive_more::From)]
         enum TxHandle {
-            /// Someone else created this transaction and we have a guard over it
-            Borrowed(#[deref(forward)] ArcWithReadGuard<Transaction>),
+            /// Someone else created this transaction and we keep its owner from committing it
+            Borrowed(#[deref(forward)] TransactionUse),
             /// We created this transaction and need to commit it ourselves
             Owned(#[deref(forward)] UniqueArc<Transaction>),
         }
@@ -164,6 +164,8 @@ impl Database {
             Some(weak) => weak.upgrade_without_type_erasure().await,
             None => None,
         };
+        // a transaction which ended since then is as good as none
+        let existing = existing.and_then(TransactionUse::new);
         let handle: TxHandle = match existing {
             Some(existing) => existing.into(),
             None => self.new_transaction().await.map_err(&map_err)?.into(),

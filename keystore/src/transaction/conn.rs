@@ -1,10 +1,10 @@
-use std::ops::Deref;
+use std::{ops::Deref, sync::atomic::Ordering};
 
 use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
 use super::Transaction;
-use crate::{CryptoKeystoreError, CryptoKeystoreResult};
+use crate::{CryptoKeystoreError, CryptoKeystoreResult, unique_arc::ArcWithReadGuard};
 
 /// A guard over the connection belonging to an in-flight transaction.
 ///
@@ -36,5 +36,28 @@ impl Transaction {
             return Err(CryptoKeystoreError::UnexpectedRollback);
         }
         Ok(TransactionConnection { guard })
+    }
+}
+
+/// Keeps a transaction from being committed while an operation which doesn't own it is using it.
+#[derive(derive_more::Deref)]
+pub(crate) struct TransactionUse(#[deref(forward)] ArcWithReadGuard<Transaction>);
+
+impl TransactionUse {
+    /// `None` if the transaction has already ended.
+    pub(crate) fn new(transaction: ArcWithReadGuard<Transaction>) -> Option<Self> {
+        {
+            // committing locks the connection too, so it either sees this use or has already happened
+            let _conn = transaction.database.conn.lock();
+            transaction.lock_guard.lock().as_ref()?;
+            transaction.uses.fetch_add(1, Ordering::Relaxed);
+        }
+        Some(Self(transaction))
+    }
+}
+
+impl Drop for TransactionUse {
+    fn drop(&mut self) {
+        self.0.uses.fetch_sub(1, Ordering::Relaxed);
     }
 }

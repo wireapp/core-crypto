@@ -6,13 +6,16 @@ mod mls;
 mod proteus;
 mod savepoint;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicUsize};
 
 use parking_lot::Mutex;
 use rusqlite::Connection;
 
 pub use self::mls::{MlsReadConnection, MlsStorage};
-pub(crate) use self::{conn::TransactionConnection, mls::MigrationStorage};
+pub(crate) use self::{
+    conn::{TransactionConnection, TransactionUse},
+    mls::MigrationStorage,
+};
 use crate::{CryptoKeystoreResult, Database, UniqueArc, connection::TransactionGuard, entities::InboxMessage};
 
 /// This is a guard over an in-flight transaction.
@@ -40,6 +43,8 @@ pub struct Transaction {
     /// guard over an await point, which would deadlock everything; `lock_guard` is what keeps other
     /// transactions out in between.
     database: Arc<Database>,
+    /// How many operations which don't own this transaction are using it, see [`TransactionUse`].
+    uses: AtomicUsize,
     /// Whether the database detected external modifications to the connection when this transaction
     /// was created.
     ///
@@ -79,6 +84,7 @@ impl Transaction {
         let mut transaction = Self {
             lock_guard: Mutex::new(Some(lock_guard)),
             database,
+            uses: AtomicUsize::new(0),
             externally_modified: false,
             inbox_message_max_arrival_sequence: Default::default(),
         };
