@@ -44,6 +44,7 @@ log-reload.workspace = true
 log.workspace = true
 obfuscate = { workspace = true, features = ["openmls"] }
 openmls_traits.workspace = true
+parking_lot.workspace = true
 proteus-wasm = { workspace = true, optional = true }
 rmp-serde.workspace = true
 serde_json.workspace = true
