@@ -5,7 +5,11 @@ mod prekey;
 mod session;
 mod session_cache;
 
-use std::sync::Arc;
+use std::{
+    pin::pin,
+    sync::Arc,
+    task::{Context, Poll, Waker},
+};
 
 pub use conversation_session::{ProteusConversationSession, SessionIdentifier};
 use core_crypto_keystore::{
@@ -17,6 +21,17 @@ use proteus_wasm::keys::IdentityKeyPair;
 pub(crate) use session_cache::ProteusSessionCache;
 
 use crate::{KeystoreError, ProteusError, Result};
+
+/// Get the result of a proteus operation which is only async because [`proteus_traits::PreKeyStore`] is.
+///
+/// Our implementation of that trait never waits, so these futures are always done the first time they are
+/// polled. This lets us use them while holding a synchronous lock.
+fn resolve_immediately<T>(operation: impl Future<Output = T>) -> T {
+    match pin!(operation).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(result) => result,
+        Poll::Pending => unreachable!("our prekey store never waits for anything"),
+    }
+}
 
 /// Proteus counterpart of [crate::mls::session::Session]
 ///

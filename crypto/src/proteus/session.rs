@@ -5,7 +5,7 @@ use core_crypto_keystore::{
 };
 use proteus_wasm::{keys::PreKeyBundle, message::Envelope, session::Session};
 
-use super::{ProteusCentral, ProteusConversationSession};
+use super::{ProteusCentral, ProteusConversationSession, resolve_immediately};
 use crate::{KeystoreError, ProteusError, ProteusErrorKind, Result};
 
 impl ProteusCentral {
@@ -64,9 +64,12 @@ impl ProteusCentral {
         envelope: &[u8],
     ) -> Result<(&mut ProteusConversationSession, Vec<u8>)> {
         let message = Envelope::deserialise(envelope).map_err(ProteusError::wrap("deserialising envelope"))?;
-        let (session, payload) = Session::init_from_message(self.proteus_identity.clone(), transaction, &message)
-            .await
-            .map_err(ProteusError::wrap("initializing session from message"))?;
+        let (session, payload) = resolve_immediately(Session::init_from_message(
+            self.proteus_identity.clone(),
+            transaction,
+            &message,
+        ))
+        .map_err(ProteusError::wrap("initializing session from message"))?;
 
         let conversation = ProteusConversationSession {
             identifier: session_id.into(),
