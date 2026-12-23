@@ -38,8 +38,7 @@ jobs:
           fi
 
           # Print changed files of range and check if release notes are part of it.
-          if git diff --name-only "$RANGE" | \
-            grep -q 'cc-book/src/release_notes.md'; then
+          if grep -q 'cc-book/src/release_notes.md' < <(git diff --name-only "$RANGE"); then
             echo "Release notes updated."
             exit 0
           fi
