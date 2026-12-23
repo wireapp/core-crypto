@@ -14,9 +14,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
       - name: setup fd
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: wireapp/setup-fd@6e4d5ab364e92b8de0416719ae5a8d8de92038df # v0.2.0
         with:
-          tool: fd-find
+          version: v10.5.2
       - name: install mdformat
         run: |
           pip3 install mdformat mdformat-gfm mdformat-frontmatter mdformat-footnote mdformat-gfm-alerts mdformat-toc

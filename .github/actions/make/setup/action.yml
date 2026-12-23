@@ -7,14 +7,13 @@ runs:
   steps:
     - name: setup fd
       if: runner.os != 'Windows'
-      uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+      uses: wireapp/setup-fd@6e4d5ab364e92b8de0416719ae5a8d8de92038df # v0.2.0
       with:
-        tool: fd-find
+        version: v10.5.2
 
     # MSYS2's make runs the recipes like on Unix, which a native make doesn't. Its tools come first
     # on the PATH, so that make finds its own shell.
-    # fd comes from MSYS2 too: install-action falls back to cargo-binstall for it, which needs an unzip
-    # the Windows runners don't have.
+    # fd comes from MSYS2 too.
     - name: install make and fd on Windows
       if: runner.os == 'Windows'
       shell: bash
