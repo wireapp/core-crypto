@@ -37,10 +37,7 @@ impl TransactionContext {
 
         self.clean_up_irrelevant_crls(&relevant_crl_uris).await?;
 
-        let crls = env
-            .fetch_crls(relevant_crl_uris.iter().map(AsRef::as_ref))
-            .await
-            .map_err(RecursiveError::e2e_identity("fetching crls"))?;
+        let crls = env.fetch_crls::<4>(relevant_crl_uris.into_iter()).await;
 
         // store fresh CRLs
         for (crl_uri, crl) in crls {

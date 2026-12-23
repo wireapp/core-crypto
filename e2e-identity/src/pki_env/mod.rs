@@ -249,8 +249,8 @@ impl PkiEnvironment {
         intermediate_cert.save(tx)?;
 
         // Get CRL distribution points and CRLs
-        let dps: Vec<String> = extract_crl_uris(&cert)?.iter().flatten().cloned().collect();
-        let crls = self.fetch_crls(dps.iter().map(AsRef::as_ref)).await?;
+        let dps = extract_crl_uris(&cert)?.into_iter().flatten();
+        let crls = self.fetch_crls::<4>(dps).await;
 
         // Save all CRLs to the database
         for (distribution_point, crl) in &crls {

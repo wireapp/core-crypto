@@ -271,10 +271,7 @@ async fn fetching_crls_works(test_env: TestEnvironment, #[case] sign_alg: JwsAlg
         "issued certificate chain should advertise at least one CRL"
     );
 
-    let result = pki_env
-        .fetch_crls(crl_uris.iter().map(String::as_str))
-        .await
-        .expect("fetched CRL URLs");
+    let result = pki_env.fetch_crls::<4>(crl_uris.clone().into_iter()).await;
 
     assert_eq!(result.len(), crl_uris.len(), "each advertised CRL should be fetched");
     assert_eq!(
