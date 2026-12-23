@@ -58,7 +58,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: ./.github/actions/setup-and-cache-rust
       - name: install nextest
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: nextest
       - name: "test corecrypto"
@@ -67,7 +67,7 @@ jobs:
         run: cargo test --doc --locked
       - name: "upload test results"
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: target/nextest/default/junit.xml
           fail_on_unmatched_files: true
@@ -80,7 +80,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: ./.github/actions/setup-and-cache-rust
       - name: install nextest
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: nextest
       - name: "test corecrypto's proteus implementation"
@@ -98,7 +98,7 @@ jobs:
         with:
           target: wasm32-unknown-unknown
       - name: install wasm-pack
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: wasm-pack
         # With Rust 1.97's v0 mangling, wasm-bindgen's demangler can map distinct symbols to
@@ -118,7 +118,7 @@ jobs:
         with:
           target: wasm32-unknown-unknown
       - name: install wasm-pack
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: wasm-pack
       # With Rust 1.97's v0 mangling, wasm-bindgen's demangler can map distinct symbols to
@@ -139,7 +139,7 @@ jobs:
         with:
           rustflags: ''
       - name: install cargo-hack
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-hack
       - name: cargo/hack (verify features compile in isolation)

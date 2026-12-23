@@ -21,13 +21,13 @@ runs:
     # wire-maven-infra: this role trusts only runs triggered by a `v*` tag of this repository,
     # and may write only below `com/wire/core-crypto*` in the `maven-wire-com` bucket.
     - name: configure AWS credentials
-      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
       with:
         role-to-assume: arn:aws:iam::093205192929:role/gh-actions-maven-publish-core-crypto
         aws-region: us-east-1
 
     - name: install uv
-      uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: uv
 
