@@ -37,7 +37,7 @@ jobs:
       # skips those checks when it is not. Install it explicitly rather than relying on the
       # runner image, so that a script which fails locally cannot pass here.
       - name: install shellcheck
-        uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: shellcheck
 
