@@ -17,7 +17,7 @@ jobs:
       - name: Ensure the tag is signed
         run: |
           TAG_NAME=${GITHUB_REF#refs/tags/}
-          if ! git cat-file tag "$TAG_NAME" | grep -q -- '-----BEGIN PGP SIGNATURE-----'; then
+          if ! grep -q -- '-----BEGIN PGP SIGNATURE-----' < <(git cat-file tag "$TAG_NAME"); then
             echo "Tag $TAG_NAME is not signed!"
             exit 1
           fi
