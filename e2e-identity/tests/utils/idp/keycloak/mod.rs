@@ -11,7 +11,7 @@ use scraper::Html;
 use serde_json::json;
 use testcontainers::{
     Image, ImageExt, ReuseDirective,
-    core::{ContainerPort, IntoContainerPort, Mount, WaitFor},
+    core::{ContainerPort, ImageSelection, IntoContainerPort, Mount, WaitFor},
     runners::AsyncRunner,
 };
 use url::Url;
@@ -163,8 +163,8 @@ impl Image for KeycloakImage {
         Self::NAME
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(&self.tag)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
