@@ -7,7 +7,7 @@ runs:
   steps:
     - name: setup fd
       if: runner.os != 'Windows'
-      uses: taiki-e/install-action@41049aa56687c35e0afa74eed4f09cec4f9afabf # v2.85.2
+      uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
       with:
         tool: fd-find
 
