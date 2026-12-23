@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bc21cf88.js";
+            window.path_to_searchindex_js = "searchindex-5c5ddbd4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-7a89996e.js"></script>
+        <script src="toc-4c0cbb19.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -2107,7 +2107,7 @@ runtimes.</li>
 <ul>
 <li><code>core-crypto-jvm</code> for the JVM</li>
 <li><code>core-crypto-android</code> for Android</li>
-<li><code>core-crypto-kmp</code> for Kotlin Multiplatform</li>
+<li><code>core-crypto-kmp</code> for <a href="#kotlin-multiplatform-1">Kotlin Multiplatform</a></li>
 </ul>
 <p>Add the repository to your build:</p>
 <pre><code class="language-kotlin">repositories {
@@ -2124,6 +2124,24 @@ runtimes.</li>
 </code></pre>
 <p>Earlier releases were published to Maven Central, where they remain; keep <code>mavenCentral()</code> among your repositories to
 resolve them.</p>
+<h3 id="kotlin-multiplatform-1"><a class="header" href="#kotlin-multiplatform-1">Kotlin Multiplatform</a></h3>
+<p>Depend on <code>core-crypto-kmp</code> in <code>commonMain</code>. Gradle then picks the artifact for each of your targets. Each of them
+contains the native library, so nothing else needs to be installed:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Artifact</th><th>Format</th><th>Supported platforms</th></tr>
+</thead>
+<tbody>
+<tr><td><code>core-crypto-kmp</code></td><td>jar</td><td>none by itself: the common API and references to the artifacts below</td></tr>
+<tr><td><code>core-crypto-kmp-android</code></td><td>AAR</td><td>Android 8.0 (API level 26) and later: arm64-v8a, armeabi-v7a, x86_64</td></tr>
+<tr><td><code>core-crypto-kmp-jvm</code></td><td>jar</td><td>Java 17 and later: macOS on aarch64, Linux on aarch64 and x86_64, Windows on x86_64</td></tr>
+<tr><td><code>core-crypto-kmp-iosarm64</code></td><td>klib</td><td>iOS 16.4 and later</td></tr>
+<tr><td><code>core-crypto-kmp-iossimulatorarm64</code></td><td>klib</td><td>the iOS simulator on Apple silicon</td></tr>
+<tr><td><code>core-crypto-kmp-macosarm64</code></td><td>klib</td><td>Kotlin/Native on macOS on Apple silicon</td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="swift-1"><a class="header" href="#swift-1">Swift</a></h2>
 <p>Swift bindings are published as a pair of <code>.xcframework.zip</code> files on the
 <a href="https://github.com/wireapp/core-crypto/releases/latest">Github release</a>.</p>
@@ -2265,6 +2283,153 @@ dedicated worker</li>
 <li>Crypto primitives provider: <a href="https://github.com/libtom/libtomcrypt">LibTomCrypt</a></li>
 <li>PRNG provider: <a href="https://www.w3.org/TR/WebCryptoAPI/#Crypto-method-getRandomValues">Crypto.getRandomValues</a></li>
 </ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="building-the-bindings"><a class="header" href="#building-the-bindings">Building the Bindings</a></h1>
+<p>All platform bindings are generated from the same <a href="https://mozilla.github.io/uniffi-rs/">UniFFI</a> interface, defined in
+the <code>crypto-ffi</code> crate. The generators read that interface from the metadata UniFFI embeds in the compiled library.</p>
+<p>This page describes which tools are involved. For the setup of each platform, see the
+<a href="https://github.com/wireapp/core-crypto#building">README</a>.</p>
+<p>Every package is built in the same steps:</p>
+<ol>
+<li>Cargo compiles <code>crypto-ffi</code> for each platform the package supports.</li>
+<li>A generator reads the interface from a compiled library and generates the bindings.</li>
+<li>The platform’s own build tool compiles the bindings together with our handwritten wrapper, which provides the API
+that clients use, and packages them with the libraries.</li>
+</ol>
+<pre class="mermaid">graph LR
+    R["crypto-ffi"] --&gt;|Cargo| L["Compiled libraries"]
+    L --&gt;|generator| B["Generated bindings"]
+    B --&gt; P["Package"]
+    W["Handwritten wrapper"] --&gt; P
+    L --&gt; P
+</pre>
+
+<p>The steps only differ in the tools they use:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Bindings</th><th>Generator</th><th>Runtime</th><th>Make target</th></tr>
+</thead>
+<tbody>
+<tr><td>Swift</td><td><code>uniffi-bindgen</code></td><td>part of the generated code</td><td><code>ios-create-xcframework</code></td></tr>
+<tr><td>Kotlin/JVM</td><td><code>uniffi-bindgen</code></td><td>JNA</td><td><code>bindings-kotlin-jvm</code></td></tr>
+<tr><td>Kotlin/Android</td><td><code>uniffi-bindgen</code></td><td>JNA</td><td><code>android</code></td></tr>
+<tr><td>Kotlin Multiplatform</td><td><a href="#oxikt">OxiKT</a></td><td><code>dev.oxikt:runtime</code></td><td><code>kmp</code></td></tr>
+<tr><td>TypeScript, browser</td><td><a href="#ubrn-and-ubjs">UBRN</a></td><td><code>@ubjs/core</code>, <code>@ubjs/wasm</code>, <code>@ubjs/worker</code></td><td><code>ts-browser</code></td></tr>
+<tr><td>TypeScript, native</td><td><a href="#ubrn-and-ubjs">UBRN</a></td><td><code>@ubjs/core</code>, <code>@ubjs/node</code></td><td><code>ts-native</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="swift-kotlinjvm-and-kotlinandroid"><a class="header" href="#swift-kotlinjvm-and-kotlinandroid">Swift, Kotlin/JVM and Kotlin/Android</a></h2>
+<p>These bindings are generated by UniFFI’s own generator, <code>uniffi-bindgen</code>. <code>crypto-ffi</code> contains it as a binary, so it
+always has the same version as the UniFFI library we compile against.</p>
+<p>For Swift, <a href="https://github.com/krzysztofzablocki/sourcery">Sourcery</a> additionally generates the part of the wrapper that
+only forwards calls to the bindings. Xcode then builds two XCFrameworks: <code>WireCoreCryptoUniffi</code> with the bindings and
+the library, and <code>WireCoreCrypto</code> with the wrapper.</p>
+<p>For Kotlin, Gradle builds a jar for the JVM and an AAR for Android. Both use the same wrapper, which the Kotlin
+Multiplatform package shares as well.</p>
+<h2 id="oxikt"><a class="header" href="#oxikt">OxiKT</a></h2>
+<p><a href="https://oxikt.dev">OxiKT</a> generates Kotlin Multiplatform bindings from a UniFFI library. It consists of a bindgen, a
+Gradle plugin and a runtime library, which the published package depends on. The plugin is configured in the Gradle
+build of the KMP module.</p>
+<p>How the generated code calls the Rust library depends on the platform:</p>
+<ul>
+<li>On the JVM and Android, it loads the dynamic library through <a href="https://github.com/java-native-access/jna">JNA</a>.</li>
+<li>On iOS and macOS, it calls the static library through Kotlin/Native’s
+<a href="https://kotlinlang.org/docs/native-c-interop.html">cinterop</a>.</li>
+</ul>
+<p>OxiKT can compile the Rust code itself, but we don’t use that. make already builds most of these libraries for the other
+bindings, so Gradle would build them a second time, and we’d have to maintain the build settings, such as Cargo features
+and deployment targets, in both places. Building with make also lets CI build each library in its own job.</p>
+<p>Instead, <code>make kmp</code>:</p>
+<ol>
+<li>builds the Rust libraries, which the plugin finds through its <code>prebuiltLibraries</code> setting</li>
+<li>builds OxiKT’s bindgen, at the version of the plugin</li>
+<li>runs Gradle, which generates the bindings and packages them with the libraries</li>
+</ol>
+<p>Running Gradle directly, for example from an IDE, uses the libraries make built last.</p>
+<p>Release builds strip the libraries, and stripped Linux libraries lack the metadata the bindings are generated from.
+Therefore, make passes an additional, unstripped library to Gradle, which is only used to generate the bindings and
+doesn’t end up in the released artifacts.</p>
+<p>For the published artifacts and the platforms they support, see
+<a href="#kotlin-multiplatform-1">Release Artifacts</a>.</p>
+<h2 id="ubrn-and-ubjs"><a class="header" href="#ubrn-and-ubjs">UBRN and ubjs</a></h2>
+<p><a href="https://github.com/jhugman/uniffi-bindgen-react-native">UBRN</a> (<code>uniffi-bindgen-react-native</code>) generates the TypeScript
+bindings. Despite its name, we don’t use it for React Native.</p>
+<p>The <code>@ubjs/*</code> packages are the runtime of these bindings, and are developed in the same repository. UBRN doesn’t
+generate glue code for each exported function. It generates a table of the library’s function signatures, and a <em>player</em>
+reads this table to call the library:</p>
+<ul>
+<li><code>@ubjs/core</code> contains the types and helpers which the generated code imports.</li>
+<li><code>@ubjs/wasm</code> is the player for WebAssembly.</li>
+<li><code>@ubjs/node</code> is the player for native libraries. It’s a <a href="https://nodejs.org/api/n-api.html">Node-API</a> (napi) addon
+which loads the library at runtime.</li>
+<li><code>@ubjs/worker</code> forwards calls to a player in another JavaScript context through a <code>MessagePort</code>.</li>
+</ul>
+<p>UBRN may support an older UniFFI version than the one the other bindings use. Therefore, <code>crypto-ffi</code> depends on both
+versions, and its <code>wasm</code> and <code>napi</code> features select the one for UBRN.</p>
+<h3 id="how-the-players-work"><a class="header" href="#how-the-players-work">How the players work</a></h3>
+<p>UniFFI only uses a small, fixed set of types at the FFI boundary: numbers, handles, byte buffers, structs and callbacks.
+So a player only has to handle these types once, and can then call any UniFFI library whose signature table it’s given.
+Both players work with the same kind of table and offer the generated code the same functions:</p>
+<pre class="mermaid">graph TD
+    G["Generated bindings&lt;br/&gt;convert between TypeScript types and FFI types"]
+    T["Generated signature table"]
+    M["UniFFI metadata in the compiled library"]
+    M --&gt;|UBRN generates| G
+    M --&gt;|UBRN generates| T
+    G --&gt;|calls by name| W
+    G --&gt;|calls by name| N
+    T -.-&gt;|registered with| W
+    T -.-&gt;|registered with| N
+    W["Wasm player&lt;br/&gt;@ubjs/wasm, JavaScript"]
+    N["Native player&lt;br/&gt;@ubjs/node, Node-API addon in Rust"]
+    W --&gt;|"wasm exports,&lt;br/&gt;buffers in linear memory"| WL["CoreCrypto wasm module"]
+    N --&gt;|"symbols called through libffi,&lt;br/&gt;buffers in native memory"| NL["CoreCrypto native library"]
+</pre>
+
+<ul>
+<li>The wasm player instantiates the module and calls its exports. It writes structs and buffers to the module’s linear
+memory, the block of memory that Rust and JavaScript can both access. The <code>uniffi-runtime-wasm</code> crate adds the
+functions to allocate it. For callbacks, it puts a function into the module’s function table, which Rust calls like a
+function pointer.</li>
+<li>The native player opens the library with <code>dlopen</code>, looks up the functions by name and calls them through
+<a href="https://sourceware.org/libffi/">libffi</a>, which can call functions whose signatures are only known at runtime.
+Callbacks from other threads are dispatched to the JavaScript thread.</li>
+</ul>
+<h3 id="browser"><a class="header" href="#browser">Browser</a></h3>
+<p>In the setup above, the bindings call the player directly, so both run in the same JavaScript context. In the browser,
+that doesn’t work for us: the database needs OPFS sync access handles, which only exist in dedicated workers, while
+clients use the bindings on the page.</p>
+<p>Therefore, <code>@ubjs/worker</code> inserts a bridge between the bindings and the player, so that the library runs in a worker.
+The sender takes the player’s place on the page and offers the bindings the same functions. It posts each call to the
+receiver in the worker, which passes it on to the player and posts the result back to the page:</p>
+<pre class="mermaid">graph LR
+    subgraph Page
+        B[Generated bindings] --&gt; S["Sender&lt;br/&gt;@ubjs/worker"]
+    end
+    subgraph Worker
+        R["Receiver&lt;br/&gt;@ubjs/worker"] --&gt; P["Player&lt;br/&gt;@ubjs/wasm"] --&gt; W[CoreCrypto wasm module]
+    end
+    S &lt;--&gt;|MessagePort| R
+</pre>
+
+<p>The bridge changes one thing for the bindings: the result of a call arrives in a later message, so every function has to
+return a <code>Promise</code>, even if the Rust function is synchronous.</p>
+<p>Therefore, <code>make ts-browser</code> runs two commands:</p>
+<ol>
+<li><code>ubrn build wasm2</code> builds the wasm module and generates sync bindings.</li>
+<li><code>ubrn generate wasm2 bindings --async</code> replaces them with async bindings.</li>
+</ol>
+<p>CoreCrypto sets up the bridge itself: <code>initWasmModule</code> starts the worker and creates the sender, and the worker creates
+the player and the receiver.</p>
+<p>Some of our dependencies use wasm-bindgen to call JavaScript APIs. After Cargo has compiled the module, the wasm-bindgen
+CLI generates the JavaScript code for these calls, which is bundled into the worker. The CLI’s version must exactly
+match the wasm-bindgen version in <code>Cargo.lock</code>.</p>
+<h3 id="native"><a class="header" href="#native">Native</a></h3>
+<p><code>make ts-native</code> builds <code>crypto-ffi</code> as a native library with the <code>napi</code> feature. <code>ubrn generate napi bindings</code> then
+generates bindings which load it through the napi player, <code>@ubjs/node</code>. The database can access the file system
+directly, so the bindings don’t need a bridge to the player.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="rust-crypto-dependencies"><a class="header" href="#rust-crypto-dependencies">Rust Crypto Dependencies</a></h1>
 <h2 id="cryptographic-primitives--spec-implementations"><a class="header" href="#cryptographic-primitives--spec-implementations">Cryptographic primitives &amp; spec implementations</a></h2>

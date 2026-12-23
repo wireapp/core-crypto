@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bc21cf88.js";
+            window.path_to_searchindex_js = "searchindex-5c5ddbd4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-7a89996e.js"></script>
+        <script src="toc-4c0cbb19.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,7 +189,7 @@ runtimes.</li>
 <ul>
 <li><code>core-crypto-jvm</code> for the JVM</li>
 <li><code>core-crypto-android</code> for Android</li>
-<li><code>core-crypto-kmp</code> for Kotlin Multiplatform</li>
+<li><code>core-crypto-kmp</code> for <a href="#kotlin-multiplatform">Kotlin Multiplatform</a></li>
 </ul>
 <p>Add the repository to your build:</p>
 <pre><code class="language-kotlin">repositories {
@@ -206,6 +206,24 @@ runtimes.</li>
 </code></pre>
 <p>Earlier releases were published to Maven Central, where they remain; keep <code>mavenCentral()</code> among your repositories to
 resolve them.</p>
+<h3 id="kotlin-multiplatform"><a class="header" href="#kotlin-multiplatform">Kotlin Multiplatform</a></h3>
+<p>Depend on <code>core-crypto-kmp</code> in <code>commonMain</code>. Gradle then picks the artifact for each of your targets. Each of them
+contains the native library, so nothing else needs to be installed:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Artifact</th><th>Format</th><th>Supported platforms</th></tr>
+</thead>
+<tbody>
+<tr><td><code>core-crypto-kmp</code></td><td>jar</td><td>none by itself: the common API and references to the artifacts below</td></tr>
+<tr><td><code>core-crypto-kmp-android</code></td><td>AAR</td><td>Android 8.0 (API level 26) and later: arm64-v8a, armeabi-v7a, x86_64</td></tr>
+<tr><td><code>core-crypto-kmp-jvm</code></td><td>jar</td><td>Java 17 and later: macOS on aarch64, Linux on aarch64 and x86_64, Windows on x86_64</td></tr>
+<tr><td><code>core-crypto-kmp-iosarm64</code></td><td>klib</td><td>iOS 16.4 and later</td></tr>
+<tr><td><code>core-crypto-kmp-iossimulatorarm64</code></td><td>klib</td><td>the iOS simulator on Apple silicon</td></tr>
+<tr><td><code>core-crypto-kmp-macosarm64</code></td><td>klib</td><td>Kotlin/Native on macOS on Apple silicon</td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="swift"><a class="header" href="#swift">Swift</a></h2>
 <p>Swift bindings are published as a pair of <code>.xcframework.zip</code> files on the
 <a href="https://github.com/wireapp/core-crypto/releases/latest">Github release</a>.</p>
