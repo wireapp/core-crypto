@@ -21,6 +21,28 @@
   successor of a conversation whose reinit commit hasn't been decrypted yet. Keep the welcome, decrypt the pending
   messages of the old conversation, then process the welcome again.
 
+- Most functions are now synchronous. Only those that send something, call client code, or wait for exclusive access to
+  the database are still async:
+
+  - `transaction` and `historyClient` on `CoreCrypto`
+  - `setConversationCredential`, `addClientsToConversation`, `removeClientsFromConversation`, `updateKeyingMaterial`,
+    `commitPendingProposals`, `reinitConversation`, `completeConversationReinit`, `joinByExternalCommit`,
+    `enableHistorySharing`, `disableHistorySharing` and `checkCredentials` on the transaction context
+  - `addTrustAnchor`, `removeTrustAnchor` and `addIntermediateCert` on `PkiEnvironment`
+  - `finalize` on `X509CredentialAcquisition`
+  - `updateKey` on `Database`, opening a database at a location, and `migrateDatabaseKeyTypeToBytes`
+
+  In Swift, remove the `await` from calls to all others. They now run on the calling thread, so avoid calling them from
+  the main actor. In Kotlin, they are no longer `suspend` functions, and existing calls keep compiling. In the native
+  TypeScript package, they return their result directly instead of a promise, and `PkiEnvironment.create(…)` is now
+  `new PkiEnvironment(…)`. The browser package still returns promises.
+
+- In TypeScript, the callback passed to `transaction` can now return a value instead of a promise.
+
+- If an operation you started but didn't await is still running when the transaction callback returns successfully, the
+  transaction waits for it and includes its changes. Before, the operation could fail halfway, and what it had done
+  until then was committed. If the callback fails, the transaction is rolled back right away, and the operation fails.
+
 ### Bug fixes
 
 - The `decrypt_message` API has changed. Decryption now produces a list of outcomes, and several error variants were

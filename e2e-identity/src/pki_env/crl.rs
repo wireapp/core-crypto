@@ -32,8 +32,8 @@ impl PkiEnvironment {
 
     /// Validate the CRL (trust anchors must be configured prior to this) and
     /// save it to the database.
-    pub async fn save_crl(&self, tx: &Transaction, crl_dp: &str, crl_der: &[u8]) -> Result<()> {
-        let guard = self.env.lock().await;
+    pub fn save_crl(&self, tx: &Transaction, crl_dp: &str, crl_der: &[u8]) -> Result<()> {
+        let guard = self.env.lock();
 
         let crl = crate::validation::validate_crl(&guard, crl_der)?;
         guard.add_crl(crl_der, &crl, crl_dp).map_err(Error::Certval)?;

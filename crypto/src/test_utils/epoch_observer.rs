@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use async_lock::Mutex;
 use async_trait::async_trait;
+use parking_lot::Mutex;
 
 use crate::{ConversationId, EpochObserver};
 
@@ -17,13 +17,13 @@ impl TestEpochObserver {
         Arc::new(Self(Default::default()))
     }
 
-    pub(crate) async fn has_changed(&self) -> bool {
-        let guard = self.0.lock().await;
+    pub(crate) fn has_changed(&self) -> bool {
+        let guard = self.0.lock();
         !guard.observed_epochs.is_empty()
     }
 
-    pub(crate) async fn observed_epochs(&self) -> Vec<(ConversationId, u64)> {
-        self.0.lock().await.observed_epochs.clone()
+    pub(crate) fn observed_epochs(&self) -> Vec<(ConversationId, u64)> {
+        self.0.lock().observed_epochs.clone()
     }
 }
 
@@ -31,7 +31,7 @@ impl TestEpochObserver {
 #[cfg_attr(not(target_os = "unknown"), async_trait)]
 impl EpochObserver for TestEpochObserver {
     async fn epoch_changed(&self, conversation_id: ConversationId, epoch: u64) {
-        let mut guard = self.0.lock().await;
+        let mut guard = self.0.lock();
         guard.observed_epochs.push((conversation_id, epoch));
     }
 }

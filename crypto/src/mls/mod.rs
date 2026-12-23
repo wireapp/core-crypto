@@ -22,7 +22,7 @@ mod tests {
         async fn can_get_newly_created_conversation_epoch(case: TestContext) {
             let [session] = case.sessions().await;
             let conversation = case.create_conversation([&session]).await;
-            let epoch = conversation.guard().await.epoch().await;
+            let epoch = conversation.guard().epoch();
             assert_eq!(epoch, 0);
         }
 
@@ -31,7 +31,7 @@ mod tests {
             let [alice, bob] = case.sessions().await;
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
-                let epoch = conversation.guard().await.epoch().await;
+                let epoch = conversation.guard().epoch();
                 assert_eq!(epoch, 1);
             })
             .await;
@@ -41,7 +41,7 @@ mod tests {
         async fn conversation_not_found(case: TestContext) {
             let [session] = case.sessions().await;
             let id = conversation_id();
-            let err = session.transaction.conversation(&id).await.unwrap_err();
+            let err = session.transaction.conversation(&id).unwrap_err();
             assert!(matches!(
                 err,
                 TransactionError::ConversationNotFound(i) if i == id
@@ -55,18 +55,12 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
             let id = conversation.id().clone();
-            let credentials = alice
-                .find_credentials(Default::default())
-                .await
-                .expect("finding credentials");
+            let credentials = alice.find_credentials(Default::default()).expect("finding credentials");
             let credential = credentials.first().expect("first credential");
 
             // creating a conversation should first verify that the conversation does not already exist ; only then
             // create it
-            let repeat_create = alice
-                .transaction
-                .new_conversation(&id, credential, case.cfg.clone())
-                .await;
+            let repeat_create = alice.transaction.new_conversation(&id, credential, case.cfg.clone());
             assert!(matches!(repeat_create.unwrap_err(), TransactionError::ConversationAlreadyExists(i) if i == id));
         })
         .await;
@@ -83,7 +77,7 @@ mod tests {
             use crate::test_utils::DummyPkiEnvironmentHooks;
 
             let x509_test_chain = if case.supports_x509() {
-                Some(case.set_test_chain(&[], &[], None).await)
+                Some(case.set_test_chain(&[], &[], None))
             } else {
                 None
             };
@@ -93,28 +87,27 @@ mod tests {
             let context = cc.new_transaction().await.unwrap();
 
             let hooks = Arc::new(DummyPkiEnvironmentHooks);
-            let pki_env = PkiEnvironment::new(hooks, db).await.expect("creating pki environment");
-            cc.set_pki_environment(Some(Arc::new(pki_env))).await;
+            let pki_env = PkiEnvironment::new(hooks, db).expect("creating pki environment");
+            cc.set_pki_environment(Some(Arc::new(pki_env)));
 
             if let Some(x509_test_chain) = x509_test_chain {
                 x509_test_chain.register_with_central(&context).await;
             }
 
             // phase 2: init mls_client
-            let credential = case.generate_credential().await;
+            let credential = case.generate_credential();
             let session_id = credential.client_id().to_owned();
             context
                 .mls_init(
                     session_id.clone(),
                     Arc::new(CoreCryptoTransportSuccessProvider::default()),
                 )
-                .await
                 .unwrap();
 
-            let credential_ref = context.add_credential(credential).await.unwrap();
+            let credential_ref = context.add_credential(credential).unwrap();
 
             // expect mls_client to work
-            assert!(context.generate_key_package(&credential_ref, None).await.is_ok());
+            assert!(context.generate_key_package(&credential_ref, None).is_ok());
         })
         .await
     }

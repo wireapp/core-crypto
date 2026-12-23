@@ -25,7 +25,7 @@ await ctx.proteusInit()
 ```
 
 ```swift
-try await ctx.proteusInit()
+try ctx.proteusInit()
 ```
 
 ```kotlin
@@ -75,7 +75,7 @@ const prekey = await ctx.proteusLastResortPrekey()
 ```
 
 ```swift
-let prekey = try await ctx.proteusLastResortPrekey()
+let prekey = try ctx.proteusLastResortPrekey()
 ```
 
 ```kotlin
@@ -116,8 +116,8 @@ const plaintext  = await ctx.proteusDecrypt(sessionId, ciphertext)
 ```
 
 ```swift
-let ciphertext = try await ctx.proteusEncrypt(sessionId: sessionId, plaintext: plaintext)
-let plaintext  = try await ctx.proteusDecrypt(sessionId: sessionId, ciphertext: ciphertext)
+let ciphertext = try ctx.proteusEncrypt(sessionId: sessionId, plaintext: plaintext)
+let plaintext  = try ctx.proteusDecrypt(sessionId: sessionId, ciphertext: ciphertext)
 ```
 
 ```kotlin
@@ -140,7 +140,7 @@ const map = await ctx.proteusEncryptBatched(sessionIds, plaintext)
 ```
 
 ```swift
-let map = try await ctx.proteusEncryptBatched(sessions: sessionIds, plaintext: plaintext)
+let map = try ctx.proteusEncryptBatched(sessions: sessionIds, plaintext: plaintext)
 // map: { sessionId -> ciphertext }
 ```
 

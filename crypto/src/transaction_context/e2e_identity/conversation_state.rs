@@ -23,25 +23,21 @@ pub enum E2eiConversationState {
 
 impl TransactionContext {
     /// See [crate::mls::session::Session::e2ei_verify_group_state].
-    pub async fn e2ei_verify_group_state(&self, group_info: VerifiableGroupInfo) -> Result<E2eiConversationState> {
-        self.session()
-            .await?
+    pub fn e2ei_verify_group_state(&self, group_info: VerifiableGroupInfo) -> Result<E2eiConversationState> {
+        self.session()?
             .e2ei_verify_group_state(group_info)
-            .await
             .map_err(RecursiveError::context("verifying group state"))
             .map_err(Into::into)
     }
 
     /// See [crate::mls::session::Session::get_credential_in_use].
-    pub async fn get_credential_in_use(
+    pub fn get_credential_in_use(
         &self,
         group_info: VerifiableGroupInfo,
         credential_type: CredentialType,
     ) -> Result<E2eiConversationState> {
-        self.session()
-            .await?
+        self.session()?
             .get_credential_in_use(group_info, credential_type)
-            .await
             .map_err(RecursiveError::context("getting the credential in use"))
             .map_err(Into::into)
     }
@@ -61,21 +57,21 @@ mod tests {
 
             match case.credential_type {
                 CredentialType::Basic => {
-                    let alice_state = conversation.e2ei_state().await;
-                    let bob_state = conversation.e2ei_state_of(&bob).await;
+                    let alice_state = conversation.e2ei_state();
+                    let bob_state = conversation.e2ei_state_of(&bob);
                     assert_eq!(alice_state, E2eiConversationState::NotEnabled);
                     assert_eq!(bob_state, E2eiConversationState::NotEnabled);
 
-                    let state = conversation.e2ei_state_via_group_info().await;
+                    let state = conversation.e2ei_state_via_group_info();
                     assert_eq!(state, E2eiConversationState::NotEnabled);
                 }
                 CredentialType::X509 => {
-                    let alice_state = conversation.e2ei_state().await;
-                    let bob_state = conversation.e2ei_state_of(&bob).await;
+                    let alice_state = conversation.e2ei_state();
+                    let bob_state = conversation.e2ei_state_of(&bob);
                     assert_eq!(alice_state, E2eiConversationState::Verified);
                     assert_eq!(bob_state, E2eiConversationState::Verified);
 
-                    let state = conversation.e2ei_state_via_group_info().await;
+                    let state = conversation.e2ei_state_via_group_info();
                     assert_eq!(state, E2eiConversationState::Verified);
                 }
             }
@@ -100,12 +96,12 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob]).await;
 
             // since in that case both have a different credential type the conversation is always not verified
-            let alice_state = conversation.e2ei_state().await;
-            let bob_state = conversation.e2ei_state_of(&bob).await;
+            let alice_state = conversation.e2ei_state();
+            let bob_state = conversation.e2ei_state_of(&bob);
             assert_eq!(alice_state, E2eiConversationState::NotVerified);
             assert_eq!(bob_state, E2eiConversationState::NotVerified);
 
-            let state = conversation.e2ei_state_via_group_info().await;
+            let state = conversation.e2ei_state_via_group_info();
             assert_eq!(state, E2eiConversationState::NotVerified);
         })
         .await
@@ -141,7 +137,7 @@ mod tests {
             let conversation = conversation.set_credential_by_ref_notify(&credential_ref).await;
 
             // Need to fetch it before it becomes invalid & expires
-            let gi = conversation.export_group_info().await;
+            let gi = conversation.export_group_info();
 
             let elapsed = start.elapsed();
             // Give time to the certificate to expire
@@ -149,15 +145,14 @@ mod tests {
                 smol::Timer::after(expiration_time - elapsed + core::time::Duration::from_secs(1)).await;
             }
 
-            let alice_state = conversation.e2ei_state().await;
-            let bob_state = conversation.e2ei_state_of(&bob).await;
+            let alice_state = conversation.e2ei_state();
+            let bob_state = conversation.e2ei_state_of(&bob);
             assert_eq!(alice_state, E2eiConversationState::NotVerified);
             assert_eq!(bob_state, E2eiConversationState::NotVerified);
 
             let state = alice
                 .transaction
                 .get_credential_in_use(gi, CredentialType::X509)
-                .await
                 .unwrap();
             assert_eq!(state, E2eiConversationState::NotVerified);
         })

@@ -13,11 +13,10 @@ pub(crate) fn from_stored(stored_keypackage: Arc<StoredKeyPackage>) -> Result<Ke
 
 impl Session {
     /// Get all [`Keypackage`]s in the database.
-    pub(crate) async fn get_key_packages(&self) -> Result<Vec<Keypackage>> {
+    pub(crate) fn get_key_packages(&self) -> Result<Vec<Keypackage>> {
         let stored_keypackages = self
             .database
             .load_all::<StoredKeyPackage>()
-            .await
             .map_err(KeystoreError::wrap("finding all keypackages"))?;
 
         let keypackages = stored_keypackages
@@ -32,9 +31,8 @@ impl Session {
     }
 
     /// Get all [`KeypackageRef`]s in the database.
-    pub async fn get_keypackage_refs(&self) -> Result<Vec<KeypackageRef>> {
-        self.get_key_packages()
-            .await?
+    pub fn get_keypackage_refs(&self) -> Result<Vec<KeypackageRef>> {
+        self.get_key_packages()?
             .iter()
             .map(|keypackage| keypackage.make_ref().map_err(Into::into))
             .collect()
@@ -55,13 +53,11 @@ mod tests {
         let [session] = case.sessions().await;
 
         // 90-day standard expiration
-        let kp_std_exp = session.new_keypackage(&case).await;
+        let kp_std_exp = session.new_keypackage(&case);
         assert!(kp_std_exp.is_valid());
 
         // 1-second expiration
-        let kp_1s_exp = session
-            .new_keypackage_with_lifetime(&case, Some(Duration::from_secs(1)))
-            .await;
+        let kp_1s_exp = session.new_keypackage_with_lifetime(&case, Some(Duration::from_secs(1)));
 
         // Sleep 2 seconds to make sure we make the kp expire
         smol::Timer::after(std::time::Duration::from_secs(2)).await;
@@ -72,14 +68,11 @@ mod tests {
     async fn new_keypackage_has_correct_extensions(case: TestContext) {
         let [cc] = case.sessions().await;
         Box::pin(async move {
-            let kp = cc.new_keypackage(&case).await;
+            let kp = cc.new_keypackage(&case);
 
             // make sure it's valid
             let _ = KeyPackageIn::from(kp.clone())
-                .validate(
-                    cc.transaction.mls_provider().await.unwrap().crypto(),
-                    ProtocolVersion::Mls10,
-                )
+                .validate(cc.transaction.mls_provider().unwrap().crypto(), ProtocolVersion::Mls10)
                 .unwrap();
 
             // see https://www.rfc-editor.org/rfc/rfc9420.html#section-10-10

@@ -227,7 +227,7 @@ suspend fun newDatabase(): Database {
 fun newCoreCrypto(database: Database): CoreCrypto = CoreCrypto(database).also { closeBeforeDeleting(it::close) }
 
 /** A [PkiEnvironment] for [database], which [deleteDatabases] closes. */
-suspend fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): PkiEnvironment =
+fun newPkiEnvironment(hooks: PkiEnvironmentHooks, database: Database): PkiEnvironment =
     PkiEnvironment.new(hooks, database).also { closeBeforeDeleting(it::close) }
 
 /** The databases that exist at one point, so that [deleteDatabases] can keep them. */

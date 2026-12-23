@@ -1,6 +1,12 @@
 use super::TransactionContextInner;
 use crate::{KeystoreError, RecursiveError, mls::conversation::ConversationIdRef};
 
+/// How much in-memory state had accumulated when a savepoint started.
+struct SavepointState {
+    epoch_changes: usize,
+    touched_conversations: usize,
+}
+
 impl TransactionContextInner {
     /// Run `operation` inside a savepoint of this transaction.
     ///
@@ -10,16 +16,15 @@ impl TransactionContextInner {
     ///
     /// Restoring a conversation takes its group lock, so don't hold one across this call. If
     /// restoring fails, that error is returned instead of the one from `operation`.
-    pub(crate) async fn with_savepoint<T, E>(
+    pub(crate) fn with_savepoint<T, E>(
         &self,
         savepoint_name: &str,
-        operation: impl AsyncFnOnce() -> Result<T, E>,
+        operation: impl FnOnce() -> Result<T, E>,
     ) -> Result<T, E>
     where
         E: From<RecursiveError> + From<KeystoreError>,
     {
         self.with_savepoint_with_outcome_check(savepoint_name, operation, Result::is_ok)
-            .await
     }
 
     /// Run `operation` inside a savepoint of this transaction, with a custom outcome check.
@@ -28,55 +33,95 @@ impl TransactionContextInner {
     ///
     /// When `outcome_check` returns `true` the operation is treated as successful, and the transaction and state are
     /// committed. Otherwise, they are rolled back.
-    pub(crate) async fn with_savepoint_with_outcome_check<T, E>(
+    pub(crate) fn with_savepoint_with_outcome_check<T, E>(
         &self,
         savepoint_name: &str,
-        operation: impl AsyncFnOnce() -> Result<T, E>,
+        operation: impl FnOnce() -> Result<T, E>,
         outcome_check: impl Fn(&Result<T, E>) -> bool,
     ) -> Result<T, E>
     where
         E: From<RecursiveError> + From<KeystoreError>,
     {
-        let epoch_changes_before = self.pending_epoch_changes.lock().await.len();
-        let touched_before = self.touched_conversations.lock().await.len();
+        let state_before = self.savepoint_state();
 
         #[expect(clippy::disallowed_methods, reason = "this is the wrapper")]
-        let result = self
-            .transaction
-            .with_savepoint_with_outcome_check(
-                savepoint_name,
-                operation,
-                |context| Box::new(move |err| KeystoreError::wrap(context)(err).into()),
-                &outcome_check,
-            )
-            .await;
+        let result = self.transaction.with_savepoint_with_outcome_check(
+            savepoint_name,
+            operation,
+            |context| Box::new(move |err| KeystoreError::wrap(context)(err).into()),
+            &outcome_check,
+        );
 
         if !outcome_check(&result) {
-            self.pending_epoch_changes.lock().await.truncate(epoch_changes_before);
-            let mut touched = self.touched_conversations.lock().await.split_off(touched_before);
-            touched.sort();
-            touched.dedup();
-            let session = self.core_crypto.mls.read().await.clone();
-            if let Some(session) = session {
-                session
-                    .conversation_cache
-                    .lock()
-                    .await
-                    .restore(touched.iter().map(AsRef::as_ref))
-                    .await
-                    .map_err(RecursiveError::root(
-                        "restoring conversations after a savepoint rollback",
-                    ))?;
-            }
+            self.restore_savepoint_state(state_before)?;
         }
 
         result
     }
 
+    /// Run an `operation` which has to wait for something other than the database inside a savepoint of this
+    /// transaction.
+    ///
+    /// See: [`Self::with_savepoint`]. Prefer that one: while this operation waits, whatever else is done on this
+    /// transaction becomes part of the savepoint, too.
+    pub(crate) async fn with_async_savepoint<T, E>(
+        &self,
+        savepoint_name: &str,
+        operation: impl AsyncFnOnce() -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<RecursiveError> + From<KeystoreError>,
+    {
+        let state_before = self.savepoint_state();
+
+        #[expect(clippy::disallowed_methods, reason = "this is the wrapper")]
+        let result = self
+            .transaction
+            .with_async_savepoint(savepoint_name, operation, |context| {
+                Box::new(move |err| KeystoreError::wrap(context)(err).into())
+            })
+            .await;
+
+        if result.is_err() {
+            self.restore_savepoint_state(state_before)?;
+        }
+
+        result
+    }
+
+    fn savepoint_state(&self) -> SavepointState {
+        SavepointState {
+            epoch_changes: self.pending_epoch_changes.lock().len(),
+            touched_conversations: self.touched_conversations.lock().len(),
+        }
+    }
+
+    /// Bring the in-memory state back in line with the database after rolling back a savepoint.
+    fn restore_savepoint_state(&self, before: SavepointState) -> Result<(), RecursiveError> {
+        self.pending_epoch_changes.lock().truncate(before.epoch_changes);
+        let mut touched = self
+            .touched_conversations
+            .lock()
+            .split_off(before.touched_conversations);
+        touched.sort();
+        touched.dedup();
+        let session = self.core_crypto.mls.read().clone();
+        if let Some(session) = session {
+            session
+                .conversation_cache
+                .lock()
+                .restore(touched.iter().map(AsRef::as_ref))
+                .map_err(RecursiveError::root(
+                    "restoring conversations after a savepoint rollback",
+                ))?;
+        }
+        Ok(())
+    }
+
     /// Note that the in-memory state of conversation `id` is about to change, so a savepoint
     /// rollback knows to restore it.
-    pub(crate) async fn conversation_touched(&self, id: &ConversationIdRef) {
-        self.touched_conversations.lock().await.push(id.to_owned());
+    pub(crate) fn conversation_touched(&self, id: &ConversationIdRef) {
+        self.touched_conversations.lock().push(id.to_owned());
     }
 }
 
@@ -90,7 +135,7 @@ mod tests {
             .transaction
             .inner()
             .unwrap()
-            .with_savepoint("rolled_back_savepoint", async move || {
+            .with_async_savepoint("rolled_back_savepoint", async move || {
                 operation().await;
                 Err::<(), _>(Error::CallerError("rolling back the savepoint"))
             })
@@ -104,17 +149,17 @@ mod tests {
         let [alice] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
         let id = conversation.id().clone();
-        let handle = alice.transaction.conversation(&id).await.unwrap();
+        let handle = alice.transaction.conversation(&id).unwrap();
 
         in_rolled_back_savepoint(&alice, async || {
-            let mut conversation = alice.transaction.conversation(&id).await.unwrap();
+            let mut conversation = alice.transaction.conversation(&id).unwrap();
             conversation.update_key_material().await.unwrap();
-            assert_eq!(handle.epoch().await, 1);
+            assert_eq!(handle.epoch(), 1);
         })
         .await;
 
-        assert_eq!(handle.epoch().await, 0);
-        assert_eq!(alice.transaction.conversation(&id).await.unwrap().epoch().await, 0);
+        assert_eq!(handle.epoch(), 0);
+        assert_eq!(alice.transaction.conversation(&id).unwrap().epoch(), 0);
     }
 
     /// A conversation created inside a rolled-back savepoint was never stored, so it must not be found.
@@ -127,7 +172,6 @@ mod tests {
             alice
                 .transaction
                 .new_conversation(&id, &alice.initial_credential, case.cfg.clone())
-                .await
                 .unwrap();
         })
         .await;
@@ -136,7 +180,6 @@ mod tests {
             !alice
                 .transaction
                 .conversation_exists(&id, Some(PendingStatus::Operational))
-                .await
                 .unwrap()
         );
     }
@@ -149,20 +192,15 @@ mod tests {
         alice.commit_transaction().await;
 
         let observer = TestEpochObserver::new();
-        alice
-            .session()
-            .await
-            .register_epoch_observer(observer.clone())
-            .await
-            .unwrap();
+        alice.session().register_epoch_observer(observer.clone()).unwrap();
 
         in_rolled_back_savepoint(&alice, async || {
-            let mut conversation = alice.transaction.conversation(&id).await.unwrap();
+            let mut conversation = alice.transaction.conversation(&id).unwrap();
             conversation.update_key_material().await.unwrap();
         })
         .await;
         alice.commit_transaction().await;
 
-        assert!(!observer.has_changed().await);
+        assert!(!observer.has_changed());
     }
 }

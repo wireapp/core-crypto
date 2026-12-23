@@ -22,42 +22,37 @@ use crate::{
 pub const TEAM: &'static str = "world";
 
 impl SessionContext {
-    pub async fn new_keypackage(&self, case: &TestContext) -> KeyPackage {
-        self.new_keypackage_with_lifetime(case, None).await
+    pub fn new_keypackage(&self, case: &TestContext) -> KeyPackage {
+        self.new_keypackage_with_lifetime(case, None)
     }
 
-    pub async fn new_keypackage_with_lifetime(
+    pub fn new_keypackage_with_lifetime(
         &self,
         case: &TestContext,
         lifetime: Option<std::time::Duration>,
     ) -> KeyPackage {
-        let credential = self
-            .find_any_credential(case.cipher_suite(), case.credential_type)
-            .await;
+        let credential = self.find_any_credential(case.cipher_suite(), case.credential_type);
         let credential_ref = CredentialRef::from_credential(&credential);
         self.transaction
             .generate_key_package(&credential_ref, lifetime)
-            .await
             .unwrap()
     }
 
-    pub async fn new_keypackage_from_ref(
+    pub fn new_keypackage_from_ref(
         &self,
         credential_ref: CredentialRef,
         lifetime: Option<std::time::Duration>,
     ) -> KeyPackage {
         self.transaction
             .generate_key_package(&credential_ref, lifetime)
-            .await
             .unwrap()
     }
 
-    pub async fn count_key_package(&self, cs: CipherSuite, ct: Option<CredentialType>) -> usize {
+    pub fn count_key_package(&self, cs: CipherSuite, ct: Option<CredentialType>) -> usize {
         self.transaction
             .database()
             .unwrap()
             .load_all::<StoredKeyPackage>()
-            .await
             .unwrap()
             .into_iter()
             .map(|kp| core_crypto_keystore::deser::<KeyPackage>(&kp.key_package).unwrap())
@@ -77,18 +72,18 @@ impl SessionContext {
 
     /// Pretends a crash by aborting the running transaction and starting a new, fresh one.
     pub async fn pretend_crash(&mut self) {
-        self.transaction.abort().await.unwrap();
+        self.transaction.abort().unwrap();
         // start new transaction
         self.transaction = self.core_crypto.new_transaction().await.unwrap();
     }
 
-    pub async fn get_user_id(&self) -> Uuid {
-        self.get_client_id().await.deserialize().unwrap().user_id
+    pub fn get_user_id(&self) -> Uuid {
+        self.get_client_id().deserialize().unwrap().user_id
     }
 
     /// Create, save, and add a new credential of the type relevant to this test
-    pub async fn new_credential(&mut self, case: &TestContext, signer: Option<&X509Certificate>) -> Arc<Credential> {
-        let session = self.session().await;
+    pub fn new_credential(&mut self, case: &TestContext, signer: Option<&X509Certificate>) -> Arc<Credential> {
+        let session = self.session();
         let client_id = session.id();
 
         let credential = match case.credential_type {
@@ -107,85 +102,78 @@ impl SessionContext {
             .unwrap()
     }
 
-    pub async fn find_any_credential(&self, cipher_suite: CipherSuite, credential_type: CredentialType) -> Credential {
+    pub fn find_any_credential(&self, cipher_suite: CipherSuite, credential_type: CredentialType) -> Credential {
         let find_filters = CredentialFindFilters::builder()
             .credential_type(credential_type)
             .cipher_suite(cipher_suite)
             .build();
         let credentials = CredentialRef::find(&*self.core_crypto.database, find_filters)
-            .await
             .expect("find credentials for cipher_suite and credential type");
         let credential_ref = credentials.first().expect("at least one credential found");
 
         let database = self.transaction.database().unwrap();
-        credential_ref.load(&*database).await.unwrap()
+        credential_ref.load(&*database).unwrap()
     }
 
-    pub async fn find_credentials(&self, find_filters: CredentialFindFilters<'_>) -> Option<Vec<CredentialRef>> {
-        CredentialRef::find(&*self.core_crypto.database, find_filters)
-            .await
-            .ok()
+    pub fn find_credentials(&self, find_filters: CredentialFindFilters<'_>) -> Option<Vec<CredentialRef>> {
+        CredentialRef::find(&*self.core_crypto.database, find_filters).ok()
     }
 
-    pub async fn add_credential(&self, credential: Credential) -> Option<CredentialRef> {
-        self.transaction.add_credential(credential).await.ok()
+    pub fn add_credential(&self, credential: Credential) -> Option<CredentialRef> {
+        self.transaction.add_credential(credential).ok()
     }
 
-    pub async fn find_credential_from_keystore(&self, cb: &Credential) -> Option<StoredCredential> {
+    pub fn find_credential_from_keystore(&self, cb: &Credential) -> Option<StoredCredential> {
         let credential = cb.mls_credential.tls_serialize_detached().unwrap();
         self.transaction
             .database()
             .unwrap()
             .load_all::<StoredCredential>()
-            .await
             .unwrap()
             .into_iter()
             .find(|c| c.credential[..] == credential)
             .map(Arc::unwrap_or_clone)
     }
 
-    pub async fn count_hpke_private_key(&self) -> u32 {
+    pub fn count_hpke_private_key(&self) -> u32 {
         self.transaction
             .database()
             .unwrap()
             .count::<StoredHpkePrivateKey>()
-            .await
             .unwrap()
     }
 
-    pub async fn count_encryption_keypairs(&self) -> u32 {
+    pub fn count_encryption_keypairs(&self) -> u32 {
         self.transaction
             .database()
             .unwrap()
             .count::<StoredEncryptionKeyPair>()
-            .await
             .unwrap()
     }
 
-    pub async fn count_credentials_in_keystore(&self) -> u32 {
+    pub fn count_credentials_in_keystore(&self) -> u32 {
         self.transaction
             .database()
             .unwrap()
             .count::<StoredCredential>()
-            .await
             .unwrap()
     }
 
-    pub async fn save_new_credential(
+    pub fn save_new_credential(
         &self,
         case: &TestContext,
         handle: &str,
         display_name: &str,
         signer: &X509Certificate,
     ) -> Arc<Credential> {
-        let cid = self.get_client_id().await;
+        let cid = self.get_client_id();
         let new_cert = CertificateBundle::new(handle, display_name, Some(&cid), None, signer);
         let credential = Credential::x509(case.cipher_suite(), new_cert).unwrap();
-        self.transaction.add_credential_producing_arc(credential).await.unwrap()
+        self.transaction.add_credential_producing_arc(credential).unwrap()
     }
 
-    pub async fn get_e2ei_client_id(&self) -> wire_e2e_identity::E2eiClientId {
-        let cid = self.get_client_id().await;
+    pub fn get_e2ei_client_id(&self) -> wire_e2e_identity::E2eiClientId {
+        let cid = self.get_client_id();
         let cid = std::str::from_utf8(cid.as_bytes()).unwrap();
         wire_e2e_identity::E2eiClientId::try_from_qualified(cid).unwrap()
     }
@@ -197,24 +185,23 @@ impl SessionContext {
             .map(|chain| chain.find_local_intermediate_ca())
     }
 
-    pub async fn verify_sender_identity(
+    pub fn verify_sender_identity(
         &self,
         case: &TestContext,
         expected_credential_ref: &CredentialRef,
         decrypted: &DecryptedMessage,
     ) {
         let database = self.transaction.database().unwrap();
-        let expected_credential = expected_credential_ref.load(&*database).await.unwrap();
+        let expected_credential = expected_credential_ref.load(&*database).unwrap();
         if expected_credential.mls_credential().credential_type() == openmls::prelude::CredentialType::X509 {
             let certificate = expected_credential.mls_credential();
-            let session = self.session().await;
-            let pki_env = session.mls_provider.authentication_service().pki_env().await;
+            let session = self.session();
+            let pki_env = session.mls_provider.authentication_service().pki_env();
             assert!(pki_env.is_some());
 
             let mls_identity = expected_credential
                 .to_mls_credential_with_key()
                 .extract_identity(case.signature_scheme(), pki_env.as_deref())
-                .await
                 .unwrap();
             let client_id = mls_identity.client_id.clone().unwrap();
             let client_id_bytes = client_id.as_bytes();
@@ -223,7 +210,7 @@ impl SessionContext {
 
             let certificate = openmls::prelude::X509Credential::try_from(certificate.clone()).unwrap();
             let leaf = certificate.certificates().first().unwrap().as_slice();
-            let identity = leaf.extract_identity(pki_env.as_deref().unwrap()).await.unwrap();
+            let identity = leaf.extract_identity(pki_env.as_deref().unwrap()).unwrap();
             let identity = WireIdentity::try_from((identity, leaf)).unwrap();
 
             assert_eq!(decrypted_identity.client_id, identity.client_id);
@@ -250,7 +237,7 @@ impl SessionContext {
             );
             let chain = x509_cert::Certificate::load_pem_chain(decrypted_x509_identity.certificate.as_bytes()).unwrap();
             let leaf = chain.first().unwrap();
-            let cert_identity = leaf.extract_identity(pki_env.as_deref().unwrap()).await.unwrap();
+            let cert_identity = leaf.extract_identity(pki_env.as_deref().unwrap()).unwrap();
 
             let cert_identity = WireIdentity::try_from((cert_identity, leaf.to_der().unwrap().as_slice())).unwrap();
             assert_eq!(cert_identity.client_id, identity.client_id);
@@ -273,10 +260,10 @@ impl SessionContext {
         }
     }
 
-    pub async fn rand_external_sender(&self, case: &TestContext) -> ExternalSender {
+    pub fn rand_external_sender(&self, case: &TestContext) -> ExternalSender {
         let sc = case.signature_scheme();
 
-        let provider = self.transaction.mls_provider().await.unwrap();
+        let provider = self.transaction.mls_provider().unwrap();
         let crypto = provider.crypto();
         let (_, pk) = crypto.signature_key_gen(sc).unwrap();
 

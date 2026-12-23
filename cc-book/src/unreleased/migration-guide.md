@@ -40,7 +40,7 @@ for (const outcome of outcomes) {
 ```
 
 ```swift
-let outcomes = try await ctx.decryptMessage(conversationId: conversationId, payload: messageBytes)
+let outcomes = try ctx.decryptMessage(conversationId: conversationId, payload: messageBytes)
 for outcome in outcomes {
     switch outcome {
     // example: we care about buffered commits

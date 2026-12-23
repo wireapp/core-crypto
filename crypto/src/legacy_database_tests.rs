@@ -44,7 +44,6 @@ async fn open(database: &[u8], fixture: &serde_json::Value) -> (Arc<CoreCrypto>,
             ClientIdRef::new(&field(fixture, "client_id")).to_owned(),
             Arc::new(CoreCryptoTransportSuccessProvider::default()),
         )
-        .await
         .unwrap();
     transaction.finish().await.unwrap();
     (core_crypto, dir)
@@ -63,34 +62,32 @@ async fn a_conversation_from_the_old_openmls_fork_still_works_after_migration() 
     let (core_crypto, _dir) = open(DATABASE, &fixture).await;
     let transaction = core_crypto.new_transaction().await.unwrap();
     let id = ConversationId::from(field(&fixture, "conversation_id").as_slice());
-    let mut conversation = transaction.conversation(&id).await.unwrap();
-    assert_eq!(conversation.get_client_ids().await.unwrap().len(), 3);
-    let epoch = conversation.epoch().await;
+    let mut conversation = transaction.conversation(&id).unwrap();
+    assert_eq!(conversation.get_client_ids().unwrap().len(), 3);
+    let epoch = conversation.epoch();
 
     let before_commit = conversation
         .decrypt_message(field(&fixture, "before_commit"))
-        .await
         .unwrap()
         .into_single_decrypted();
     assert_eq!(application_message(before_commit), b"before the commit");
 
-    conversation.decrypt_message(field(&fixture, "commit")).await.unwrap();
-    assert_eq!(conversation.epoch().await, epoch + 1);
+    conversation.decrypt_message(field(&fixture, "commit")).unwrap();
+    assert_eq!(conversation.epoch(), epoch + 1);
     assert_eq!(
-        conversation.get_client_ids().await.unwrap().len(),
+        conversation.get_client_ids().unwrap().len(),
         2,
         "the commit of the pending proposal must have removed Carol"
     );
 
     let after_commit = conversation
         .decrypt_message(field(&fixture, "after_commit"))
-        .await
         .unwrap()
         .into_single_decrypted();
     assert_eq!(application_message(after_commit), b"after the commit");
 
     // Alice's own credential came through too: she can still sign.
-    conversation.encrypt_message(b"alice is still here").await.unwrap();
+    conversation.encrypt_message(b"alice is still here").unwrap();
 
     drop(conversation);
     transaction.finish().await.unwrap();
@@ -103,15 +100,13 @@ async fn a_key_package_from_the_old_openmls_fork_can_be_joined_with_after_migrat
     let transaction = core_crypto.new_transaction().await.unwrap();
 
     let welcome = openmls::prelude::MlsMessageIn::tls_deserialize_exact(field(&fixture, "welcome")).unwrap();
-    let id = transaction.process_welcome_message(welcome).await.unwrap();
+    let id = transaction.process_welcome_message(welcome).unwrap();
     assert_eq!(id, ConversationId::from(field(&fixture, "conversation_id").as_slice()));
 
     let message = transaction
         .conversation(&id)
-        .await
         .unwrap()
         .decrypt_message(field(&fixture, "message"))
-        .await
         .unwrap()
         .into_single_decrypted();
     assert_eq!(application_message(message), b"welcome, alice");

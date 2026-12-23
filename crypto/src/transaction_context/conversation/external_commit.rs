@@ -56,10 +56,10 @@ impl TransactionContext {
         // savepoint here: creating external join commit may overwrite an existing conversation, but we need to be able
         // to roll that back
         let mut pending_conversation = inner
-            .with_savepoint("create_external_join_commit", async || {
+            .with_async_savepoint("create_external_join_commit", async || {
                 let (commit_bundle, pending_conversation) =
-                    self.create_external_join_commit(group_info, credential_ref).await?;
-                let transport = self.mls_transport().await?;
+                    self.create_external_join_commit(group_info, credential_ref)?;
+                let transport = self.mls_transport()?;
                 // We want to rollback on exactly one outcome of sending the commit bundle: an explicit rejection.
                 // Everything else gets propagated, because it allows for the possibility that the DS received
                 // the commit bundle and then the response got lost.
@@ -86,15 +86,12 @@ impl TransactionContext {
             .await??;
 
         // savepoint here: if merge fails, rollback recovers pending state for recovery
-        inner
-            .with_savepoint("merge_pending_commit", async || {
-                pending_conversation
-                    .merge_commit()
-                    .await
-                    .map_err(RecursiveError::context("merging pending commit"))
-                    .map_err(Error::from)
-            })
-            .await?;
+        inner.with_savepoint("merge_pending_commit", || {
+            pending_conversation
+                .merge_commit()
+                .map_err(RecursiveError::context("merging pending commit"))
+                .map_err(Error::from)
+        })?;
 
         Ok(pending_conversation.id().to_owned())
     }
@@ -103,17 +100,16 @@ impl TransactionContext {
     ///
     /// openmls merges an external commit as soon as it has built it, so the stored group is already in the epoch
     /// the commit starts. It stays marked pending until the Delivery Service has accepted the commit.
-    async fn create_external_join_commit(
+    fn create_external_join_commit(
         &self,
         group_info: VerifiableGroupInfo,
         credential_ref: &CredentialRef,
     ) -> Result<(CommitBundle, ConversationMut)> {
         let inner = self.inner()?;
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
         let provider = mls_provider.with_transaction(inner.transaction());
         let credential = credential_ref
-            .load(&inner.transaction)
-            .await
+            .load(inner.transaction())
             .map_err(RecursiveError::context("loading credential"))?;
 
         let ciphersuite = group_info.ciphersuite();
@@ -136,20 +132,18 @@ impl TransactionContext {
                 .map(|member| member.credential)
                 .collect::<Vec<_>>(),
         )
-        .await
         .map_err(RecursiveError::mls_credential(
             "checking the credentials of the group we're joining",
         ))?;
 
         // A rejoin, or a retry of a pending join.
-        if self.conversation_exists(&id, None).await? {
-            if self.conversation_exists(&id, Some(PendingStatus::Operational)).await? {
+        if self.conversation_exists(&id, None)? {
+            if self.conversation_exists(&id, Some(PendingStatus::Operational))? {
                 // rejoining replaces the group without going through `mutate_group`, so we have to
                 // capture epoch data from an existing group here
-                let conversation = self.conversation(&id).await?;
+                let conversation = self.conversation(&id)?;
                 conversation
-                    .record_epoch_data(conversation.group().await.mls_group())
-                    .await
+                    .record_epoch_data(conversation.group().mls_group())
                     .map_err(RecursiveError::context("recording epoch data before rejoin"))?;
             }
 
@@ -162,7 +156,7 @@ impl TransactionContext {
                     .delete(provider.storage())
                     .map_err(KeystoreError::wrap("deleting the state of the group we're replacing"))?;
             }
-            self.mls_groups().await?.remove(&id);
+            self.mls_groups()?.remove(&id);
         }
 
         // openmls writes the group into its row, so the row has to exist first.
@@ -189,7 +183,6 @@ impl TransactionContext {
 
         let pending_conversation = self
             .persist_conversation_from_mls_group(group, configuration, PendingStatus::Pending)
-            .await
             .map_err(RecursiveError::context("creating pending conversation"))?;
 
         // Having just built a join commit, we clear any inbox messages which may be stored.
@@ -209,12 +202,12 @@ impl TransactionContext {
 
     /// Exactly as [`Self::create_external_join_commit`], but crate-public for testing
     #[cfg(test)]
-    pub(crate) async fn create_external_join_commit_test(
+    pub(crate) fn create_external_join_commit_test(
         &self,
         group_info: VerifiableGroupInfo,
         credential_ref: &CredentialRef,
     ) -> Result<(CommitBundle, ConversationMut)> {
-        self.create_external_join_commit(group_info, credential_ref).await
+        self.create_external_join_commit(group_info, credential_ref)
     }
 }
 
@@ -222,8 +215,8 @@ impl TransactionContext {
 mod tests {
     use std::sync::{Arc, Weak};
 
-    use async_lock::Mutex;
     use core_crypto_keystore::{entities::PersistedMlsGroup, traits::FetchFromDatabase as _};
+    use parking_lot::Mutex;
 
     use crate::{
         CommitBundle, ConversationConfiguration, CoreCrypto, DecryptedMessage, DecryptionOutcome, DeferralReason,
@@ -236,9 +229,9 @@ mod tests {
         let [alice, mut bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
         let id = conversation.id().clone();
-        let group_info = conversation.export_group_info().await;
+        let group_info = conversation.export_group_info();
         let transport = Arc::new(TransportWithLostCommitResponse::default());
-        bob.replace_transport(transport.clone()).await;
+        bob.replace_transport(transport.clone());
 
         let err = bob
             .transaction
@@ -252,11 +245,7 @@ mod tests {
         let join_commit = transport.latest_commit().await.to_bytes().unwrap();
 
         // The commit reached the delivery service even though Bob missed its response.
-        let outcome = alice
-            .transaction
-            .decrypt_message(&id, join_commit.clone())
-            .await
-            .unwrap();
+        let outcome = alice.transaction.decrypt_message(&id, join_commit.clone()).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
 
         // Bob handles the send error and commits his transaction before receiving his own join commit.
@@ -266,16 +255,15 @@ mod tests {
             .database()
             .unwrap()
             .get_borrowed::<PersistedMlsGroup>(id.as_ref().keystore())
-            .await
             .unwrap()
             .expect("a lost commit response must leave the pending join in the database");
         assert!(pending.is_pending);
 
-        let outcome = bob.transaction.decrypt_message(&id, join_commit).await.unwrap();
+        let outcome = bob.transaction.decrypt_message(&id, join_commit).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
         assert_eq!(
-            bob.transaction.conversation(&id).await.unwrap().epoch().await,
-            conversation.guard().await.epoch().await
+            bob.transaction.conversation(&id).unwrap().epoch(),
+            conversation.guard().epoch()
         );
     }
 
@@ -289,8 +277,8 @@ mod tests {
     #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
     impl MlsTransport for TransportThatClearsPkiEnvironment {
         async fn send_commit_bundle(&self, commit_bundle: CommitBundle) -> crate::Result<()> {
-            *self.sent_bundle.lock().await = Some(commit_bundle);
-            self.core_crypto.upgrade().unwrap().set_pki_environment(None).await;
+            *self.sent_bundle.lock() = Some(commit_bundle);
+            self.core_crypto.upgrade().unwrap().set_pki_environment(None);
             Ok(())
         }
 
@@ -303,7 +291,7 @@ mod tests {
     #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
     impl MlsTransportTestExt for TransportThatClearsPkiEnvironment {
         async fn latest_commit_bundle(&self) -> CommitBundle {
-            self.sent_bundle.lock().await.clone().expect("a commit was sent")
+            self.sent_bundle.lock().clone().expect("a commit was sent")
         }
     }
 
@@ -319,17 +307,16 @@ mod tests {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
         let id = conversation.id();
-        let epoch_before_join = conversation.guard().await.epoch().await;
-        let group_info = conversation.export_group_info().await;
+        let epoch_before_join = conversation.guard().epoch();
+        let group_info = conversation.export_group_info();
         let core_crypto = bob.core_crypto();
-        let pki_environment = core_crypto.get_pki_environment().await.unwrap();
+        let pki_environment = core_crypto.get_pki_environment().unwrap();
 
         // The transport accepts the commit and removes the PKI environment before the local merge.
         bob.replace_transport(Arc::new(TransportThatClearsPkiEnvironment {
             core_crypto: Arc::downgrade(&core_crypto),
             sent_bundle: Mutex::new(None),
-        }))
-        .await;
+        }));
         let error = bob
             .transaction
             .join_by_external_commit(group_info, &bob.initial_credential)
@@ -343,32 +330,24 @@ mod tests {
         let persisted = bob
             .database()
             .get_borrowed::<PersistedMlsGroup>(id.as_ref().keystore())
-            .await
             .unwrap()
             .expect("the pending join must survive a failed merge");
         assert!(persisted.is_pending);
         // openmls merges an external commit as soon as it builds it, so the pending group is in the epoch it starts.
         assert_eq!(persisted.epoch, epoch_before_join + 1);
 
-        let cached = bob
-            .transaction
-            .conversation_regardless_of_pending_status(id)
-            .await
-            .unwrap();
+        let cached = bob.transaction.conversation_regardless_of_pending_status(id).unwrap();
         {
-            let group = cached.group().await;
+            let group = cached.group();
             assert!(group.pending_status.is_pending());
             assert_eq!(group.epoch().as_u64(), epoch_before_join + 1);
         }
 
-        core_crypto.set_pki_environment(Some(pki_environment)).await;
-        let join_commit = bob.mls_transport().await.latest_commit().await.to_bytes().unwrap();
-        let outcome = bob.transaction.decrypt_message(id, join_commit).await.unwrap();
+        core_crypto.set_pki_environment(Some(pki_environment));
+        let join_commit = bob.mls_transport().latest_commit().await.to_bytes().unwrap();
+        let outcome = bob.transaction.decrypt_message(id, join_commit).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
-        assert_eq!(
-            bob.transaction.conversation(id).await.unwrap().epoch().await,
-            epoch_before_join + 1
-        );
+        assert_eq!(bob.transaction.conversation(id).unwrap().epoch(), epoch_before_join + 1);
     }
 
     #[macro_rules_attribute::apply(smol_macros::test)]
@@ -376,24 +355,20 @@ mod tests {
         let case = TestContext::default();
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let joined_epoch = conversation.guard().await.epoch().await + 1;
+        let joined_epoch = conversation.guard().epoch() + 1;
         let observer = TestEpochObserver::new();
-        bob.session()
-            .await
-            .register_epoch_observer(observer.clone())
-            .await
-            .unwrap();
+        bob.session().register_epoch_observer(observer.clone()).unwrap();
 
         let id = bob
             .transaction
-            .join_by_external_commit(conversation.export_group_info().await, &bob.initial_credential)
+            .join_by_external_commit(conversation.export_group_info(), &bob.initial_credential)
             .await
             .unwrap();
         assert_eq!(&id, conversation.id());
-        assert!(observer.observed_epochs().await.is_empty());
+        assert!(observer.observed_epochs().is_empty());
 
         bob.transaction.finish().await.unwrap();
-        assert_eq!(observer.observed_epochs().await, [(id, joined_epoch)]);
+        assert_eq!(observer.observed_epochs(), [(id, joined_epoch)]);
     }
 
     #[apply(all_cred_cipher)]
@@ -404,27 +379,24 @@ mod tests {
             let id = conversation.id().clone();
 
             // Bob tries to join Alice's group
-            let external_commit = conversation.external_join_unmerged(&bob).await;
+            let external_commit = conversation.external_join_unmerged(&bob);
 
             // Alice acks the request and adds the new member
             assert_eq!(external_commit.conversation().member_count().await, 1);
-            let (external_commit, result) = external_commit.notify_member_fallible(&alice).await;
-            assert_eq!(external_commit.conversation().members_counted_by(&alice).await, 2);
+            let (external_commit, result) = external_commit.notify_member_fallible(&alice);
+            assert_eq!(external_commit.conversation().members_counted_by(&alice), 2);
 
             let decrypted = result.unwrap().into_single_decrypted();
             // verify Bob's (sender) identity
-            bob.verify_sender_identity(&case, &bob.initial_credential, &decrypted)
-                .await;
+            bob.verify_sender_identity(&case, &bob.initial_credential, &decrypted);
 
             // Let's say backend accepted our external commit.
             // So Bob can merge the commit and update the local state
-            assert!(bob.transaction.conversation(&id).await.is_err());
+            assert!(bob.transaction.conversation(&id).is_err());
             bob.transaction
                 .conversation_regardless_of_pending_status(&id)
-                .await
                 .unwrap()
                 .merge_commit()
-                .await
                 .unwrap();
             let conversation = external_commit.notify_members().await;
             assert_eq!(conversation.member_count().await, 2);
@@ -437,18 +409,12 @@ mod tests {
                 .database()
                 .unwrap()
                 .get_borrowed::<PersistedMlsGroup>(keystore_id)
-                .await
                 .unwrap()
                 .unwrap();
             assert!(!group.is_pending);
 
             // Ensure it's durable i.e. MLS group has been persisted
-            bob.transaction
-                .conversation(&id)
-                .await
-                .unwrap()
-                .drop_and_restore()
-                .await;
+            bob.transaction.conversation(&id).unwrap().drop_and_restore();
             assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
         })
         .await
@@ -461,7 +427,7 @@ mod tests {
             let conversation = case.create_conversation([&alice]).await;
 
             // Bob tries to join Alice's group
-            let commit_guard = conversation.external_join_unmerged(&bob).await;
+            let commit_guard = conversation.external_join_unmerged(&bob);
 
             // BUT for some reason the Delivery Service will reject this external commit
             // e.g. another commit arrived meanwhile and the [GroupInfo] is no longer valid
@@ -492,9 +458,7 @@ mod tests {
             // the wrong epoch
             let result = conversation
                 .guard()
-                .await
-                .decrypt_message(&external_commit.to_bytes().unwrap())
-                .await;
+                .decrypt_message(external_commit.to_bytes().unwrap());
             assert!(matches!(
                 result.unwrap().into_single_rejected(),
                 RejectionReason::StaleCommit
@@ -527,7 +491,7 @@ mod tests {
             assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
 
             // Now charlie wants to join with the [GroupInfo] from Bob's external commit
-            let group_info = bob.mls_transport().await.latest_group_info().await;
+            let group_info = bob.mls_transport().latest_group_info().await;
             let bob_gi = group_info.get_group_info();
             let conversation = conversation.external_join_via_group_info_notify(&charlie, bob_gi).await;
 
@@ -544,26 +508,19 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
 
-            let commit_guard = conversation.external_join_unmerged(&bob).await;
+            let commit_guard = conversation.external_join_unmerged(&bob);
             let conversation = commit_guard.finish();
-            assert_eq!(bob.transaction.count_entities().await.pending_group, 1);
+            assert_eq!(bob.transaction.count_entities().pending_group, 1);
 
             // But for some reason, Bob wants to abort joining the group
             bob.transaction
                 .conversation_regardless_of_pending_status(conversation.id())
-                .await
                 .unwrap()
                 .wipe()
-                .await
                 .unwrap();
 
-            assert_eq!(bob.transaction.count_entities().await.pending_group, 0);
-            assert!(
-                !bob.transaction
-                    .conversation_exists(conversation.id(), None)
-                    .await
-                    .unwrap()
-            );
+            assert_eq!(bob.transaction.count_entities().pending_group, 0);
+            assert!(!bob.transaction.conversation_exists(conversation.id(), None).unwrap());
         })
         .await
     }
@@ -580,10 +537,7 @@ mod tests {
             conversation.external_join(&bob).await;
             let credential_ref = &bob.initial_credential;
             // erroneous call
-            let conflict_join = bob
-                .transaction
-                .new_conversation(&id, credential_ref, case.cfg.clone())
-                .await;
+            let conflict_join = bob.transaction.new_conversation(&id, credential_ref, case.cfg.clone());
             assert!(matches!(
                 conflict_join.unwrap_err(),
 
@@ -607,13 +561,12 @@ mod tests {
 
                 commit_guard.finish().invite([&bob]).await;
 
-                let welcome = alice.mls_transport().await.latest_welcome_message().await;
+                let welcome = alice.mls_transport().latest_welcome_message().await;
 
                 // erroneous call
                 let conflict_welcome = bob
                     .transaction
-                    .process_welcome_message(welcome)
-                    .await;
+                    .process_welcome_message(welcome);
 
                 assert!(innermost_source_matches!(conflict_welcome.unwrap_err(), Error::ConversationAlreadyExists(i) if i == &id));
             })
@@ -628,23 +581,22 @@ mod tests {
 
         // we need an invalid GroupInfo; let's manufacture one.
         let group_info = {
-            let mut conversation = conversation.guard().await;
+            let mut conversation = conversation.guard();
             let (cipher_suite, credential_type) = {
                 let credential_type = conversation
                     .group()
-                    .await
                     .credential()
                     .unwrap()
                     .credential_type()
                     .try_into()
                     .expect("case conversation has a known credential type");
-                let cipher_suite = conversation.group().await.ciphersuite();
+                let cipher_suite = conversation.group().ciphersuite();
                 (cipher_suite, credential_type)
             };
-            let credential = alice.find_any_credential(cipher_suite.into(), credential_type).await;
-            let mls_provider = alice.transaction.mls_provider().await.unwrap();
+            let credential = alice.find_any_credential(cipher_suite.into(), credential_type);
+            let mls_provider = alice.transaction.mls_provider().unwrap();
             conversation
-                .mutate_group_test(async move |_, group, _| {
+                .mutate_group_test(move |_, group, _| {
                     let gi = group
                         .export_group_info(
                             mls_provider.crypto(),
@@ -656,7 +608,6 @@ mod tests {
                         .unwrap();
                     Ok(gi.group_info().unwrap())
                 })
-                .await
                 .unwrap()
         };
 
@@ -682,9 +633,8 @@ mod tests {
                 .await
                 .external_join_notify(&bob)
                 .await
-                .guard_of(&bob)
-                .await;
-            let group = &conversation.group().await;
+                .guard_of(&bob);
+            let group = &conversation.group();
 
             let capabilities = group.extensions().required_capabilities().unwrap();
 
@@ -708,34 +658,26 @@ mod tests {
             .create_conversation_with_external_sender(&delivery_service, [&alice, &bob])
             .await;
         let id = conversation.id().clone();
-        let established = alice.transaction.conversation(&id).await.unwrap();
-        let established_epoch = established.epoch().await;
-        let external_senders = established.configuration().await.external_senders.clone();
+        let established = alice.transaction.conversation(&id).unwrap();
+        let established_epoch = established.epoch();
+        let external_senders = established.configuration().external_senders.clone();
         assert_eq!(external_senders.len(), 1);
 
         // Alice misses Bob's update and buffers the application message he sends after it.
-        let update = conversation.acting_as(&bob).await.update().await;
+        let update = conversation.acting_as(&bob).update().await;
         let update_bytes = update.message().to_bytes().unwrap();
-        let message = update
-            .conversation()
-            .guard()
-            .await
-            .encrypt_message("buffered")
-            .await
-            .unwrap();
-        let conversation = update.finish().acting_as(&bob).await;
-        let outcome = alice.transaction.decrypt_message(&id, message).await.unwrap();
+        let message = update.conversation().guard().encrypt_message("buffered").unwrap();
+        let conversation = update.finish().acting_as(&bob);
+        let outcome = alice.transaction.decrypt_message(&id, message).unwrap();
         assert!(matches!(
             outcome.into_single_deferred(),
             DeferralReason::FutureEpoch { .. }
         ));
 
-        alice
-            .replace_transport(Arc::new(CoreCryptoTransportAbortProvider))
-            .await;
+        alice.replace_transport(Arc::new(CoreCryptoTransportAbortProvider));
         let error = alice
             .transaction
-            .join_by_external_commit(conversation.export_group_info().await, &alice.initial_credential)
+            .join_by_external_commit(conversation.export_group_info(), &alice.initial_credential)
             .await
             .unwrap_err();
         assert!(innermost_source_matches!(
@@ -743,14 +685,14 @@ mod tests {
             crate::mls::conversation::Error::MessageRejected { .. }
         ));
 
-        let restored = alice.transaction.conversation(&id).await.unwrap();
-        assert_eq!(restored.epoch().await, established_epoch);
+        let restored = alice.transaction.conversation(&id).unwrap();
+        assert_eq!(restored.epoch(), established_epoch);
         assert_eq!(
-            restored.configuration().await.external_senders,
+            restored.configuration().external_senders,
             external_senders,
             "a rejected rejoin must preserve the established conversation's external senders"
         );
-        let outcomes = alice.transaction.decrypt_message(&id, update_bytes).await.unwrap();
+        let outcomes = alice.transaction.decrypt_message(&id, update_bytes).unwrap();
         let plaintexts = outcomes
             .into_iter()
             .filter_map(|outcome| match outcome {
@@ -769,30 +711,23 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         // Alice misses Bob's commit, so she has to buffer the message he sends after it.
-        let commit_guard = conversation.acting_as(&bob).await.update().await;
-        let stale_message = commit_guard
-            .conversation()
-            .guard()
-            .await
-            .encrypt_message("stale")
-            .await
-            .unwrap();
+        let commit_guard = conversation.acting_as(&bob).update().await;
+        let stale_message = commit_guard.conversation().guard().encrypt_message("stale").unwrap();
         let conversation = commit_guard.finish();
         let decrypted = alice
             .transaction
             .decrypt_message(conversation.id(), stale_message)
-            .await
             .unwrap();
         assert!(
             matches!(decrypted.into_single_deferred(), DeferralReason::FutureEpoch { .. }),
             "Alice can't decrypt Bob's message without his commit"
         );
-        assert_eq!(alice.transaction.count_entities().await.pending_messages, 1);
+        assert_eq!(alice.transaction.count_entities().pending_messages, 1);
 
         // Alice gives up on her desynchronized state and rejoins. The DS hasn't confirmed her join yet.
-        let commit_guard = conversation.acting_as(&bob).await.external_join_unmerged(&alice).await;
+        let commit_guard = conversation.acting_as(&bob).external_join_unmerged(&alice);
         assert_eq!(
-            alice.transaction.count_entities().await.pending_messages,
+            alice.transaction.count_entities().pending_messages,
             0,
             "starting the rejoin must discard the messages buffered for the old group"
         );
@@ -800,28 +735,21 @@ mod tests {
 
         // Bob accepts Alice's join, then speaks in the new epoch before Alice has seen her own join commit.
         let conversation = commit_guard.notify_members().await;
-        let fresh_message = conversation
-            .guard_of(&bob)
-            .await
-            .encrypt_message("fresh")
-            .await
-            .unwrap();
+        let fresh_message = conversation.guard_of(&bob).encrypt_message("fresh").unwrap();
         let decrypted = alice
             .transaction
             .decrypt_message(conversation.id(), fresh_message)
-            .await
             .unwrap();
         assert!(
             matches!(decrypted.into_single_deferred(), DeferralReason::PendingJoin),
             "Alice's rejoin is still pending, so she must defer Bob's message"
         );
-        assert_eq!(alice.transaction.count_entities().await.pending_messages, 1);
+        assert_eq!(alice.transaction.count_entities().pending_messages, 1);
 
         // Alice's join commit arrives: she merges it, then replays the message Bob sent in the meantime.
         let mut decrypted = alice
             .transaction
             .decrypt_message(conversation.id(), join_commit)
-            .await
             .unwrap()
             .into_iter();
         assert!(
@@ -835,7 +763,7 @@ mod tests {
             .map(|outcome| outcome.into_decrypted().into_application_message().unwrap().plaintext)
             .collect::<Vec<_>>();
         assert_eq!(replayed, [b"fresh".to_vec()]);
-        assert_eq!(alice.transaction.count_entities().await.pending_messages, 0);
+        assert_eq!(alice.transaction.count_entities().pending_messages, 0);
         assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
     }
 
@@ -846,26 +774,22 @@ mod tests {
         let conversation = case.create_conversation([&alice]).await;
 
         // Bob's first attempt to join never reaches the DS, so Alice never sees it.
-        let commit_guard = conversation.external_join_unmerged(&bob).await;
+        let commit_guard = conversation.external_join_unmerged(&bob);
         let conversation = commit_guard.finish();
 
         // Meanwhile Alice speaks. Bob's join is pending, so he buffers her message.
-        let message = conversation.guard().await.encrypt_message("hello").await.unwrap();
-        let decrypted = bob
-            .transaction
-            .decrypt_message(conversation.id(), message)
-            .await
-            .unwrap();
+        let message = conversation.guard().encrypt_message("hello").unwrap();
+        let decrypted = bob.transaction.decrypt_message(conversation.id(), message).unwrap();
         assert!(
             matches!(decrypted.into_single_deferred(), DeferralReason::PendingJoin),
             "Bob's join is pending, so he must defer Alice's message"
         );
-        assert_eq!(bob.transaction.count_entities().await.pending_messages, 1);
+        assert_eq!(bob.transaction.count_entities().pending_messages, 1);
 
         // Bob tries again.
-        let commit_guard = conversation.external_join_unmerged(&bob).await;
+        let commit_guard = conversation.external_join_unmerged(&bob);
         assert_eq!(
-            bob.transaction.count_entities().await.pending_messages,
+            bob.transaction.count_entities().pending_messages,
             0,
             "starting a new join attempt must discard the messages buffered for the previous one"
         );
@@ -873,11 +797,7 @@ mod tests {
         // This time the DS accepts Bob's commit.
         let join_commit = commit_guard.message().to_bytes().unwrap();
         let conversation = commit_guard.notify_members().await;
-        let decrypted = bob
-            .transaction
-            .decrypt_message(conversation.id(), join_commit)
-            .await
-            .unwrap();
+        let decrypted = bob.transaction.decrypt_message(conversation.id(), join_commit).unwrap();
         assert_eq!(decrypted.len(), 1, "nothing buffered may be replayed");
         assert!(
             matches!(decrypted[0], DecryptionOutcome::Decrypted(DecryptedMessage::Commit(_))),
@@ -894,20 +814,15 @@ mod tests {
             let conversation = case.create_conversation([&alice]).await;
 
             // Bob asks to join Alice's group with an external commit, and waits for the DS to accept it.
-            let commit_guard = conversation.external_join_unmerged(&bob).await;
+            let commit_guard = conversation.external_join_unmerged(&bob);
             let conversation = commit_guard.finish();
 
             // While Bob waits, Alice speaks. Bob can process nothing until his own join is merged, so he
             // buffers her message to replay afterwards.
-            let app_msg = conversation
-                .guard()
-                .await
-                .encrypt_message(b"Hello Bob !")
-                .await
-                .unwrap();
+            let app_msg = conversation.guard().encrypt_message(b"Hello Bob !").unwrap();
             assert!(
                 matches!(
-                    bob.transaction.conversation(conversation.id()).await.unwrap_err(),
+                    bob.transaction.conversation(conversation.id()).unwrap_err(),
                     Error::PendingConversation(_)
                 ),
                 "Bob should not have the conversation yet"
@@ -915,33 +830,29 @@ mod tests {
             let decrypted = bob
                 .transaction
                 .conversation_regardless_of_pending_status(conversation.id())
-                .await
                 .unwrap()
                 .decrypt_message(app_msg)
-                .await
                 .unwrap();
             assert!(
                 matches!(decrypted.into_single_deferred(), DeferralReason::PendingJoin),
                 "Alice's message must have been deferred"
             );
 
-            let counts = bob.transaction.count_entities().await;
+            let counts = bob.transaction.count_entities();
             assert_eq!(counts.pending_group, 1, "Bob's join is still pending");
             assert_eq!(counts.pending_messages, 1, "Alice's message must have been buffered");
 
             // The DS rejects Bob's commit, so he gives up on the join.
             bob.transaction
                 .conversation_regardless_of_pending_status(conversation.id())
-                .await
                 .unwrap()
                 .wipe()
-                .await
                 .unwrap();
 
             drop(conversation);
             bob.commit_transaction().await;
 
-            let counts = bob.transaction.count_entities().await;
+            let counts = bob.transaction.count_entities();
             assert_eq!(
                 counts.pending_group, 0,
                 "abandoning the join must have removed the pending group"
@@ -961,27 +872,21 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice, &debbie]).await;
             // Bob tries to join Alice's group with an external commit
-            let commit_guard = conversation.external_join_unmerged(&bob).await;
+            let commit_guard = conversation.external_join_unmerged(&bob);
             let external_commit = commit_guard.message();
 
             // Alice decrypts the external commit...
             let conversation = commit_guard
                 .notify_member(&alice)
-                .await
                 .process_member_changes()
                 .await
                 .finish();
 
             // ...then Alice generates new messages for this epoch
-            let app_msg = conversation
-                .guard()
-                .await
-                .encrypt_message(b"Hello Bob !")
-                .await
-                .unwrap();
+            let app_msg = conversation.guard().encrypt_message(b"Hello Bob !").unwrap();
 
             // And proposes to remove debbie
-            let proposal_guard = conversation.remove_proposal(&debbie).await;
+            let proposal_guard = conversation.remove_proposal(&debbie);
             let remove_proposal = proposal_guard.message();
 
             let conversation = proposal_guard.finish();
@@ -995,7 +900,7 @@ mod tests {
             // sure he reapplies them in the right order afterwards)
             assert!(
                 matches!(
-                    bob.transaction.conversation(conversation.id()).await.unwrap_err(),
+                    bob.transaction.conversation(conversation.id()).unwrap_err(),
                     Error::PendingConversation(_)
                 ),
                 "Bob should not have the conversation yet"
@@ -1003,11 +908,10 @@ mod tests {
             let mut bob_conversation = bob
                 .transaction
                 .conversation_regardless_of_pending_status(conversation.id())
-                .await
                 .unwrap();
             let messages = [remove_proposal, commit].map(|m| m.to_bytes().unwrap());
             for message in messages.into_iter().chain([app_msg]) {
-                let decrypted = bob_conversation.decrypt_message(message).await.unwrap();
+                let decrypted = bob_conversation.decrypt_message(message).unwrap();
                 assert!(
                     matches!(decrypted.into_single_deferred(), DeferralReason::PendingJoin),
                     "the message must have been deferred"
@@ -1015,19 +919,14 @@ mod tests {
             }
 
             // Bob should have buffered the messages
-            assert_eq!(bob.transaction.count_entities().await.pending_messages, 3);
+            assert_eq!(bob.transaction.count_entities().pending_messages, 3);
 
             let observer = TestEpochObserver::new();
-            bob.session()
-                .await
-                .register_epoch_observer(observer.clone())
-                .await
-                .unwrap();
+            bob.session().register_epoch_observer(observer.clone()).unwrap();
 
             // Finally, Bob receives the green light from the DS and he can merge the external commit
             let mut decrypted = bob_conversation
                 .decrypt_message(external_commit.to_bytes().unwrap())
-                .await
                 .unwrap()
                 .into_iter();
             assert!(
@@ -1038,7 +937,7 @@ mod tests {
                 "the first message must be Bob's own join commit"
             );
             assert!(
-                !bob_conversation.group().await.pending_status.is_pending(),
+                !bob_conversation.group().pending_status.is_pending(),
                 "merging the join commit must have made the conversation established"
             );
 
@@ -1058,15 +957,15 @@ mod tests {
             assert!(conversation.is_functional_and_contains([&alice, &bob, &charlie]).await);
 
             // After merging we should erase all those pending messages
-            assert_eq!(bob.transaction.count_entities().await.pending_messages, 0);
+            assert_eq!(bob.transaction.count_entities().pending_messages, 0);
 
-            let final_epoch = bob_conversation.epoch().await;
+            let final_epoch = bob_conversation.epoch();
             drop(bob_conversation);
             bob.transaction.finish().await.unwrap();
 
             // Bob's conversation advanced twice: once when his join commit was merged,
             // and once more when Alice's commit adding Charlie was restored.
-            let observed_epochs = observer.observed_epochs().await;
+            let observed_epochs = observer.observed_epochs();
             let expected_epochs = [final_epoch - 1, final_epoch].map(|epoch| (conversation.id().clone(), epoch));
             assert_eq!(observed_epochs, expected_epochs);
         })
@@ -1080,16 +979,16 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob]).await;
 
             // Alice will never see this commit
-            let conversation = conversation.acting_as(&bob).await;
+            let conversation = conversation.acting_as(&bob);
             let commit_guard = conversation.update().await;
             let conversation = commit_guard.conversation();
 
-            let msg1 = conversation.guard().await.encrypt_message("A").await.unwrap();
-            let msg2 = conversation.guard().await.encrypt_message("B").await.unwrap();
+            let msg1 = conversation.guard().encrypt_message("A").unwrap();
+            let msg2 = conversation.guard().encrypt_message("B").unwrap();
 
             let conversation = commit_guard.finish();
             // Since Alice missed Bob's commit she should buffer this message
-            let decrypt = conversation.guard().await.decrypt_message(msg1).await;
+            let decrypt = conversation.guard().decrypt_message(msg1);
             assert!(
                 matches!(
                     decrypt.unwrap().into_single_deferred(),
@@ -1097,7 +996,7 @@ mod tests {
                 ),
                 "the message must have been deferred"
             );
-            let decrypt = conversation.guard().await.decrypt_message(msg2).await;
+            let decrypt = conversation.guard().decrypt_message(msg2);
             assert!(
                 matches!(
                     decrypt.unwrap().into_single_deferred(),
@@ -1105,11 +1004,11 @@ mod tests {
                 ),
                 "the message must have been deferred"
             );
-            assert_eq!(alice.transaction.count_entities().await.pending_messages, 2);
+            assert_eq!(alice.transaction.count_entities().pending_messages, 2);
 
-            let conversation = conversation.acting_as(&bob).await.external_join_notify(&alice).await;
+            let conversation = conversation.acting_as(&bob).external_join_notify(&alice).await;
             // Alice should have deleted all her buffered messages
-            assert_eq!(alice.transaction.count_entities().await.pending_messages, 0);
+            assert_eq!(alice.transaction.count_entities().pending_messages, 0);
             assert!(conversation.is_functional_and_contains([&alice, &bob]).await);
         })
         .await

@@ -136,7 +136,7 @@ mod tests {
 
         let transaction = first.new_transaction().await.unwrap();
 
-        match second.try_new_immediate_transaction().await {
+        match second.try_new_immediate_transaction() {
             Err(CryptoKeystoreError::TransactionInProgress) => {}
             Err(error) => panic!("expected the second handle to be locked out, got {error}"),
             Ok(_) => panic!("the second handle started a transaction while the first held one"),
@@ -144,7 +144,7 @@ mod tests {
 
         // committing releases the lock, so the other handle can take it
         transaction.commit().await.unwrap();
-        second.try_new_immediate_transaction().await.unwrap();
+        second.try_new_immediate_transaction().unwrap();
     }
 
     #[macro_rules_attribute::apply(smol_macros::test)]
@@ -198,7 +198,7 @@ mod tests {
         let acquired = future::or(
             async {
                 loop {
-                    if let Ok(transaction) = second.try_new_immediate_transaction().await {
+                    if let Ok(transaction) = second.try_new_immediate_transaction() {
                         return Some(transaction);
                     }
                     Timer::after(Duration::from_millis(10)).await;

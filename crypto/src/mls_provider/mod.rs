@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use async_lock::RwLock;
 use core_crypto_keystore::{Database, MlsStorage, Transaction};
+use parking_lot::RwLock;
 
 mod crypto_provider;
 mod error;
@@ -90,20 +90,20 @@ pub struct AuthenticationService {
 }
 
 impl AuthenticationService {
-    pub async fn pki_env(&self) -> Option<Arc<PkiEnvironment>> {
-        self.pki_env.read().await.clone()
+    pub fn pki_env(&self) -> Option<Arc<PkiEnvironment>> {
+        self.pki_env.read().clone()
     }
 
     /// Validate a credential against the PKI environment.
     ///
     /// Basic credentials are always valid. An X509 credential's status is unknown while the PKI environment is
     /// unset.
-    pub async fn validate_credential<'a>(&'a self, credential: CredentialRef<'a>) -> CredentialAuthenticationStatus {
+    pub fn validate_credential<'a>(&'a self, credential: CredentialRef<'a>) -> CredentialAuthenticationStatus {
         match credential {
             // We assume that Basic credentials are always valid
             CredentialRef::Basic { .. } => CredentialAuthenticationStatus::Valid,
 
-            CredentialRef::X509 { .. } => match self.pki_env.read().await.as_ref() {
+            CredentialRef::X509 { .. } => match self.pki_env.read().as_ref() {
                 None => {
                     log::warn!("unable to validate X509 credentials: PKI environment is unset");
                     CredentialAuthenticationStatus::Unknown
@@ -112,7 +112,7 @@ impl AuthenticationService {
                     use CredentialAuthenticationStatus::*;
                     // ? Revoked and expired credentials are A-OK. They still degrade conversations though.
                     // TODO: update this after WPB-25524
-                    match pki_env.validate_credential(credential).await {
+                    match pki_env.validate_credential(credential) {
                         Revoked => Valid,
                         Expired => Valid,
                         status => status,
@@ -153,13 +153,13 @@ impl MlsProvider {
     }
 
     /// Set pki_env to a new shared pki environment provider
-    pub async fn set_pki_environment(&self, pki_env: Option<Arc<PkiEnvironment>>) {
-        *self.auth_service.pki_env.write().await = pki_env;
+    pub fn set_pki_environment(&self, pki_env: Option<Arc<PkiEnvironment>>) {
+        *self.auth_service.pki_env.write() = pki_env;
     }
 
     /// Returns whether we have a PKI env setup
-    pub async fn is_pki_env_setup(&self) -> bool {
-        self.auth_service.pki_env.read().await.is_some()
+    pub fn is_pki_env_setup(&self) -> bool {
+        self.auth_service.pki_env.read().is_some()
     }
 
     /// The cryptographic primitives openmls uses.

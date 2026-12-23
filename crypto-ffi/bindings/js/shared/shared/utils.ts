@@ -246,7 +246,8 @@ async function setHelpers() {
                 const cc = await ccModule.CoreCrypto.new(db);
 
                 if (options.withPkiEnvironment) {
-                    const pkiEnvironment = await ccModule.PkiEnvironment.create(
+                    const pkiEnvironment = await helpers.construct(
+                        ccModule.PkiEnvironment,
                         pkiEnvironmentHooks,
                         db,
                     );

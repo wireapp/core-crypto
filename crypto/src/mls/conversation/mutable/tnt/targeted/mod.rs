@@ -144,8 +144,8 @@ mod tests {
     };
 
     /// The leaf index `member` occupies in its own view of the conversation.
-    async fn leaf_index_of(conversation: &TestConversation<'_>, member: &SessionContext) -> u32 {
-        conversation.guard_of(member).await.group().await.own_leaf_index().u32()
+    fn leaf_index_of(conversation: &TestConversation<'_>, member: &SessionContext) -> u32 {
+        conversation.guard_of(member).group().own_leaf_index().u32()
     }
 
     /// Rewrite a targeted message so that it claims to have been sent in `epoch`, and re-sign it with the
@@ -153,14 +153,14 @@ mod tests {
     ///
     /// The result carries a valid signature by `signer`. Anything which rejects it has therefore checked
     /// the signature against someone else's key, or has not found a sender at all.
-    async fn backdate(encrypted: &[u8], epoch: u64, signer: &ConversationMut) -> Vec<u8> {
+    fn backdate(encrypted: &[u8], epoch: u64, signer: &ConversationMut) -> Vec<u8> {
         let TntMessage { mut content, .. } = TntMessage::tls_deserialize_exact(encrypted).unwrap();
         let TntMessageBody::Targeted(targeted) = &mut content.body else {
             panic!("expected a persisted targeted message");
         };
         targeted.epoch = GroupEpoch::from(epoch);
 
-        let credential = signer.find_current_credential().await.unwrap();
+        let credential = signer.find_current_credential().unwrap();
         let resigned: TntMessage = content.sign(&credential.signer()).unwrap();
         resigned.tls_serialize_detached().unwrap()
     }
@@ -168,7 +168,7 @@ mod tests {
     /// Corrupt the HPKE ciphertext of a persisted targeted message, then re-sign it as `signer`.
     ///
     /// The result passes signature verification, so it exercises decryption itself.
-    async fn corrupt_ciphertext(encrypted: &[u8], signer: &ConversationMut) -> Vec<u8> {
+    fn corrupt_ciphertext(encrypted: &[u8], signer: &ConversationMut) -> Vec<u8> {
         let TntMessage { mut content, .. } = TntMessage::tls_deserialize_exact(encrypted).unwrap();
         let TntMessageBody::Targeted(targeted) = &mut content.body else {
             panic!("expected a persisted targeted message");
@@ -177,7 +177,7 @@ mod tests {
         ciphertext[0] ^= 0xff;
         targeted.payload.ciphertext = ciphertext.into();
 
-        let credential = signer.find_current_credential().await.unwrap();
+        let credential = signer.find_current_credential().unwrap();
         let resigned: TntMessage = content.sign(&credential.signer()).unwrap();
         resigned.tls_serialize_detached().unwrap()
     }
@@ -188,20 +188,16 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         let message = b"This persisted message targets Bob";
-        let recipient = bob.get_client_id().await;
+        let recipient = bob.get_client_id();
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_targeted(&recipient, TargetedMessagePolicy::Persisted, message.to_vec())
-            .await
             .unwrap();
         assert_ne!(&message, &encrypted.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -211,20 +207,16 @@ mod tests {
         assert_eq!(&decrypted, &message);
 
         let message = b"This transient message targets Bob";
-        let recipient = bob.get_client_id().await;
+        let recipient = bob.get_client_id();
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_targeted(&recipient, TargetedMessagePolicy::Transient, message.to_vec())
-            .await
             .unwrap();
         assert_ne!(&message, &encrypted.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_transient_targeted()
@@ -238,42 +230,36 @@ mod tests {
     async fn can_decrypt_targeted_message_from_past_epoch(case: TestContext) {
         let [alice, bob] = case.sessions().await;
         let mut conversation = case.create_conversation([&alice, &bob]).await;
-        let recipient = bob.get_client_id().await;
+        let recipient = bob.get_client_id();
 
         // Bob will decrypt this message before advancing more than MAX_PAST_EPOCHS
         let within_retention = conversation
             .guard()
-            .await
             .encrypt_targeted(
                 &recipient,
                 TargetedMessagePolicy::Persisted,
                 b"within retention".to_vec(),
             )
-            .await
             .unwrap();
 
         // Bob will fail to decrypt this message after advancing MAX_PAST_EPOCHS + 1
-        let message_epoch = conversation.guard().await.epoch().await;
+        let message_epoch = conversation.guard().epoch();
         let beyond_retention = conversation
             .guard()
-            .await
             .encrypt_targeted(
                 &recipient,
                 TargetedMessagePolicy::Persisted,
                 b"beyond retention".to_vec(),
             )
-            .await
             .unwrap();
 
         for _ in 0..crate::mls::conversation::config::MAX_PAST_EPOCHS {
-            conversation = conversation.acting_as(&bob).await.update_notify().await;
+            conversation = conversation.acting_as(&bob).update_notify().await;
         }
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(within_retention)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -281,14 +267,12 @@ mod tests {
         assert_eq!(decrypted.plaintext, b"within retention");
 
         // MAX_PAST_EPOCHS + 1
-        conversation = conversation.acting_as(&bob).await.update_notify().await;
+        conversation = conversation.acting_as(&bob).update_notify().await;
 
-        let group_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let group_epoch = conversation.guard_of(&bob).epoch();
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(beyond_retention)
-            .await
             .unwrap()
             .into_single_rejected();
         let RejectionReason::MessageEpochTooOld {
@@ -314,20 +298,16 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         let message = b"This persisted message targets Bob";
-        let recipient = bob.get_client_id().await;
+        let recipient = bob.get_client_id();
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_targeted(&recipient, TargetedMessagePolicy::Persisted, message.to_vec())
-            .await
             .unwrap();
         assert_ne!(&message, &encrypted.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(&encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -338,9 +318,7 @@ mod tests {
 
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_rejected();
         assert!(matches!(reason, RejectionReason::DuplicateMessage));
@@ -352,12 +330,10 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         let epoch_1 = b"This persisted message targets Bob in epoch 1";
-        let recipient = bob.get_client_id().await;
+        let recipient = bob.get_client_id();
         let encrypted_epoch_1 = conversation
             .guard()
-            .await
             .encrypt_targeted(&recipient, TargetedMessagePolicy::Persisted, epoch_1.to_vec())
-            .await
             .unwrap();
         assert_ne!(&epoch_1, &encrypted_epoch_1.as_slice());
 
@@ -367,17 +343,13 @@ mod tests {
         let conversation = commit.conversation();
         let encrypted_epoch_2 = conversation
             .guard()
-            .await
             .encrypt_targeted(&recipient, TargetedMessagePolicy::Persisted, epoch_2.to_vec())
-            .await
             .unwrap();
         assert_ne!(&epoch_2, &encrypted_epoch_2.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted_epoch_1)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -385,12 +357,7 @@ mod tests {
             .plaintext;
         assert_eq!(&decrypted, &epoch_1);
 
-        let decrypted = conversation
-            .guard_of(&bob)
-            .await
-            .decrypt_message(encrypted_epoch_2)
-            .await
-            .unwrap();
+        let decrypted = conversation.guard_of(&bob).decrypt_message(encrypted_epoch_2).unwrap();
         assert!(
             matches!(
                 decrypted.into_single_deferred(),
@@ -400,7 +367,7 @@ mod tests {
         );
 
         // once the commit arrives, the buffered message is decrypted right after it
-        let (_, decrypted) = commit.notify_member_fallible(&bob).await;
+        let (_, decrypted) = commit.notify_member_fallible(&bob);
         let decrypted = decrypted.unwrap();
         let [
             DecryptionOutcome::Decrypted(DecryptedMessage::Commit(_)),
@@ -416,34 +383,26 @@ mod tests {
     async fn targeted_message_survives_its_senders_leaf_being_reused(case: TestContext) {
         let [alice, bob, charlie, dave] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
-        let charlie_id = charlie.get_client_id().await;
-        let charlie_leaf = leaf_index_of(&conversation, &charlie).await;
+        let charlie_id = charlie.get_client_id();
+        let charlie_leaf = leaf_index_of(&conversation, &charlie);
 
         let message = b"sent by charlie before leaving";
         let encrypted = conversation
             .guard_of(&charlie)
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.remove_notify(&charlie).await;
         let conversation = conversation.invite_notify([&dave]).await;
         assert_eq!(
-            leaf_index_of(&conversation, &dave).await,
+            leaf_index_of(&conversation, &dave),
             charlie_leaf,
             "the test is only meaningful if dave now holds charlie's old leaf"
         );
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -459,27 +418,19 @@ mod tests {
     async fn targeted_message_survives_its_senders_removal(case: TestContext) {
         let [alice, bob, charlie] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
-        let charlie_id = charlie.get_client_id().await;
+        let charlie_id = charlie.get_client_id();
 
         let message = b"sent by charlie before leaving";
         let encrypted = conversation
             .guard_of(&charlie)
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.remove_notify(&charlie).await;
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -499,18 +450,12 @@ mod tests {
 
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let alice_id = alice.get_client_id().await;
+        let alice_id = alice.get_client_id();
 
         let message = b"signed with alice's first key";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let intermediate_ca = alice.x509_chain_unchecked().find_local_intermediate_ca();
@@ -520,11 +465,11 @@ mod tests {
             .transaction
             .add_credential_without_clientid_check(new_credential)
             .unwrap();
-        let old_key = conversation.guard().await.find_current_credential().await.unwrap();
+        let old_key = conversation.guard().find_current_credential().unwrap();
         let conversation = conversation
             .set_credential_by_ref_notify(&CredentialRef::from_credential(&new_credential))
             .await;
-        let new_key = conversation.guard().await.find_current_credential().await.unwrap();
+        let new_key = conversation.guard().find_current_credential().unwrap();
         assert_ne!(
             old_key.signature_key().public(),
             new_key.signature_key().public(),
@@ -533,9 +478,7 @@ mod tests {
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -551,34 +494,26 @@ mod tests {
     async fn targeted_message_survives_its_recipient_rejoining_at_another_leaf(case: TestContext) {
         let [alice, charlie, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &charlie, &bob]).await;
-        let bob_leaf_before = leaf_index_of(&conversation, &bob).await;
+        let bob_leaf_before = leaf_index_of(&conversation, &bob);
 
         let message = b"sent to bob's first leaf";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         // Charlie's departure leaves a blank leaf to the left of bob's, which bob's rejoin will take.
         let conversation = conversation.remove_notify(&charlie).await;
         let conversation = conversation.external_join_notify(&bob).await;
         assert_ne!(
-            leaf_index_of(&conversation, &bob).await,
+            leaf_index_of(&conversation, &bob),
             bob_leaf_before,
             "the test is only meaningful if bob's rejoin moved him to another leaf"
         );
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -594,22 +529,14 @@ mod tests {
         let message = b"sent in the epoch bob is about to abandon";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.external_join_notify(&bob).await;
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -626,33 +553,25 @@ mod tests {
     async fn targeted_message_from_an_epoch_entered_by_commit_survives_a_rejoin(case: TestContext) {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let joined_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let joined_epoch = conversation.guard_of(&bob).epoch();
 
         let conversation = conversation.update_notify().await;
         assert!(
-            conversation.guard_of(&bob).await.epoch().await > joined_epoch,
+            conversation.guard_of(&bob).epoch() > joined_epoch,
             "the test is only meaningful if bob entered the sending epoch by commit"
         );
 
         let message = b"sent in an epoch bob entered by commit and is about to abandon";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.external_join_notify(&bob).await;
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -669,7 +588,7 @@ mod tests {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
 
-        let epoch = conversation.guard_of(&bob).await.epoch().await;
+        let epoch = conversation.guard_of(&bob).epoch();
         let deleted = OldEpochData::delete_borrowed(
             bob.transaction.inner().unwrap().transaction(),
             OldEpochDataPkRef::new(conversation.id().keystore(), epoch),
@@ -683,22 +602,14 @@ mod tests {
         let message = b"sent in an epoch bob has no record of";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.external_join_notify(&bob).await;
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -714,8 +625,8 @@ mod tests {
         [alice, bob, charlie]: [&'a SessionContext; 3],
     ) -> (TestConversation<'a>, VerifiableGroupInfo, u64) {
         let conversation = case.create_conversation([alice, bob, charlie]).await;
-        let conversation = conversation.acting_as(charlie).await;
-        let charlies_group_info = conversation.export_group_info().await;
+        let conversation = conversation.acting_as(charlie);
+        let charlies_group_info = conversation.export_group_info();
 
         // Alice's commit either never reaches or is lost by the DS, but an
         // unspecified bug means it reaches Bob anyway. A fundamental
@@ -723,31 +634,21 @@ mod tests {
         // about this commit. Alice and Bob are both ahead of Charlie and the DS
         // by a single epoch, which (unknowingly) is going to become a fork due
         // to the DS's absent-mindedness.
-        let conversation = conversation
-            .acting_as(alice)
-            .await
-            .update()
-            .await
-            .notify_member(bob)
-            .await
-            .finish();
-        let forked_epoch = conversation.guard_of(bob).await.epoch().await;
+        let conversation = conversation.acting_as(alice).update().await.notify_member(bob).finish();
+        let forked_epoch = conversation.guard_of(bob).epoch();
 
         // Bob acts in the fork, so it is recorded however recording on entry to an epoch turns out.
         conversation
             .guard_of(bob)
-            .await
             .encrypt_targeted(
-                &alice.get_client_id().await,
+                alice.get_client_id(),
                 TargetedMessagePolicy::Persisted,
                 b"recorded in the fork".to_vec(),
             )
-            .await
             .unwrap();
         let forked_record = bob
             .database()
             .get_borrowed::<OldEpochData>(OldEpochDataPkRef::new(conversation.id().keystore(), forked_epoch))
-            .await
             .unwrap();
         assert!(
             forked_record.is_some(),
@@ -768,7 +669,7 @@ mod tests {
         forked_epoch: u64,
     ) {
         assert_eq!(
-            conversation.guard_of(bob).await.epoch().await,
+            conversation.guard_of(bob).epoch(),
             forked_epoch,
             "the test is only meaningful if bob rejoined at the epoch number he recorded in the fork"
         );
@@ -776,29 +677,19 @@ mod tests {
         let message = b"sent in the epoch bob rejoined at";
         let encrypted = conversation
             .guard_of(charlie)
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation
             .acting_as(charlie)
-            .await
             .update()
             .await
             .notify_member(bob)
-            .await
             .finish();
 
         let decrypted = conversation
             .guard_of(bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()
@@ -819,11 +710,9 @@ mod tests {
 
         let conversation = conversation
             .acting_as(&charlie)
-            .await
             .external_join_via_group_info(&bob, charlies_group_info)
             .await
             .notify_member(&charlie)
-            .await
             .finish();
 
         assert_bob_decrypts_charlies_message_after_rejoin(conversation, &bob, &charlie, forked_epoch).await;
@@ -845,18 +734,12 @@ mod tests {
         // that the DS lost Alice's `E+1`.
         let commit_guard = conversation
             .acting_as(&charlie)
-            .await
-            .external_join_via_group_info_unmerged(&bob, charlies_group_info)
-            .await;
+            .external_join_via_group_info_unmerged(&bob, charlies_group_info);
         let join_commit = commit_guard.message().to_bytes().unwrap();
-        let conversation = commit_guard.notify_member(&charlie).await.finish();
+        let conversation = commit_guard.notify_member(&charlie).finish();
 
         // Bob's join commit arrives, and the decryption loop merges it.
-        let decrypted = bob
-            .transaction
-            .decrypt_message(conversation.id(), join_commit)
-            .await
-            .unwrap();
+        let decrypted = bob.transaction.decrypt_message(conversation.id(), join_commit).unwrap();
         assert!(
             decrypted
                 .first()
@@ -871,34 +754,30 @@ mod tests {
     async fn backdated_message_from_a_reused_leaf_fails_signature_verification(case: TestContext) {
         let [alice, bob, charlie, dave] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
-        let charlie_leaf = leaf_index_of(&conversation, &charlie).await;
-        let charlies_epoch = conversation.guard().await.epoch().await;
+        let charlie_leaf = leaf_index_of(&conversation, &charlie);
+        let charlies_epoch = conversation.guard().epoch();
 
         let conversation = conversation.remove_notify(&charlie).await;
         let conversation = conversation.invite_notify([&dave]).await;
         assert_eq!(
-            leaf_index_of(&conversation, &dave).await,
+            leaf_index_of(&conversation, &dave),
             charlie_leaf,
             "the test is only meaningful if dave now holds charlie's old leaf"
         );
 
         let encrypted = conversation
             .guard_of(&dave)
-            .await
             .encrypt_targeted(
-                &bob.get_client_id().await,
+                bob.get_client_id(),
                 TargetedMessagePolicy::Persisted,
                 b"dave pretending to be charlie".to_vec(),
             )
-            .await
             .unwrap();
-        let forged = backdate(&encrypted, charlies_epoch, &conversation.guard_of(&dave).await).await;
+        let forged = backdate(&encrypted, charlies_epoch, &conversation.guard_of(&dave));
 
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(forged)
-            .await
             .unwrap()
             .into_single_rejected();
         assert!(
@@ -914,21 +793,17 @@ mod tests {
 
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_targeted(
-                &bob.get_client_id().await,
+                bob.get_client_id(),
                 TargetedMessagePolicy::Persisted,
                 b"this ciphertext will not survive the trip".to_vec(),
             )
-            .await
             .unwrap();
-        let corrupted = corrupt_ciphertext(&encrypted, &conversation.guard().await).await;
+        let corrupted = corrupt_ciphertext(&encrypted, &conversation.guard());
 
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(corrupted)
-            .await
             .unwrap()
             .into_single_rejected();
         assert!(
@@ -941,26 +816,22 @@ mod tests {
     async fn backdated_message_from_before_the_sender_joined_is_rejected(case: TestContext) {
         let [alice, bob, charlie] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let epoch_before_charlie = conversation.guard().await.epoch().await;
+        let epoch_before_charlie = conversation.guard().epoch();
 
         let conversation = conversation.invite_notify([&charlie]).await;
         let encrypted = conversation
             .guard_of(&charlie)
-            .await
             .encrypt_targeted(
-                &bob.get_client_id().await,
+                bob.get_client_id(),
                 TargetedMessagePolicy::Persisted,
                 b"charlie claiming to have been here all along".to_vec(),
             )
-            .await
             .unwrap();
-        let forged = backdate(&encrypted, epoch_before_charlie, &conversation.guard_of(&charlie).await).await;
+        let forged = backdate(&encrypted, epoch_before_charlie, &conversation.guard_of(&charlie));
 
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(forged)
-            .await
             .unwrap()
             .into_single_rejected();
         assert!(
@@ -974,26 +845,22 @@ mod tests {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
 
-        let message_epoch = conversation.guard().await.epoch().await;
+        let message_epoch = conversation.guard().epoch();
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_targeted(
-                &bob.get_client_id().await,
+                bob.get_client_id(),
                 TargetedMessagePolicy::Transient,
                 b"only meaningful in the epoch it was sent".to_vec(),
             )
-            .await
             .unwrap();
 
         let conversation = conversation.update_notify().await;
 
-        let group_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let group_epoch = conversation.guard_of(&bob).epoch();
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_rejected();
         let RejectionReason::MessageEpochTooOld {
@@ -1021,10 +888,10 @@ mod tests {
     async fn targeted_message_from_an_epoch_entered_by_commit_can_be_decrypted_later(case: TestContext) {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
-        let joined_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let joined_epoch = conversation.guard_of(&bob).epoch();
 
         let conversation = conversation.update_notify().await;
-        let sending_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let sending_epoch = conversation.guard_of(&bob).epoch();
         assert!(
             sending_epoch > joined_epoch,
             "the test is only meaningful if the message is sent after an epoch change"
@@ -1033,22 +900,14 @@ mod tests {
         let message = b"sent in an epoch bob entered by commit";
         let encrypted = conversation
             .guard()
-            .await
-            .encrypt_targeted(
-                &bob.get_client_id().await,
-                TargetedMessagePolicy::Persisted,
-                message.to_vec(),
-            )
-            .await
+            .encrypt_targeted(bob.get_client_id(), TargetedMessagePolicy::Persisted, message.to_vec())
             .unwrap();
 
         let conversation = conversation.update_notify().await;
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_persisted_targeted()

@@ -1,7 +1,6 @@
 import {
     X509CredentialAcquisition as X509CredentialAcquisitionFfi,
     type X509CredentialAcquisitionConfiguration,
-    type X509CredentialAcquisitionLike,
     type PkiEnvironmentLike,
     type CredentialRefLike,
     type DatabaseLike,
@@ -24,7 +23,7 @@ export const X509CredentialAcquisition: typeof X509CredentialAcquisitionFfi & {
         config: X509CredentialAcquisitionConfiguration,
         credentialRef: CredentialRefLike,
         coreCryptoDatabase?: DatabaseLike,
-    ): Promise<X509CredentialAcquisitionLike>;
+    ): ReturnType<typeof X509CredentialAcquisitionFfi.newFromCredentialRef>;
 } = X509CredentialAcquisitionFfi;
 
 export type X509CredentialAcquisition = X509CredentialAcquisitionFfi;

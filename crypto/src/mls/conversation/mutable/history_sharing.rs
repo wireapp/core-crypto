@@ -18,7 +18,7 @@ pub(super) enum HistoryClientUpdateOutcome {
 impl ConversationMut {
     /// Enable history sharing by generating a history client and adding it to the conversation.
     pub async fn enable_history_sharing(&mut self) -> Result<()> {
-        if self.is_history_sharing_enabled().await {
+        if self.is_history_sharing_enabled() {
             log::warn!("History sharing is already enabled.");
             return Ok(());
         }
@@ -26,7 +26,7 @@ impl ConversationMut {
         // Create a commit that adds a history client
         let history_secret = self.generate_history_secret().await?;
         let key_package = history_secret.key_package.key_package().clone().into();
-        let commit = self.add_members_inner(vec![key_package]).await?;
+        let commit = self.add_members_inner(vec![key_package])?;
 
         self.send_new_history_client_commit(commit, history_secret).await
     }
@@ -38,16 +38,15 @@ impl ConversationMut {
         history_secret: HistorySecret,
     ) -> Result<()> {
         // Merge the commit locally so that we can encrypt the history secret with the new state.
-        self.merge_commit().await?;
+        self.merge_commit()?;
 
         // Wrap and encrypt the history secret
         let transportable_history_secret = self
-            .transport()
-            .await?
+            .transport()?
             .prepare_for_transport(&history_secret)
             .await
             .map_err(RecursiveError::context("preparing for transport"))?;
-        let encrypted_secret = self.encrypt_message(transportable_history_secret.as_slice()).await?;
+        let encrypted_secret = self.encrypt_message(transportable_history_secret.as_slice())?;
 
         // Attach the encrypted history secret to the commit being sent
         commit.encrypted_message = Some(encrypted_secret);
@@ -59,10 +58,7 @@ impl ConversationMut {
         // The library consumer is expected to detect that this old history client is invalid and overwrite it with
         // the new one.
         let id = self.id().to_owned();
-        self.session()
-            .await?
-            .notify_new_history_client(id, &history_secret)
-            .await;
+        self.session()?.notify_new_history_client(id, &history_secret).await;
 
         // We already merged the commit above, so successfully sending the commit means we're in the correct state.
         self.send_commit(commit).await
@@ -74,7 +70,7 @@ impl ConversationMut {
         // always at most one history client in a conversation?
         // Then we could use something like `into_iter().find_map()` to lazily evaluate client ids, but this way we're
         // making sure to remove any history client, and not just the first one we find.
-        let history_client_ids = self.get_history_client_ids().await;
+        let history_client_ids = self.get_history_client_ids();
 
         if history_client_ids.is_empty() {
             log::warn!("History sharing is already disabled.");
@@ -92,7 +88,7 @@ impl ConversationMut {
     /// Updating the history client means adding a remove proposal for the existing, and an add proposal for
     /// a new history client.
     pub(super) async fn update_history_client(&mut self) -> Result<HistoryClientUpdateOutcome> {
-        if !self.is_history_sharing_enabled().await {
+        if !self.is_history_sharing_enabled() {
             return Ok(HistoryClientUpdateOutcome::NoUpdateNeeded);
         }
 
@@ -100,7 +96,7 @@ impl ConversationMut {
         // but then we need to give up that access to drop all temporaries
         // which reference the group so that we can get mutable access to `self` again
         let (mut proposals, existing_history_clients) = {
-            let group = self.group().await;
+            let group = self.group();
             let Some(pending_commit) = group.pending_commit() else {
                 return Err(Error::PendingCommitNotFound);
             };
@@ -152,31 +148,31 @@ impl ConversationMut {
         };
 
         // If we're still here, all conditions are met to update the history client.
-        self.clear_pending_commit().await?;
+        self.clear_pending_commit()?;
 
         let history_secret = self.generate_history_secret().await?;
         let key_package = history_secret.key_package.key_package().clone().into();
 
         // propose to remove the old history client(s)
         for history_client in existing_history_clients {
-            self.propose_remove_member(history_client).await?;
+            self.propose_remove_member(history_client)?;
         }
         // propose to add a new history client
-        self.propose_add_member(key_package).await?;
+        self.propose_add_member(key_package)?;
 
-        let group = self.group().await;
-        proposals.extend(
-            group
-                .pending_proposals()
-                .filter(|&p| matches!(p.sender(), Sender::Member(i) if i == &group.own_leaf_index()))
-                .map(|proposal| proposal.proposal())
-                .cloned(),
-        );
-        drop(group);
+        {
+            let group = self.group();
+            proposals.extend(
+                group
+                    .pending_proposals()
+                    .filter(|&p| matches!(p.sender(), Sender::Member(i) if i == &group.own_leaf_index()))
+                    .map(|proposal| proposal.proposal())
+                    .cloned(),
+            );
+        }
 
         let commit = self
-            .commit_inline_proposals(proposals)
-            .await?
+            .commit_inline_proposals(proposals)?
             .expect("we just added a proposal, so this will create a commit");
 
         self.send_new_history_client_commit(commit, history_secret).await?;
@@ -202,29 +198,27 @@ mod tests {
         let [alice, bob] = case.sessions().await;
         Box::pin(async move {
             let test_conv = case.create_conversation([&alice, &bob]).await;
-            let guard = test_conv.guard().await;
+            let guard = test_conv.guard();
 
-            assert!(!guard.is_history_sharing_enabled().await);
+            assert!(!guard.is_history_sharing_enabled());
 
             let test_conv = test_conv.enable_history_sharing_notify().await;
             assert_eq!(test_conv.member_count().await, 3);
-            let add_history_client_commit = alice.mls_transport().await.latest_commit_bundle().await;
+            let add_history_client_commit = alice.mls_transport().latest_commit_bundle().await;
             let encrypted_history_secret = add_history_client_commit
                 .encrypted_message
                 .expect("history secret should be bundled with the commmit");
 
             test_conv
                 .guard_of(&bob)
-                .await
                 .decrypt_message(&encrypted_history_secret)
-                .await
                 .expect("bob should be able to decrypt the history secret");
 
             let test_conv = test_conv.disable_history_sharing_notify().await;
-            assert!(!guard.is_history_sharing_enabled().await);
+            assert!(!guard.is_history_sharing_enabled());
             assert_eq!(test_conv.member_count().await, 2);
 
-            let observed_history_clients = alice.history_observer().await.observed_history_clients().await;
+            let observed_history_clients = alice.history_observer().observed_history_clients();
             assert_eq!(
                 observed_history_clients.len(),
                 1,
@@ -251,9 +245,9 @@ mod tests {
         let [alice, bob, carol] = case.sessions().await;
         Box::pin(async move {
             let test_conv = case.create_conversation([&alice, &bob, &carol]).await;
-            let guard = test_conv.guard().await;
+            let guard = test_conv.guard();
 
-            assert!(!guard.is_history_sharing_enabled().await);
+            assert!(!guard.is_history_sharing_enabled());
             assert_eq!(test_conv.member_count().await, 3, "we have 3 members in the beginning");
 
             let test_conv = test_conv.enable_history_sharing_notify().await;
@@ -265,7 +259,7 @@ mod tests {
 
             let test_conv = test_conv.remove_notify(&carol).await;
 
-            let observed_history_clients = alice.history_observer().await.observed_history_clients().await;
+            let observed_history_clients = alice.history_observer().observed_history_clients();
             assert_eq!(
                 observed_history_clients.len(),
                 2,
@@ -283,15 +277,13 @@ mod tests {
                 "after removing one member, we have 3 members, including the new history client"
             );
 
-            let remove_carol_commit = alice.mls_transport().await.latest_commit_bundle().await;
+            let remove_carol_commit = alice.mls_transport().latest_commit_bundle().await;
             let encrypyed_history_secret = remove_carol_commit
                 .encrypted_message
                 .expect("history secret should be bundled with the commmit");
             test_conv
                 .guard_of(&bob)
-                .await
                 .decrypt_message(&encrypyed_history_secret)
-                .await
                 .expect("bob should be able to decrypt the history secret");
         })
         .await
@@ -321,15 +313,11 @@ mod tests {
             assert_eq!(conv.member_count().await, INITIAL_MEMBERS_COUNT);
 
             for member in removed_members {
-                conv = conv
-                    .acting_as(&all_members[1])
-                    .await
-                    .remove_proposal_notify(member)
-                    .await;
+                conv = conv.acting_as(&all_members[1]).remove_proposal_notify(member);
             }
 
             for member in invited_members {
-                conv = conv.invite_proposal_notify(member).await;
+                conv = conv.invite_proposal_notify(member);
             }
 
             let conv = conv.commit_pending_proposals_notify().await;

@@ -1,122 +1,169 @@
-use std::ops::Deref;
+use std::sync::Arc;
 
-use async_lock::RwLockReadGuardArc;
+use event_listener::Event;
 
 use crate::transaction_context::{Error, Result, TransactionContext, TransactionContextInner};
 
-struct InnerGuard {
-    guard: RwLockReadGuardArc<Option<TransactionContextInner>>,
+/// Marks an operation as running for as long as it exists.
+#[derive(Debug, derive_more::Deref)]
+pub(crate) struct InnerGuard {
+    // Fields are dropped in declaration order, and whoever gets notified expects this one to be gone.
+    #[deref(forward)]
+    inner: Arc<TransactionContextInner>,
+    _notify: NotifyOnDrop,
 }
 
-impl Deref for InnerGuard {
-    type Target = TransactionContextInner;
+#[derive(Debug)]
+struct NotifyOnDrop(Arc<Event>);
 
-    fn deref(&self) -> &Self::Target {
-        self.guard
-            .deref()
-            .as_ref()
-            .expect("we ensure at construction that the guard is valid")
-        // ... and it can't go invalid because we still hold that guard
+impl Drop for NotifyOnDrop {
+    fn drop(&mut self) {
+        self.0.notify(usize::MAX);
     }
 }
 
 impl TransactionContext {
     /// Get a guard which derefs to [`TransactionContextInner`], or produce an appropriate error.
-    pub(crate) fn inner(&self) -> Result<impl use<> + Deref<Target = TransactionContextInner>> {
-        // Access to inner is designed to be immutable, concurrent, and fast.
-        // There is exactly one place where we take a write guard: `take_inner`, below, where we invalidate the context.
-        // If we can't immediately acquire a read guard, we'll never be able to (unless the future containing
-        // the `take_inner` is cancelled, which is a niche enough edge case I'm not going to worry about it).
-        //
-        // NOTE: there is no structural guarantee that there is exactly one place which acquires a write lock.
-        // We depend on convention to enforce the precondition underlying this logic.
-        let guard = self.inner.try_read_arc().ok_or(Error::InvalidTransactionContext)?;
-        match *guard {
-            Some(_) => Ok(InnerGuard { guard }),
-            None => Err(Error::InvalidTransactionContext),
-        }
+    ///
+    /// This may be held across await points. Finishing the transaction waits for it, aborting doesn't.
+    pub(crate) fn inner(&self) -> Result<InnerGuard> {
+        let inner = self.inner.read().clone().ok_or(Error::InvalidTransactionContext)?;
+        Ok(InnerGuard {
+            inner,
+            _notify: NotifyOnDrop(self.operation_ended.clone()),
+        })
     }
 
     /// Take the [`TransactionContextInner`] from self, leaving it in an invalid state.
-    pub(super) async fn take_inner(&self) -> Result<TransactionContextInner> {
-        let mut guard = self.inner.write().await;
-        guard.take().ok_or(Error::InvalidTransactionContext)
+    ///
+    /// Operations which are still running keep it alive, but can't get to it again.
+    pub(super) fn take_inner(&self) -> Result<Arc<TransactionContextInner>> {
+        self.inner.write().take().ok_or(Error::InvalidTransactionContext)
+    }
+
+    /// Like [`Self::take_inner`], but wait until no operation is running.
+    ///
+    /// Until then the context stays valid, because running operations may need it again to complete.
+    pub(super) async fn take_unused_inner(&self) -> Result<Arc<TransactionContextInner>> {
+        loop {
+            // start listening before checking, so we can't miss the last operation ending in between
+            let operation_ended = self.operation_ended.listen();
+            {
+                let mut guard = self.inner.write();
+                let inner = guard.take().ok_or(Error::InvalidTransactionContext)?;
+                // While we hold the lock, nobody can clone this through `Self::inner`, and `InnerGuard` never does.
+                if Arc::strong_count(&inner) == 1 {
+                    return Ok(inner);
+                }
+                *guard = Some(inner);
+            }
+            operation_ended.await;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
+    use std::sync::Arc;
 
-    use smol::future::{or, poll_once};
+    use core_crypto_keystore::{entities::ConsumerData, traits::FetchFromDatabase as _};
+    use smol::future::{poll_once, yield_now};
 
-    use crate::{CoreCrypto, Database};
+    use crate::{
+        CommitBundle, CoreCrypto, Database, HistorySecret, MlsTransport, TransportData, test_utils::*,
+        transaction_context::Error,
+    };
 
-    /// Nesting [`TransactionContext::inner`] must not deadlock against
-    /// [`TransactionContext::take_inner`].
-    ///
-    /// `async_lock::RwLock` is write-preferring: the write future sets its writer bit while the
-    /// existing readers are still live, and new readers park as soon as that bit is set. So a task
-    /// which holds an [`InnerGuard`] across an await point and then re-enters `inner()` cannot get
-    /// the second guard once another task has asked for the write lock in between — and that writer
-    /// is itself waiting for the first guard to drop.
-    ///
-    /// Real code has this shape: `remove_credential` holds a guard across
-    /// `remove_key_packages_for`, which holds one across `remove_key_package`, which takes a third;
-    /// `check_credentials` does the same across `clean_up_irrelevant_crls`. The writer is any
-    /// concurrent `finish` or `abort` on a retained context.
-    ///
-    /// Whichever side wins, both must terminate: the nesting caller either gets its second guard or
-    /// gets [`Error::InvalidTransactionContext`], and the writer either takes the inner or reports
-    /// that it was already taken.
+    /// The operation has to be able to complete in the meantime, or we'd commit only a part of it.
     #[macro_rules_attribute::apply(smol_macros::test)]
-    async fn nested_inner_calls_with_take_inner_do_not_deadlock() {
-        let core_crypto = CoreCrypto::new(Database::open_in_memory().unwrap());
+    async fn finish_waits_for_a_running_operation() {
+        let database = Database::open_in_memory().unwrap();
+        let core_crypto = CoreCrypto::new(database.clone());
         let context = core_crypto.new_transaction().await.unwrap();
 
-        // The nesting caller: take a guard, await something, then take the guard again.
-        let mut nested = Box::pin({
-            let context = context.clone();
-            async move {
-                let _outer_guard = context.inner().expect("outer guard is valid");
-                smol::future::yield_now().await;
-                context.inner().map(|_| ())
-            }
+        let operation = context.inner().unwrap();
+        let mut finish = Box::pin(context.finish());
+        assert!(poll_once(&mut finish).await.is_none());
+
+        context.set_data(b"some data".to_vec()).unwrap();
+        assert!(poll_once(&mut finish).await.is_none());
+
+        drop(operation);
+        finish.await.unwrap();
+        assert!(database.exists::<ConsumerData>().unwrap());
+    }
+
+    /// Accepts every commit, but not right away.
+    #[derive(Debug)]
+    struct SlowTransport;
+
+    #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
+    #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
+    impl MlsTransport for SlowTransport {
+        async fn send_commit_bundle(&self, _commit_bundle: CommitBundle) -> crate::Result<()> {
+            yield_now().await;
+            Ok(())
+        }
+
+        async fn prepare_for_transport(&self, _secret: &HistorySecret) -> crate::Result<TransportData> {
+            unreachable!("this test transport only sends commits")
+        }
+    }
+
+    #[cfg_attr(target_os = "unknown", async_trait::async_trait(?Send))]
+    #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
+    impl MlsTransportTestExt for SlowTransport {
+        async fn latest_commit_bundle(&self) -> CommitBundle {
+            unreachable!("this test transport doesn't store commits")
+        }
+    }
+
+    /// Without waiting, we'd persist the pending commit, but never merge it.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn finish_waits_while_a_commit_is_being_sent() {
+        let case = TestContext::default();
+        let [mut alice] = case.sessions().await;
+        let id = case.create_conversation([&alice]).await.id().clone();
+        alice.commit_transaction().await;
+        alice.replace_transport(Arc::new(SlowTransport));
+
+        let mut update = Box::pin(async {
+            let mut conversation = alice.transaction.conversation(&id).unwrap();
+            conversation.update_key_material().await
         });
+        assert!(poll_once(&mut update).await.is_none());
 
-        // The writer: `finish`/`abort` from a retained context or a callback-spawned task.
-        let mut taker = Box::pin({
-            let context = context.clone();
-            async move { context.take_inner().await.map(|_| ()) }
-        });
+        let mut finish = Box::pin(alice.transaction.finish());
+        assert!(poll_once(&mut finish).await.is_none());
 
-        // Force the interleaving: the nesting caller parks holding the outer guard, then the writer
-        // parks behind it, setting the writer bit.
-        assert!(
-            poll_once(nested.as_mut()).await.is_none(),
-            "the nesting caller should suspend while holding the outer guard"
-        );
-        assert!(
-            poll_once(taker.as_mut()).await.is_none(),
-            "the writer should park behind the outer guard"
-        );
+        update.await.unwrap();
+        finish.await.unwrap();
 
-        // Now let both of them run. Each must reach some conclusion, successful or not.
-        let timed_out = or(
-            async {
-                let _ = futures_util::future::join(nested, taker).await;
-                false
-            },
-            async {
-                smol::Timer::after(Duration::from_secs(1)).await;
-                true
-            },
-        )
-        .await;
+        // don't let the cache hide what was persisted
+        alice.session().conversation_cache.lock().clear();
+        let transaction = alice.core_crypto().new_transaction().await.unwrap();
+        let conversation = transaction.conversation(&id).unwrap();
+        assert_eq!(conversation.epoch(), 1);
+        assert!(conversation.group().pending_commit().is_none());
+    }
 
-        assert!(
-            !timed_out,
-            "nesting `inner()` deadlocked against a concurrent `take_inner()`"
-        );
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn abort_does_not_wait_for_a_running_operation() {
+        let database = Database::open_in_memory().unwrap();
+        let core_crypto = CoreCrypto::new(database.clone());
+        let context = core_crypto.new_transaction().await.unwrap();
+        context.set_data(b"some data".to_vec()).unwrap();
+
+        let operation = context.inner().unwrap();
+        context.abort().unwrap();
+
+        // the operation can neither carry on nor keep the next transaction from starting
+        assert!(operation.transaction.get_unique::<ConsumerData>().is_err());
+        assert!(matches!(
+            context.inner().map(|_| ()),
+            Err(Error::InvalidTransactionContext)
+        ));
+        assert!(!database.exists::<ConsumerData>().unwrap());
+        core_crypto.new_transaction().await.unwrap();
     }
 }

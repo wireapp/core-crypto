@@ -34,7 +34,7 @@ impl ConversationMut {
             // later, and either matches ours and merges it, or replaces it. On a rejection, clean up, but don't let
             // that cleanup result override the outer result.
             if Error::was_rejected_by_ds(&send_err)
-                && let Err(cleanup_error) = self.clear_pending_commit().await
+                && let Err(cleanup_error) = self.clear_pending_commit()
             {
                 log::warn!(
                     cleanup_error:err;
@@ -43,7 +43,7 @@ impl ConversationMut {
             }
             return Err(send_err);
         }
-        self.merge_commit().await.map(|_| ())
+        self.merge_commit().map(|_| ())
     }
 
     /// Merge the pending commit, returning the [`Commit`] or [`Reinit`][crate::Reinit] produced.
@@ -51,15 +51,14 @@ impl ConversationMut {
     /// This adapts [Self::commit_accepted] to return a type compatible with
     /// [crate::mls::conversation::ConversationMut::decrypt_message], and also
     /// ensures that the epoch change is propagated.
-    pub(crate) async fn merge_commit(&mut self) -> Result<DecryptedMessage> {
-        let reinit_proposal = self.commit_accepted().await?;
+    pub(crate) fn merge_commit(&mut self) -> Result<DecryptedMessage> {
+        let reinit_proposal = self.commit_accepted()?;
 
         self.tx_context
-            .queue_epoch_changed(self.id.clone(), self.epoch().await)
-            .await
+            .queue_epoch_changed(self.id.clone(), self.epoch())
             .map_err(RecursiveError::context("queueing epoch changed notification"))?;
 
-        let group = self.group().await;
+        let group = self.group();
 
         let own_leaf = group
             .own_leaf_node()
@@ -70,10 +69,9 @@ impl ConversationMut {
             credential: own_leaf.credential().clone(),
             signature_key: own_leaf.signature_key().clone(),
         };
-        let pki_env = self.mls_provider().await?.authentication_service().pki_env().await;
+        let pki_env = self.mls_provider()?.authentication_service().pki_env();
         let identity = own_leaf_credential_with_key
-            .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
-            .await
+            .extract_identity(self.cipher_suite().signature_algorithm(), pki_env.as_deref())
             .map_err(RecursiveError::context("extracting identity"))?;
 
         let decrypted_message = match reinit_proposal {
@@ -89,7 +87,7 @@ impl ConversationMut {
 
     /// Send the commit via [crate::MlsTransport] and handle the response.
     pub(super) async fn send_commit(&mut self, commit: CommitBundle) -> Result<()> {
-        let transport = self.transport().await?;
+        let transport = self.transport()?;
 
         transport
             .send_commit_bundle(commit)
@@ -100,26 +98,23 @@ impl ConversationMut {
 
     /// Adds new members to the group/conversation
     pub async fn add_members(&mut self, key_packages: Vec<KeyPackageIn>) -> Result<()> {
-        let commit = self.add_members_inner(key_packages).await?;
+        let commit = self.add_members_inner(key_packages)?;
 
         self.send_and_merge_commit(commit).await?;
 
         Ok(())
     }
 
-    pub(super) async fn add_members_inner(&mut self, key_packages: Vec<KeyPackageIn>) -> Result<CommitBundle> {
-        self.ensure_no_pending_commit().await?;
-        let mls_provider = self.mls_provider().await?;
-        let credential = self.credential().await?;
+    pub(super) fn add_members_inner(&mut self, key_packages: Vec<KeyPackageIn>) -> Result<CommitBundle> {
+        self.ensure_no_pending_commit()?;
+        let mls_provider = self.mls_provider()?;
+        let credential = self.credential()?;
 
-        let key_packages =
-            validate_key_packages(&mls_provider, key_packages)
-                .await
-                .map_err(RecursiveError::mls_credential(
-                    "validating the key packages of the members to add",
-                ))?;
+        let key_packages = validate_key_packages(&mls_provider, key_packages).map_err(
+            RecursiveError::mls_credential("validating the key packages of the members to add"),
+        )?;
 
-        self.mutate_group(async |provider, group, _| {
+        self.mutate_group(|provider, group, _| {
             let signer = &credential.signer();
             let (commit, welcome, group_info) = group.add_members(provider, signer, &key_packages).map_err(|err| {
                 if Self::err_is_duplicate_signature_key(&err) {
@@ -138,7 +133,6 @@ impl ConversationMut {
                 encrypted_message: None,
             })
         })
-        .await
     }
 
     fn err_is_duplicate_signature_key(
@@ -189,28 +183,26 @@ impl ConversationMut {
         &mut self,
         clients: impl Iterator<Item = &[u8]> + Clone,
     ) -> Result<()> {
-        self.ensure_no_pending_commit().await?;
-        let credential = self.credential().await?;
+        self.ensure_no_pending_commit()?;
+        let credential = self.credential()?;
         let signer = &credential.signer();
-        let (commit, welcome, group_info) = self
-            .mutate_group(async |provider, group, _| {
-                let members = group
-                    .members()
-                    .filter_map(|member| {
-                        // A member whose identity can't be read isn't one of the clients to remove.
-                        let identity = credential_client_id(&member.credential).ok()?;
-                        clients
-                            .clone()
-                            .any(|client_id| client_id == identity.as_slice())
-                            .then_some(member.index)
-                    })
-                    .collect::<Vec<_>>();
-                group
-                    .remove_members(provider, signer, &members)
-                    .map_err(OpenMlsError::wrap("group remove members"))
-                    .map_err(Into::into)
-            })
-            .await?;
+        let (commit, welcome, group_info) = self.mutate_group(|provider, group, _| {
+            let members = group
+                .members()
+                .filter_map(|member| {
+                    // A member whose identity can't be read isn't one of the clients to remove.
+                    let identity = credential_client_id(&member.credential).ok()?;
+                    clients
+                        .clone()
+                        .any(|client_id| client_id == identity.as_slice())
+                        .then_some(member.index)
+                })
+                .collect::<Vec<_>>();
+            group
+                .remove_members(provider, signer, &members)
+                .map_err(OpenMlsError::wrap("group remove members"))
+                .map_err(Into::into)
+        })?;
 
         let group_info = Self::group_info(group_info)?;
 
@@ -225,8 +217,8 @@ impl ConversationMut {
 
     /// Self updates the own leaf node and automatically commits. Pending proposals will be committed.
     pub async fn update_key_material(&mut self) -> Result<()> {
-        let credential = self.credential().await?;
-        let commit = self.set_credential_inner(&credential).await?;
+        let credential = self.credential()?;
+        let commit = self.set_credential_inner(&credential)?;
         self.send_and_merge_commit(commit).await
     }
 
@@ -235,21 +227,20 @@ impl ConversationMut {
         let database = self.database()?;
         let credential = credential_ref
             .load(&*database)
-            .await
             .map_err(RecursiveError::context("loading credential from ref"))?;
-        let commit = self.set_credential_inner(&credential).await?;
+        let commit = self.set_credential_inner(&credential)?;
 
         self.send_and_merge_commit(commit).await
     }
 
     /// Self updates the own leaf node with the given credential and automatically commits. Pending proposals will be
     /// committed.
-    pub(crate) async fn set_credential_inner(&mut self, credential: &Credential) -> Result<CommitBundle> {
-        self.ensure_no_pending_commit().await?;
-        let current_credential = self.credential().await?;
+    pub(crate) fn set_credential_inner(&mut self, credential: &Credential) -> Result<CommitBundle> {
+        self.ensure_no_pending_commit()?;
+        let current_credential = self.credential()?;
         let new_credential = credential.clone();
 
-        self.mutate_group(async |provider, group, _| {
+        self.mutate_group(|provider, group, _| {
             let leaf_node = group
                 .own_leaf_node()
                 .ok_or(Error::MlsGroupInvalidState("own leaf node not found"))?;
@@ -277,7 +268,6 @@ impl ConversationMut {
 
             Self::commit_bundle(bundle)
         })
-        .await
     }
 
     /// Our [CommitBundle] for a commit openmls has staged.
@@ -294,30 +284,28 @@ impl ConversationMut {
 
     /// Commits all pending proposals of the group
     pub async fn commit_pending_proposals(&mut self) -> Result<()> {
-        self.ensure_no_pending_commit().await?;
-        let commit = self.commit_pending_proposals_inner().await?;
+        self.ensure_no_pending_commit()?;
+        let commit = self.commit_pending_proposals_inner()?;
         let Some(commit) = commit else {
             return Ok(());
         };
         self.send_and_merge_commit(commit).await
     }
 
-    pub(crate) async fn commit_pending_proposals_inner(&mut self) -> Result<Option<CommitBundle>> {
-        if self.group().await.pending_proposals().next().is_none() {
+    pub(crate) fn commit_pending_proposals_inner(&mut self) -> Result<Option<CommitBundle>> {
+        if self.group().pending_proposals().next().is_none() {
             return Ok(None);
         }
 
-        let credential = self.credential().await?;
+        let credential = self.credential()?;
 
-        let (commit, welcome, openmls_group_info) = self
-            .mutate_group(async |provider, group, _| {
-                let signer = &credential.signer();
-                group
-                    .commit_to_pending_proposals(provider, signer)
-                    .map_err(OpenMlsError::wrap("group commit to pending proposals"))
-                    .map_err(Into::into)
-            })
-            .await?;
+        let (commit, welcome, openmls_group_info) = self.mutate_group(|provider, group, _| {
+            let signer = &credential.signer();
+            group
+                .commit_to_pending_proposals(provider, signer)
+                .map_err(OpenMlsError::wrap("group commit to pending proposals"))
+                .map_err(Into::into)
+        })?;
         let group_info = GroupInfoBundle::try_new_full_plaintext(
             openmls_group_info.expect("creating a commit always produces a group info"),
         )?;
@@ -330,7 +318,7 @@ impl ConversationMut {
         }))
     }
 
-    pub(crate) async fn commit_inline_proposals(
+    pub(crate) fn commit_inline_proposals(
         &mut self,
         proposals: impl IntoIterator<Item = Proposal>,
     ) -> Result<Option<CommitBundle>> {
@@ -339,9 +327,9 @@ impl ConversationMut {
             return Ok(None);
         }
 
-        let credential = self.credential().await?;
+        let credential = self.credential()?;
 
-        self.mutate_group(async |provider, group, _| {
+        self.mutate_group(|provider, group, _| {
             let signer = &credential.signer();
             // Commit only these proposals; any pending ones stay pending.
             let bundle = group
@@ -356,7 +344,6 @@ impl ConversationMut {
                 .map_err(OpenMlsError::wrap("staging commit to inline proposals"))?;
             Self::commit_bundle(bundle)
         })
-        .await
         .map(Some)
     }
 
@@ -370,7 +357,6 @@ impl ConversationMut {
         if self
             .tx_context
             .conversation_exists(&new_id, None)
-            .await
             .map_err(RecursiveError::transaction(
                 "checking whether the successor's id is taken",
             ))?
@@ -381,7 +367,7 @@ impl ConversationMut {
         }
 
         let reinit_proposal = {
-            let group = self.group().await;
+            let group = self.group();
             let extensions = group.public_group().group_context().extensions().clone();
             // The successor keeps these extensions, so its external senders keep their keys. Those only verify in
             // the signature scheme they were made for.
@@ -399,8 +385,7 @@ impl ConversationMut {
         };
 
         let commit_bundle = self
-            .commit_inline_proposals([Proposal::re_init(reinit_proposal)])
-            .await?
+            .commit_inline_proposals([Proposal::re_init(reinit_proposal)])?
             .expect("we passed a proposal, so there is a commit");
         self.send_and_merge_commit(commit_bundle).await
     }

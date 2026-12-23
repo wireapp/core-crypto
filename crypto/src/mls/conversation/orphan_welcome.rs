@@ -13,13 +13,13 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
 
-                let bob_kp = bob.new_keypackage(&case).await;
+                let bob_kp = bob.new_keypackage(&case);
                 let bob_kp_ref = bob_kp.clone()
                     .make_ref()
                     .unwrap();
 
                 // Alice invites Bob with a KeyPackage...
-                conversation.guard().await
+                conversation.guard()
                     .add_members(vec![bob_kp.into()])
                     .await
                     .unwrap();
@@ -27,14 +27,13 @@ mod tests {
                 // ...Bob deletes locally (with the associated private key) before processing the Welcome
                 bob.transaction.remove_key_package(&bob_kp_ref).unwrap();
 
-                let welcome = alice.mls_transport().await.latest_welcome_message().await;
+                let welcome = alice.mls_transport().latest_welcome_message().await;
 
                 // in that case a dedicated error is thrown for clients to identify this case
                 // and rejoin with an external commit
                 let process_welcome = bob
                     .transaction
-                    .process_welcome_message(welcome)
-                    .await;
+                    .process_welcome_message(welcome);
                 assert!(matches!(
                     process_welcome.unwrap_err(),
                     crate::transaction_context::Error::Recursive(crate::RecursiveError::MlsConversation { source, .. }) if matches!(*source, Error::OrphanWelcome)

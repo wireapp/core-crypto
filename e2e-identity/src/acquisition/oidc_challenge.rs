@@ -84,7 +84,7 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
             Obfuscated::from(&self.sign_kp),
         );
 
-        self.verify_cert_chain(&certificates).await?;
+        self.verify_cert_chain(&certificates)?;
         log::info!(
             "acquisition({:?}): certificate verified successfully",
             Obfuscated::from(&self.sign_kp),

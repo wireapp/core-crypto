@@ -34,7 +34,7 @@ suspend fun Database.Companion.open(
     level = DeprecationLevel.WARNING,
 )
 @Suppress("UnusedParameter")
-suspend fun Database.Companion.open(
+fun Database.Companion.open(
     key: DatabaseKey
 ) = inMemoryDatabase()
 
@@ -42,10 +42,10 @@ suspend fun Database.Companion.open(
  *
  * In-memory databases are never encrypted.
  */
-suspend fun Database.Companion.open() = inMemoryDatabase()
+fun Database.Companion.open() = inMemoryDatabase()
 
 /** Create a new PKI environment */
-suspend fun PkiEnvironment.Companion.new(
+fun PkiEnvironment.Companion.new(
     hooks: PkiEnvironmentHooks,
     database: Database
 ) = createPkiEnvironment(hooks, database)
@@ -58,7 +58,7 @@ suspend fun PkiEnvironment.Companion.new(
  * Provide [coreCryptoDatabase] if you're using distinct DB instances for [PkiEnvironment] and [CoreCrypto].
  * Otherwise, the [PkiEnvironment]'s DB will be used to load the full credential.
  */
-suspend fun X509CredentialAcquisition.Companion.newFromCredentialRef(
+fun X509CredentialAcquisition.Companion.newFromCredentialRef(
     pkiEnvironment: PkiEnvironment,
     config: X509CredentialAcquisitionConfiguration,
     credentialRef: CredentialRef,

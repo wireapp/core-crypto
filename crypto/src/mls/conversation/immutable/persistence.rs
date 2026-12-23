@@ -62,16 +62,18 @@ impl Conversation {
     ///     crate::transaction_context::TransactionContext::conversation
     /// [`TransactionContext::decrypt_message`]:
     ///     crate::transaction_context::TransactionContext::decrypt_message
-    pub(crate) async fn load_including_pending(session: &Arc<Session>, id: impl AsRef<[u8]>) -> Result<Option<Self>> {
+    pub(crate) fn load_including_pending(session: &Arc<Session>, id: impl AsRef<[u8]>) -> Result<Option<Self>> {
         let group = session
             .database()
             .get_borrowed::<PersistedMlsGroup>(ConversationIdRef::new(id.as_ref()))
-            .await
             .map_err(KeystoreError::wrap("finding a persisted mls group"))?;
         let Some(group) = group else {
             return Ok(None);
         };
-        let connection = session.database().mls_read_connection().await;
+        let connection = session
+            .database()
+            .mls_read_connection()
+            .map_err(KeystoreError::wrap("getting a connection to read the group"))?;
         let conversation = Self::from_persisted(session, &connection.storage(), &group)?;
         Ok(Some(conversation))
     }
@@ -81,11 +83,11 @@ impl Conversation {
     /// A row marked `is_pending` is a join-by-external-commit awaiting confirmation, not a usable
     /// conversation yet, so it's treated the same as not found here — callers fall back to
     /// [`Self::load_including_pending`] for that case.
-    pub(crate) async fn load(session: &Arc<Session>, id: impl AsRef<[u8]>) -> Result<Option<Self>> {
-        let Some(conversation) = Self::load_including_pending(session, id).await? else {
+    pub(crate) fn load(session: &Arc<Session>, id: impl AsRef<[u8]>) -> Result<Option<Self>> {
+        let Some(conversation) = Self::load_including_pending(session, id)? else {
             return Ok(None);
         };
-        if conversation.group().await.pending_status.is_pending() {
+        if conversation.group().pending_status.is_pending() {
             return Ok(None);
         }
         Ok(Some(conversation))
@@ -94,30 +96,34 @@ impl Conversation {
     /// Replace the group state with the one in the database, in place, so every handle sees it.
     ///
     /// Returns `false`, changing nothing, if the conversation is no longer in the database.
-    pub(crate) async fn reload(&self) -> Result<bool> {
+    pub(crate) fn reload(&self) -> Result<bool> {
         let session = self.session()?;
-        let Some(persisted) = Self::load_including_pending(&session, self.id.as_ref()).await? else {
+        let Some(persisted) = Self::load_including_pending(&session, self.id.as_ref())? else {
             return Ok(false);
         };
+        let external_senders = Self::get_external_sender_from_group(&persisted.group()).collect();
+        let cipher_suite = persisted.cipher_suite();
         {
-            let mut configuration = self.configuration.write().await;
-            configuration.external_senders = Self::get_external_sender_from_group(&*persisted.group().await).collect();
-            configuration.cipher_suite = persisted.cipher_suite().await;
+            let mut configuration = self.configuration.write();
+            configuration.external_senders = external_senders;
+            configuration.cipher_suite = cipher_suite;
         }
-        *self.group.write().await = persisted.group.into_inner();
+        *self.group.write() = persisted.group.into_inner();
         Ok(true)
     }
 
     /// Effectively `Database::load_all::<PersistedMlsGroup>` but with better types
     ///
     /// Skips rows marked `is_pending`, for the same reason [`Self::load`] does.
-    pub(crate) async fn load_all(session: &Arc<Session>) -> Result<HashMap<ConversationId, Self>> {
+    pub(crate) fn load_all(session: &Arc<Session>) -> Result<HashMap<ConversationId, Self>> {
         let groups = session
             .database()
             .load_all::<PersistedMlsGroup>()
-            .await
             .map_err(KeystoreError::wrap("finding all persisted mls groups"))?;
-        let connection = session.database().mls_read_connection().await;
+        let connection = session
+            .database()
+            .mls_read_connection()
+            .map_err(KeystoreError::wrap("getting a connection to read the group"))?;
         let storage = connection.storage();
         groups
             .into_iter()

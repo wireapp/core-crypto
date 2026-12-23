@@ -1,23 +1,26 @@
 //! This module manages the lifecycle of keystore transactions.
 //!
-//! The keystore holds the database connection for the life of the SQLite transaction. Writes
-//! run on that connection as they are issued. The keystore's [`Transaction`] wrapper can be
-//! shared across async tasks, which requires `Send` and `Sync`.
+//! The keystore holds the transaction lock for the life of the SQLite transaction. Writes run on the
+//! database's connection as they are issued, locking it only for that long. The keystore's [`Transaction`] wrapper can
+//! be shared across async tasks, which requires `Send` and `Sync`.
 
-use std::{ops::Deref, sync::Arc};
+use std::{
+    ops::Deref,
+    sync::{Arc, Weak},
+};
 
-use async_lock::MutexGuard;
+use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
 use crate::{
-    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction, UniqueArc, transaction::TransactionConnection,
-    unique_arc::ArcWithReadGuard,
+    CryptoKeystoreError, CryptoKeystoreResult, Database, Transaction,
+    transaction::{TransactionConnection, TransactionUse},
 };
 
-/// A connection to the database: the in-flight transaction's, or the database's own.
+/// A connection to the database: reached through a transaction or directly.
 #[derive(derive_more::From)]
 pub(crate) enum ConnectionGuard<'a> {
-    Transaction(TransactionConnection),
+    Transaction(TransactionConnection<'a>),
     Database(MutexGuard<'a, Connection>),
     Borrowed(&'a Connection),
 }
@@ -40,9 +43,9 @@ impl Database {
     ///
     /// With the `cross-process-lock` feature enabled, this also waits on transactions running
     /// against the same database in other processes.
-    pub async fn new_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<UniqueArc<Transaction>> {
+    pub async fn new_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self.transaction_lock.acquire().await?;
-        Transaction::new(lock_guard, self.clone()).await
+        Transaction::new(lock_guard, self.clone())
     }
 
     /// Start a new transaction if no other transaction is currently in progress.
@@ -50,12 +53,12 @@ impl Database {
     /// If a transaction is currently in progress, this will produce a `TransactionInProgress` error.
     /// With the `cross-process-lock` feature enabled, a transaction in progress in another process
     /// counts too.
-    pub async fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<UniqueArc<Transaction>> {
+    pub fn try_new_immediate_transaction(self: &Arc<Self>) -> CryptoKeystoreResult<Arc<Transaction>> {
         let lock_guard = self
             .transaction_lock
             .try_acquire()?
             .ok_or(CryptoKeystoreError::TransactionInProgress)?;
-        Transaction::new(lock_guard, self.clone()).await
+        Transaction::new(lock_guard, self.clone())
     }
 
     /// Do an operation on a new keystore transaction on this database.
@@ -71,13 +74,13 @@ impl Database {
         operation: impl AsyncFnOnce(&Transaction) -> CryptoKeystoreResult<R>,
     ) -> CryptoKeystoreResult<R> {
         let lock_guard = self.transaction_lock.acquire().await?;
-        let transaction = Transaction::new(lock_guard, self.clone()).await?;
+        let transaction = Transaction::new(lock_guard, self.clone())?;
 
         let result = operation(&transaction).await;
         if result.is_ok() {
             transaction.commit().await?;
         } else {
-            transaction.rollback().await?;
+            transaction.rollback()?;
         }
 
         result
@@ -85,40 +88,38 @@ impl Database {
 
     /// The connection on which to perform a database operation.
     ///
-    /// When a transaction is in flight this is tha transaction's connection.
-    /// Otherwise it is the database's internal connection.
+    /// There is only one connection, so when a transaction is in flight, this sees its uncommitted
+    /// writes. If SQLite rolled that transaction back by itself, this fails until its owner lets go of it.
     ///
     /// It is the caller's responsibility to ensure that mutating operations are only performed
     /// via a transaction!
     ///
-    /// The returned type is deliberately `!Send` because there is an inner lock
-    /// which is synchronous (for good reason, see field-level docs on `Transaction::conn`);
+    /// The returned type is deliberately `!Send` because it guards a synchronous lock;
     /// holding that lock across an await point would wedge the database.
-    pub(crate) async fn conn<'a>(&'a self) -> ConnectionGuard<'a> {
-        if let Some(weak) = self.transaction.lock().await.clone()
-            && let Some(wrapper) = weak.upgrade_without_type_erasure().await
-            && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
-        {
-            ConnectionGuard::from(transaction_connection)
-        } else {
-            self.conn.lock().await.into()
-        }
+    ///
+    /// The lock is not reentrant: drop the guard before using or dropping a transaction on the
+    /// same thread.
+    pub(crate) fn conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
+        self.check_conn(self.conn.lock())
     }
 
     /// The connection on which to perform a read, without waiting for a lock.
     ///
-    /// This picks the connection the same way [`Self::conn`] does. Where that would wait for a lock, this fails with
-    /// [`CryptoKeystoreError::Busy`] instead, for example while a transaction is being committed.
+    /// This is the same connection as [`Self::conn`]. Where that would wait for a lock, this fails with
+    /// [`CryptoKeystoreError::Busy`] instead.
     pub(crate) fn try_conn(&self) -> CryptoKeystoreResult<ConnectionGuard<'_>> {
-        let transaction = self.transaction.try_lock().ok_or(CryptoKeystoreError::Busy)?.clone();
-        if let Some(weak) = transaction
-            && let Some(wrapper) = weak.upgrade_sync_without_type_erasure()
-            && let Ok(transaction_connection) = TransactionConnection::shared(wrapper)
-        {
-            return Ok(transaction_connection.into());
+        self.check_conn(self.conn.try_lock().ok_or(CryptoKeystoreError::Busy)?)
+    }
+
+    fn check_conn<'a>(&self, conn: MutexGuard<'a, Connection>) -> CryptoKeystoreResult<ConnectionGuard<'a>> {
+        let transaction_exists = || {
+            let transaction = self.transaction.lock();
+            transaction.as_ref().is_some_and(|weak| weak.strong_count() > 0)
+        };
+        if conn.is_autocommit() && transaction_exists() {
+            return Err(CryptoKeystoreError::UnexpectedRollback);
         }
-        // While a transaction is in flight, it holds this lock.
-        self.conn.try_lock().map(Into::into).ok_or(CryptoKeystoreError::Busy)
+        Ok(conn.into())
     }
 
     /// Ensure a transaction exists, passing it to the operation.
@@ -126,7 +127,7 @@ impl Database {
     /// If a transaction is already in progress, perform the operation and pass on its result
     /// without affecting the transaction lifecycle at all, whether or not the operation succeeded.
     ///
-    /// NOTE: if the transaction was already in progress, its owner's `.commit()` will block until
+    /// NOTE: if the transaction was already in progress, its owner's `.commit()` will wait until
     /// the operation here has completed.
     ///
     /// If a transaction was _not_ already in progress, create one and then perform the operation.
@@ -152,19 +153,16 @@ impl Database {
     ) -> Result<T, E> {
         #[derive(derive_more::Deref, derive_more::From)]
         enum TxHandle {
-            /// Someone else created this transaction and we have a guard over it
-            Borrowed(#[deref(forward)] ArcWithReadGuard<Transaction>),
+            /// Someone else created this transaction and we keep its owner from committing it
+            Borrowed(#[deref(forward)] TransactionUse),
             /// We created this transaction and need to commit it ourselves
-            Owned(#[deref(forward)] UniqueArc<Transaction>),
+            Owned(#[deref(forward)] Arc<Transaction>),
         }
 
-        // don't keep the lock alive, to prevent deadlocks
-        let weak = (*self.transaction.lock().await).clone();
-        // still waiting on `Option::async_map`, `Option::async_and_then`
-        let existing = match weak {
-            Some(weak) => weak.upgrade_without_type_erasure().await,
-            None => None,
-        };
+        // the lock is only held for this statement
+        let existing = self.transaction.lock().as_ref().and_then(Weak::upgrade);
+        // a transaction which ended since then is as good as none
+        let existing = existing.and_then(TransactionUse::new);
         let handle: TxHandle = match existing {
             Some(existing) => existing.into(),
             None => self.new_transaction().await.map_err(&map_err)?.into(),
@@ -176,7 +174,7 @@ impl Database {
             if result.is_ok() {
                 tx.commit().await.map_err(&map_err)?;
             } else {
-                tx.rollback().await.map_err(&map_err)?;
+                tx.rollback().map_err(&map_err)?;
             }
         }
 

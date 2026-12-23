@@ -16,9 +16,9 @@ pub mod proteus_utils;
 
 use std::sync::Arc;
 
-use async_lock::RwLock;
 use openmls::framing::MlsMessageOut;
 pub use openmls_traits::types::SignatureScheme;
+use parking_lot::RwLock;
 use uuid::Uuid;
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
@@ -126,26 +126,23 @@ impl SessionContext {
         let core_crypto = CoreCrypto::new(db.clone());
         let transaction = core_crypto.new_transaction().await.unwrap();
 
-        let maybe_chain = context.chain.read().await.clone();
+        let maybe_chain = context.chain.read().clone();
         if let Some(chain) = maybe_chain.as_ref() {
             // Setup the X509 PKI environment
             let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks);
-            let pki_env = PkiEnvironment::new(dummy_hooks, db.clone())
-                .await
-                .expect("Constructing pki environment");
-            core_crypto.set_pki_environment(Some(Arc::new(pki_env))).await;
+            let pki_env = PkiEnvironment::new(dummy_hooks, db.clone()).expect("Constructing pki environment");
+            core_crypto.set_pki_environment(Some(Arc::new(pki_env)));
             chain.register_with_central(&transaction).await;
         }
 
         let session_id = credential.client_id().to_owned();
         transaction
             .mls_init(session_id, context.transport.clone())
-            .await
             .map_err(RecursiveError::context("mls init"))?;
 
-        let session = transaction.session().await.unwrap();
+        let session = transaction.session().unwrap();
 
-        let initial_credential = transaction.add_credential(credential).await.unwrap();
+        let initial_credential = transaction.add_credential(credential).unwrap();
 
         let session_context = Self {
             transaction,
@@ -165,19 +162,18 @@ impl SessionContext {
         let transport = context.transport.clone();
         let transaction = core_crypto.new_transaction().await.unwrap();
 
-        let session = core_crypto.mls_session().await.unwrap();
-        let maybe_chain = context.chain.read().await.clone();
+        let session = core_crypto.mls_session().unwrap();
+        let maybe_chain = context.chain.read().clone();
         // Setup the X509 PKI environment
         if let Some(chain) = maybe_chain.as_ref() {
             let dummy_hooks = Arc::new(DummyPkiEnvironmentHooks);
-            let pki_env = PkiEnvironment::new(dummy_hooks, core_crypto.database.clone())
-                .await
-                .expect("Constructing pki environment");
-            core_crypto.set_pki_environment(Some(Arc::new(pki_env))).await;
+            let pki_env =
+                PkiEnvironment::new(dummy_hooks, core_crypto.database.clone()).expect("Constructing pki environment");
+            core_crypto.set_pki_environment(Some(Arc::new(pki_env)));
             chain.register_with_central(&transaction).await;
         }
 
-        let initial_credential = context.generate_credential().await;
+        let initial_credential = context.generate_credential();
         let initial_credential = CredentialRef::from_credential(&initial_credential);
 
         Self {
@@ -213,8 +209,7 @@ impl SessionContext {
         let core_crypto = CoreCrypto::new(database);
         let transaction = core_crypto.new_transaction().await.unwrap();
         transaction
-            .mls_init(self.get_client_id().await, self.mls_transport().await)
-            .await
+            .mls_init(self.get_client_id(), self.mls_transport())
             .unwrap();
         transaction.finish().await.unwrap();
         core_crypto
@@ -232,7 +227,7 @@ impl SessionContext {
     /// signature key, as a series of certificate rotations would.
     ///
     /// Each certificate is valid from its `not_before` (seconds since the unix epoch) for 30 days.
-    pub async fn add_x509_credentials_sharing_a_key<const N: usize>(
+    pub fn add_x509_credentials_sharing_a_key<const N: usize>(
         &self,
         cipher_suite: crate::CipherSuite,
         not_before: [u64; N],
@@ -242,14 +237,14 @@ impl SessionContext {
         let signature_scheme = cipher_suite.signature_algorithm();
         let (secret_key, _) = crate::mls_provider::CRYPTO.signature_key_gen(signature_scheme).unwrap();
         let keypair = x509::PkiKeypair::new(signature_scheme, secret_key).unwrap();
-        let client_id = self.get_client_id().await;
+        let client_id = self.get_client_id();
         let issuer = self.x509_chain_unchecked().find_local_intermediate_ca();
 
         let mut credentials = Vec::with_capacity(N);
         for not_before in not_before {
             let bundle = issuer.issue_bundle_for_keypair(&client_id, &keypair, not_before);
             let credential = Credential::x509(cipher_suite, bundle).unwrap();
-            credentials.push(self.transaction.add_credential(credential).await.unwrap());
+            credentials.push(self.transaction.add_credential(credential).unwrap());
         }
         credentials.try_into().unwrap()
     }
@@ -258,66 +253,59 @@ impl SessionContext {
         self.transaction.database().expect("database from transaction context")
     }
 
-    pub async fn session(&self) -> Arc<Session> {
-        self.session.read().await.clone()
+    pub fn session(&self) -> Arc<Session> {
+        self.session.read().clone()
     }
 
-    pub async fn get_client_id(&self) -> ClientId {
-        self.session.read().await.id()
+    pub fn get_client_id(&self) -> ClientId {
+        self.session.read().id()
     }
 
-    pub async fn replace_transport(&self, new_transport: Arc<dyn MlsTransportTestExt>) {
-        let mut guard = self.mls_transport.write().await;
+    pub fn replace_transport(&self, new_transport: Arc<dyn MlsTransportTestExt>) {
+        let mut guard = self.mls_transport.write();
         *guard = new_transport.clone();
-        let session = self.session().await;
+        let session = self.session();
         let mls_provider = session.mls_provider.clone();
         let database = self.transaction.database().unwrap().into();
-        let new_session = Session::new(self.get_client_id().await, mls_provider, database, new_transport);
-        self.set_session(&new_session).await;
+        let new_session = Session::new(self.get_client_id(), mls_provider, database, new_transport);
+        self.set_session(&new_session);
     }
 
-    pub async fn reinit_session(&self, session_id: ClientId) {
-        self.transaction
-            .mls_init(session_id, self.mls_transport().await)
-            .await
-            .unwrap();
+    pub fn reinit_session(&self, session_id: ClientId) {
+        self.transaction.mls_init(session_id, self.mls_transport()).unwrap();
 
-        let session = self.transaction.session().await.unwrap();
+        let session = self.transaction.session().unwrap();
 
-        self.set_session(&session).await;
+        self.set_session(&session);
     }
 
-    async fn set_session(&self, session: &Arc<Session>) {
-        let mut guard = self.session.write().await;
+    fn set_session(&self, session: &Arc<Session>) {
+        let mut guard = self.session.write();
         *guard = session.clone();
 
-        self.transaction.set_session_if_exists(session).await;
+        self.transaction.set_session_if_exists(session);
     }
 
-    pub async fn mls_transport(&self) -> Arc<dyn MlsTransportTestExt> {
-        self.mls_transport.read().await.clone()
+    pub fn mls_transport(&self) -> Arc<dyn MlsTransportTestExt> {
+        self.mls_transport.read().clone()
     }
 
-    async fn setup_history_observer(&self) {
+    fn setup_history_observer(&self) {
         let new_observer = TestHistoryObserver::new();
         let new_observer_dyn = new_observer.clone() as Arc<dyn HistoryObserver>;
 
-        let mut history_observer = self.history_observer.write().await;
+        let mut history_observer = self.history_observer.write();
 
         *history_observer = Some(new_observer);
-        self.session()
-            .await
-            .register_history_observer(new_observer_dyn)
-            .await
-            .unwrap();
+        self.session().register_history_observer(new_observer_dyn).unwrap();
     }
 
-    pub(crate) async fn history_observer(&self) -> Arc<TestHistoryObserver> {
-        self.history_observer.read().await.clone().unwrap()
+    pub(crate) fn history_observer(&self) -> Arc<TestHistoryObserver> {
+        self.history_observer.read().clone().unwrap()
     }
 
     /// Replace any existing credentials, identities, client_id, and similar with newly generated ones.
-    pub async fn random_generate(
+    pub fn random_generate(
         &self,
         case: &crate::test_utils::TestContext,
         signer: Option<&crate::test_utils::x509::X509Certificate>,
@@ -336,16 +324,13 @@ impl SessionContext {
             CredentialType::X509 => {
                 let signer = signer.expect("Missing intermediate CA");
                 let cert = CertificateBundle::rand(&session_id, signer);
-                let session = self.session.read().await;
-                let pki_env = session
-                    .mls_provider
-                    .authentication_service()
-                    .pki_env()
-                    .await
-                    .ok_or_else(|| RecursiveError::context("")(crate::mls::credential::Error::MissingPKIEnvironment))?;
+                let session = self.session.read();
+                let pki_env =
+                    session.mls_provider.authentication_service().pki_env().ok_or_else(|| {
+                        RecursiveError::context("")(crate::mls::credential::Error::MissingPKIEnvironment)
+                    })?;
                 let session_id = cert
                     .get_client_id(&pki_env)
-                    .await
                     .expect("Getting client id from certificate bundle");
                 let credential = Credential::x509(case.cipher_suite(), cert).expect("creating  x509 credential");
 
@@ -353,11 +338,8 @@ impl SessionContext {
             }
         };
 
-        self.reinit_session(session_id).await;
-        self.transaction
-            .add_credential(credential)
-            .await
-            .expect("adding credential");
+        self.reinit_session(session_id);
+        self.transaction.add_credential(credential).expect("adding credential");
         Ok(())
     }
 }
@@ -449,7 +431,7 @@ pub struct CoreCryptoTransportSuccessProvider {
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransport for CoreCryptoTransportSuccessProvider {
     async fn send_commit_bundle(&self, commit_bundle: CommitBundle) -> crate::Result<()> {
-        self.latest_commit_bundle.write().await.replace(commit_bundle);
+        self.latest_commit_bundle.write().replace(commit_bundle);
         Ok(())
     }
 
@@ -462,11 +444,7 @@ impl MlsTransport for CoreCryptoTransportSuccessProvider {
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransportTestExt for CoreCryptoTransportSuccessProvider {
     async fn latest_commit_bundle(&self) -> CommitBundle {
-        self.latest_commit_bundle
-            .read()
-            .await
-            .clone()
-            .expect("latest_commit_bundle")
+        self.latest_commit_bundle.read().clone().expect("latest_commit_bundle")
     }
 }
 
@@ -510,7 +488,7 @@ pub struct TransportWithLostCommitResponse {
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransport for TransportWithLostCommitResponse {
     async fn send_commit_bundle(&self, commit_bundle: CommitBundle) -> crate::Result<()> {
-        let replaced = self.sent_bundle.write().await.replace(commit_bundle);
+        let replaced = self.sent_bundle.write().replace(commit_bundle);
         assert!(replaced.is_none(), "this provider only tests sending a single bundle");
         Err(crate::Error::ErrorDuringMlsTransport("commit response lost".into()))
     }
@@ -524,7 +502,7 @@ impl MlsTransport for TransportWithLostCommitResponse {
 #[cfg_attr(not(target_os = "unknown"), async_trait::async_trait)]
 impl MlsTransportTestExt for TransportWithLostCommitResponse {
     async fn latest_commit_bundle(&self) -> CommitBundle {
-        self.sent_bundle.read().await.clone().expect("a commit was sent")
+        self.sent_bundle.read().clone().expect("a commit was sent")
     }
 }
 

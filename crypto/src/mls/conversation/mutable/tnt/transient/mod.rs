@@ -162,9 +162,7 @@ mod tests {
 
         let encrypted = conversation
             .guard()
-            .await
             .encrypt_transient(b"This is a transient message".to_vec())
-            .await
             .unwrap();
 
         let TntMessage { content, .. } = TntMessage::tls_deserialize_exact(&encrypted).unwrap();
@@ -188,19 +186,12 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         let message = b"This is a transient message";
-        let encrypted = conversation
-            .guard()
-            .await
-            .encrypt_transient(message.to_vec())
-            .await
-            .unwrap();
+        let encrypted = conversation.guard().encrypt_transient(message.to_vec()).unwrap();
         assert_ne!(&message, &encrypted.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_transient()
@@ -216,19 +207,12 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
 
         let message = b"This is a transient message";
-        let encrypted = conversation
-            .guard()
-            .await
-            .encrypt_transient(message.to_vec())
-            .await
-            .unwrap();
+        let encrypted = conversation.guard().encrypt_transient(message.to_vec()).unwrap();
         assert_ne!(&message, &encrypted.as_slice());
 
         let decrypted = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(&encrypted)
-            .await
             .unwrap()
             .into_single_decrypted()
             .into_transient()
@@ -239,9 +223,7 @@ mod tests {
 
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(encrypted)
-            .await
             .unwrap()
             .into_single_rejected();
         assert!(matches!(reason, RejectionReason::DuplicateMessage));

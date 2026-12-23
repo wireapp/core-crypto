@@ -327,7 +327,7 @@ impl PkiEnvironment {
 impl PkiEnvironment {
     /// Create a new PKI environment.
     #[cfg_attr(any(feature = "wasm", feature = "napi"), uniffi::constructor)]
-    pub async fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> CoreCryptoResult<Self> {
+    pub fn new(hooks: Arc<dyn PkiEnvironmentHooks>, database: Arc<Database>) -> CoreCryptoResult<Self> {
         #[cfg(feature = "cancellable-transactions")]
         let cancellation_slot = Arc::new(CancellationSlot::default());
 
@@ -337,7 +337,7 @@ impl PkiEnvironment {
             cancellation_slot.clone(),
         ));
 
-        let pki_env = wire_e2e_identity::pki_env::PkiEnvironment::new(shim, database.as_ref().clone().into()).await?;
+        let pki_env = wire_e2e_identity::pki_env::PkiEnvironment::new(shim, database.as_ref().clone().into())?;
         Ok(Self {
             inner: Arc::new(pki_env),
             #[cfg(feature = "cancellable-transactions")]
@@ -354,7 +354,7 @@ impl PkiEnvironment {
 
         self.database()
             .ensure_transaction::<_, CoreCryptoError>(
-                async |tx| self.inner.add_trust_anchor(tx, cert).await.map_err(Into::into),
+                async |tx| self.inner.add_trust_anchor(tx, cert).map_err(Into::into),
                 |err| CoreCryptoError::generic()(err),
             )
             .await?;
@@ -363,10 +363,9 @@ impl PkiEnvironment {
     }
 
     /// Get all trust anchors as PEM-encoded certificates.
-    pub async fn get_trust_anchors(&self) -> CoreCryptoResult<Vec<String>> {
+    pub fn get_trust_anchors(&self) -> CoreCryptoResult<Vec<String>> {
         self.inner
             .get_trust_anchors()
-            .await
             .iter()
             .map(|c| c.to_pem(x509_cert::der::pem::LineEnding::LF))
             .collect::<Result<Vec<_>, _>>()
@@ -378,12 +377,7 @@ impl PkiEnvironment {
     pub async fn remove_trust_anchor(&self, fingerprint: Vec<u8>) -> CoreCryptoResult<()> {
         self.database()
             .ensure_transaction::<_, CoreCryptoError>(
-                async |tx| {
-                    self.inner
-                        .remove_trust_anchor(tx, &fingerprint)
-                        .await
-                        .map_err(Into::into)
-                },
+                async |tx| self.inner.remove_trust_anchor(tx, &fingerprint).map_err(Into::into),
                 |err| CoreCryptoError::generic()(err),
             )
             .await?;
@@ -409,22 +403,21 @@ impl PkiEnvironment {
 /// Create a new PKI environment.
 #[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
 #[uniffi::export]
-pub async fn create_pki_environment(
+pub fn create_pki_environment(
     hooks: Arc<dyn PkiEnvironmentHooks>,
     database: Arc<Database>,
 ) -> CoreCryptoResult<PkiEnvironment> {
-    PkiEnvironment::new(hooks, database).await
+    PkiEnvironment::new(hooks, database)
 }
 
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Set the PKI environment of the CoreCrypto instance.
-    pub async fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
+    pub fn set_pki_environment(&self, pki_environment: Option<Arc<PkiEnvironment>>) {
         #[cfg(feature = "cancellable-transactions")]
-        let mut current = self.pki_environment.write().await;
+        let mut current = self.pki_environment.write();
         self.inner
-            .set_pki_environment(pki_environment.as_ref().map(|env| env.inner.clone()))
-            .await;
+            .set_pki_environment(pki_environment.as_ref().map(|env| env.inner.clone()));
         #[cfg(feature = "cancellable-transactions")]
         {
             *current = pki_environment;
@@ -434,16 +427,15 @@ impl CoreCryptoFfi {
     /// Get the PKI environment of the CoreCrypto instance.
     ///
     /// Returns null if it is not set.
-    pub async fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
+    pub fn get_pki_environment(&self) -> Option<Arc<PkiEnvironment>> {
         #[cfg(feature = "cancellable-transactions")]
         {
-            return self.pki_environment.read().await.clone();
+            return self.pki_environment.read().clone();
         }
 
         #[cfg(not(feature = "cancellable-transactions"))]
         self.inner
             .get_pki_environment()
-            .await
             .map(|inner| Arc::new(PkiEnvironment { inner }))
     }
 }

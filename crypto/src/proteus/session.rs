@@ -5,7 +5,7 @@ use core_crypto_keystore::{
 };
 use proteus_wasm::{keys::PreKeyBundle, message::Envelope, session::Session};
 
-use super::{ProteusCentral, ProteusConversationSession};
+use super::{ProteusCentral, ProteusConversationSession, resolve_immediately};
 use crate::{KeystoreError, ProteusError, ProteusErrorKind, Result};
 
 impl ProteusCentral {
@@ -57,16 +57,19 @@ impl ProteusCentral {
     }
 
     /// Creates a new proteus Session from a received message
-    pub(crate) async fn session_from_message(
+    pub(crate) fn session_from_message(
         &mut self,
         transaction: &Transaction,
         session_id: &str,
         envelope: &[u8],
     ) -> Result<(&mut ProteusConversationSession, Vec<u8>)> {
         let message = Envelope::deserialise(envelope).map_err(ProteusError::wrap("deserialising envelope"))?;
-        let (session, payload) = Session::init_from_message(self.proteus_identity.clone(), transaction, &message)
-            .await
-            .map_err(ProteusError::wrap("initializing session from message"))?;
+        let (session, payload) = resolve_immediately(Session::init_from_message(
+            self.proteus_identity.clone(),
+            transaction,
+            &message,
+        ))
+        .map_err(ProteusError::wrap("initializing session from message"))?;
 
         let conversation = ProteusConversationSession {
             identifier: session_id.into(),
@@ -80,8 +83,8 @@ impl ProteusCentral {
     ///
     /// **Note**: This isn't usually needed as persisting sessions happens automatically when decrypting/encrypting
     /// messages and initializing Sessions
-    pub(crate) async fn session_save(&mut self, transaction: &Transaction, session_id: &str) -> Result<()> {
-        if let Some(session) = self.proteus_sessions.get_or_fetch(session_id, transaction).await? {
+    pub(crate) fn session_save(&mut self, transaction: &Transaction, session_id: &str) -> Result<()> {
+        if let Some(session) = self.proteus_sessions.get_or_fetch(session_id, transaction)? {
             Self::session_save_by_ref(transaction, session)?;
         }
         Ok(())
@@ -115,18 +118,17 @@ impl ProteusCentral {
     }
 
     /// Session accessor
-    pub(crate) async fn session(
+    pub(crate) fn session(
         &mut self,
         session_id: &str,
         keystore: &impl FetchFromDatabase,
     ) -> Result<Option<&mut ProteusConversationSession>> {
-        self.proteus_sessions.get_or_fetch(session_id, keystore).await
+        self.proteus_sessions.get_or_fetch(session_id, keystore)
     }
 
     /// Session exists
-    pub(crate) async fn session_exists(&mut self, session_id: &str, keystore: &impl FetchFromDatabase) -> Result<bool> {
+    pub(crate) fn session_exists(&mut self, session_id: &str, keystore: &impl FetchFromDatabase) -> Result<bool> {
         self.session(session_id, keystore)
-            .await
             .map(|maybe_session| maybe_session.is_some())
     }
 
@@ -134,14 +136,9 @@ impl ProteusCentral {
     ///
     /// # Errors
     /// When the session is not found
-    pub(crate) async fn fingerprint_local(
-        &mut self,
-        session_id: &str,
-        keystore: &impl FetchFromDatabase,
-    ) -> Result<String> {
+    pub(crate) fn fingerprint_local(&mut self, session_id: &str, keystore: &impl FetchFromDatabase) -> Result<String> {
         let session = self
-            .session(session_id, keystore)
-            .await?
+            .session(session_id, keystore)?
             .ok_or_else(|| ProteusErrorKind::SessionNotFound(session_id.to_owned()))
             .map_err(ProteusError::wrap("getting session"))?;
         Ok(session.fingerprint_local())
@@ -151,14 +148,9 @@ impl ProteusCentral {
     ///
     /// # Errors
     /// When the session is not found
-    pub(crate) async fn fingerprint_remote(
-        &mut self,
-        session_id: &str,
-        keystore: &impl FetchFromDatabase,
-    ) -> Result<String> {
+    pub(crate) fn fingerprint_remote(&mut self, session_id: &str, keystore: &impl FetchFromDatabase) -> Result<String> {
         let session = self
-            .session(session_id, keystore)
-            .await?
+            .session(session_id, keystore)?
             .ok_or_else(|| ProteusErrorKind::SessionNotFound(session_id.to_owned()))
             .map_err(ProteusError::wrap("getting session"))?;
         Ok(session.fingerprint_remote())

@@ -125,7 +125,7 @@ impl TntWireFormat {
     ///
     /// Implementation note: because transient targeted message and targeted message share a type but don't share a
     /// counter table, we're implementing this here instead of on the types themselves.
-    async fn current_rx_counter(
+    fn current_rx_counter(
         &self,
         database: &impl FetchFromDatabase,
         primary_key: MessageRxCounterPkRef<'_>,
@@ -135,14 +135,12 @@ impl TntWireFormat {
             // same channel.
             Self::TRANSIENT_MESSAGE | Self::TRANSIENT_TARGETED_MESSAGE => database
                 .get_borrowed::<TransientMessageRxCounter>(primary_key)
-                .await
                 .map_err(KeystoreError::wrap("getting TransientMessageRxCounter"))?
                 .map(|counter| counter.count)
                 .unwrap_or_default(),
             // Targeted messages have their own rx counter type.
             Self::TARGETED_MESSAGE => database
                 .get_borrowed::<TargetedMessageRxCounter>(primary_key)
-                .await
                 .map_err(KeystoreError::wrap("getting TargetedMessageRxCounter"))?
                 .map(|counter| counter.count)
                 .unwrap_or_default(),
@@ -301,7 +299,7 @@ impl openmls::prelude::Verifiable for TntMessage {
 
 impl ConversationMut {
     /// Verify the [TntMessage] signature, then proceed with decryption.
-    pub(super) async fn decrypt_tnt_message(&self, message: TntMessage) -> Result<DecryptionOutcome> {
+    pub(super) fn decrypt_tnt_message(&self, message: TntMessage) -> Result<DecryptionOutcome> {
         let protocol_version = message.content.protocol_version;
         // Currently, we only support `ProtocolVersion::V1`, so we're rejecting if anyone from a future version
         // sends us a message.
@@ -314,13 +312,12 @@ impl ConversationMut {
         }
 
         let message_epoch = message.content.body.epoch();
-        let group_epoch = self.epoch().await;
+        let group_epoch = self.epoch();
         let sender = if message_epoch == group_epoch {
             // for current-epoch messages regardless of type it is ok to inspect the current group state to find the
             // sender
             let Some(sender) = self
                 .group()
-                .await
                 .members()
                 .find(|member| member.index == message.content.sender_index())
             else {
@@ -357,7 +354,6 @@ impl ConversationMut {
                     message_epoch,
                     message.content.sender_index().u32(),
                 ))
-                .await
                 .map_err(KeystoreError::wrap("fetching old epoch member data"))?
             else {
                 // we've already checked if the message is too old, so missing data here maps to "unknown member"
@@ -376,8 +372,8 @@ impl ConversationMut {
             }
         };
 
-        let mls_provider = self.mls_provider().await?;
-        let signature_algorithm = self.cipher_suite().await.signature_algorithm();
+        let mls_provider = self.mls_provider()?;
+        let signature_algorithm = self.cipher_suite().signature_algorithm();
 
         let sender_public_key =
             OpenMlsSignaturePublicKey::new(sender.signature_key.clone().into(), signature_algorithm)
@@ -392,32 +388,25 @@ impl ConversationMut {
         match message.content.body {
             TntMessageBody::Transient(transient_message) => {
                 self.decrypt_transient(transient_message, protocol_version, &sender)
-                    .await
             }
-            TntMessageBody::Targeted(targeted_message) => {
-                self.decrypt_targeted(
-                    targeted_message,
-                    TargetedMessagePolicy::Persisted,
-                    protocol_version,
-                    &sender,
-                )
-                .await
-            }
-            TntMessageBody::TransientTargeted(targeted_message) => {
-                self.decrypt_targeted(
-                    targeted_message,
-                    TargetedMessagePolicy::Transient,
-                    protocol_version,
-                    &sender,
-                )
-                .await
-            }
+            TntMessageBody::Targeted(targeted_message) => self.decrypt_targeted(
+                targeted_message,
+                TargetedMessagePolicy::Persisted,
+                protocol_version,
+                &sender,
+            ),
+            TntMessageBody::TransientTargeted(targeted_message) => self.decrypt_targeted(
+                targeted_message,
+                TargetedMessagePolicy::Transient,
+                protocol_version,
+                &sender,
+            ),
         }
     }
 
     /// The final steps of each tnt message encryption procedure: sign, format as [TntMessage] and serialize.
-    async fn sign_tnt_message(&self, tbs: TntMessageTBS) -> Result<Vec<u8>> {
-        let credential = self.find_current_credential().await?;
+    fn sign_tnt_message(&self, tbs: TntMessageTBS) -> Result<Vec<u8>> {
+        let credential = self.find_current_credential()?;
         let signer = credential.signer();
         let signed_message: TntMessage = tbs.sign(&signer).map_err(OpenMlsError::wrap("signing TntMessageTBS"))?;
 
@@ -433,7 +422,7 @@ impl ConversationMut {
     /// The additional complexity introduced by this split is worthwhile, because each message type may be delivered in
     /// a unique way. We don't want to assume that messages arrive in order across different message types. This is why
     /// we're just checking the counter of the same message type, which is enough for duplicate message detection.
-    async fn message_is_duplicate(
+    fn message_is_duplicate(
         &self,
         group_epoch: u64,
         message_type: TntWireFormat,
@@ -442,7 +431,7 @@ impl ConversationMut {
     ) -> Result<bool> {
         let database = self.database()?;
         let counter_pk = MessageRxCounterPkRef::new(self.id.as_ref().into(), message_sender.u32(), group_epoch);
-        let existing_counter = message_type.current_rx_counter(database.as_ref(), counter_pk).await?;
+        let existing_counter = message_type.current_rx_counter(database.as_ref(), counter_pk)?;
 
         if u32::from(message_counter) > existing_counter {
             Ok(false)
@@ -470,16 +459,15 @@ impl ConversationMut {
     }
 
     /// The final step after decrypting a tnt message: extract the sender client id and format as [DecryptedBytes].
-    async fn extract_sender_id(&self, sender: &Member, plaintext: Vec<u8>) -> Result<DecryptedBytes> {
-        let mls_provider = self.mls_provider().await?;
+    fn extract_sender_id(&self, sender: &Member, plaintext: Vec<u8>) -> Result<DecryptedBytes> {
+        let mls_provider = self.mls_provider()?;
         let sender_credential_with_key = CredentialWithKey {
             credential: sender.credential.clone(),
             signature_key: sender.signature_key.clone().into(),
         };
-        let pki_env = mls_provider.authentication_service().pki_env().await;
+        let pki_env = mls_provider.authentication_service().pki_env();
         let identity = sender_credential_with_key
-            .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
-            .await
+            .extract_identity(self.cipher_suite().signature_algorithm(), pki_env.as_deref())
             .map_err(RecursiveError::mls_credential("extracting identity"))?;
         let sender_client_id = credential_client_id(&sender.credential)
             .map_err(RecursiveError::mls_credential("reading a member's identity"))?
@@ -520,24 +508,17 @@ mod tests {
 
         // Alice commits twice without Bob hearing of it, so she is two epochs ahead of him.
         let conversation = conversation.update().await.finish().update().await.finish();
-        let message_epoch = conversation.guard().await.epoch().await;
-        let group_epoch = conversation.guard_of(&bob).await.epoch().await;
+        let message_epoch = conversation.guard().epoch();
+        let group_epoch = conversation.guard_of(&bob).epoch();
         assert!(
             message_epoch > group_epoch + MAX_FUTURE_EPOCHS,
             "the test is only meaningful if the message is beyond the epochs we buffer"
         );
 
-        let encrypted = conversation
-            .guard()
-            .await
-            .encrypt_transient(b"too soon".to_vec())
-            .await
-            .unwrap();
+        let encrypted = conversation.guard().encrypt_transient(b"too soon".to_vec()).unwrap();
         let reason = conversation
             .guard_of(&bob)
-            .await
             .decrypt_message(&encrypted)
-            .await
             .unwrap()
             .into_single_rejected();
         let RejectionReason::UnbufferedFarFutureMessage {
@@ -556,7 +537,7 @@ mod tests {
             "the rejection must report the group's epoch"
         );
         assert_eq!(
-            bob.transaction.count_entities().await.pending_messages,
+            bob.transaction.count_entities().pending_messages,
             0,
             "a rejected message must not be buffered"
         );
@@ -570,35 +551,27 @@ mod tests {
             let conversation = case.create_conversation([&alice, &bob]).await;
 
             // Encrypt a transient message, bumping the tx counter to 1.
-            let first = conversation
-                .guard()
-                .await
-                .encrypt_transient(b"first".to_vec())
-                .await
-                .unwrap();
-            conversation.guard_of(&bob).await.decrypt_message(&first).await.unwrap();
-            (conversation.id().to_owned(), conversation.guard().await.epoch().await)
+            let first = conversation.guard().encrypt_transient(b"first".to_vec()).unwrap();
+            conversation.guard_of(&bob).decrypt_message(&first).unwrap();
+            (conversation.id().to_owned(), conversation.guard().epoch())
         };
         alice.commit_transaction().await;
 
         // load the session and mutate its group by sending a normal message
-        let session = alice.session().await;
-        session.conversation_cache.lock().await.clear();
-        let loaded = Conversation::load(&session, conversation_id.as_ref())
-            .await
-            .unwrap()
-            .unwrap();
+        let session = alice.session();
+        session.conversation_cache.lock().clear();
+        let loaded = Conversation::load(&session, conversation_id.as_ref()).unwrap().unwrap();
 
         let second = {
-            let loaded = session.conversation_cache.lock().await.insert(loaded);
-            let mut loaded = ConversationMut::new(loaded, alice.transaction.clone());
-            loaded.encrypt_message(b"ordinary MLS message").await.unwrap();
-            assert_eq!(loaded.epoch().await, epoch);
+            let loaded = session.conversation_cache.lock().insert(loaded);
+            let mut loaded =
+                ConversationMut::new(loaded, alice.transaction.clone(), alice.transaction.inner().unwrap());
+            loaded.encrypt_message(b"ordinary MLS message").unwrap();
+            assert_eq!(loaded.epoch(), epoch);
 
             let counter = alice
                 .database()
                 .get_borrowed::<PersistedMlsGroup>(conversation_id.keystore())
-                .await
                 .unwrap()
                 .unwrap()
                 .tnt_tx_counter;
@@ -607,14 +580,13 @@ mod tests {
                 "persisting unrelated group state must preserve the stored TNT counter"
             );
 
-            loaded.encrypt_transient(b"second".to_vec()).await.unwrap()
+            loaded.encrypt_transient(b"second".to_vec()).unwrap()
         };
         alice.commit_transaction().await;
 
         let counter = alice
             .database()
             .get_borrowed::<PersistedMlsGroup>(conversation_id.keystore())
-            .await
             .unwrap()
             .unwrap()
             .tnt_tx_counter;
@@ -626,10 +598,8 @@ mod tests {
         let second = bob
             .transaction
             .conversation(&conversation_id)
-            .await
             .unwrap()
             .decrypt_message(second)
-            .await
             .unwrap();
         assert_eq!(
             second.into_single_decrypted().into_transient().unwrap().plaintext,
@@ -642,21 +612,11 @@ mod tests {
         let [mut alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
         let id = conversation.id().clone();
-        let epoch = conversation.guard().await.epoch().await;
+        let epoch = conversation.guard().epoch();
 
         for message in [b"first", b"other"] {
-            let encrypted = conversation
-                .guard()
-                .await
-                .encrypt_transient(message.to_vec())
-                .await
-                .unwrap();
-            conversation
-                .guard_of(&bob)
-                .await
-                .decrypt_message(encrypted)
-                .await
-                .unwrap();
+            let encrypted = conversation.guard().encrypt_transient(message.to_vec()).unwrap();
+            conversation.guard_of(&bob).decrypt_message(encrypted).unwrap();
         }
         drop(conversation);
         alice.commit_transaction().await;
@@ -664,11 +624,10 @@ mod tests {
 
         let conversation = TestConversation::new_from_existing(&case, id.clone(), vec![&alice, &bob]).await;
         let conversation = conversation.update_notify().await;
-        assert_eq!(conversation.guard().await.epoch().await, epoch + 1);
+        assert_eq!(conversation.guard().epoch(), epoch + 1);
         let counter = alice
             .database()
             .get_borrowed::<PersistedMlsGroup>(id.keystore())
-            .await
             .unwrap()
             .unwrap()
             .tnt_tx_counter;
@@ -677,18 +636,8 @@ mod tests {
             "advancing the epoch must reset the counter, even before it is loaded"
         );
 
-        let encrypted = conversation
-            .guard()
-            .await
-            .encrypt_transient(b"new epoch".to_vec())
-            .await
-            .unwrap();
-        let decrypted = conversation
-            .guard_of(&bob)
-            .await
-            .decrypt_message(encrypted)
-            .await
-            .unwrap();
+        let encrypted = conversation.guard().encrypt_transient(b"new epoch".to_vec()).unwrap();
+        let decrypted = conversation.guard_of(&bob).decrypt_message(encrypted).unwrap();
         assert_eq!(
             decrypted.into_single_decrypted().into_transient().unwrap().plaintext,
             b"new epoch"
@@ -696,7 +645,6 @@ mod tests {
         let counter = alice
             .database()
             .get_borrowed::<PersistedMlsGroup>(id.keystore())
-            .await
             .unwrap()
             .unwrap()
             .tnt_tx_counter;

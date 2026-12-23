@@ -30,7 +30,7 @@ mod proteus {
         let database = Database::open(path, key).await.unwrap();
         let core_crypto = CoreCrypto::new(database);
         let transaction = core_crypto.new_transaction().await.unwrap();
-        transaction.proteus_init().await.unwrap();
+        transaction.proteus_init().unwrap();
         transaction.finish().await.unwrap();
         core_crypto
     }
@@ -38,13 +38,13 @@ mod proteus {
     /// Decrypt in a transaction of its own, which is committed on success and aborted on failure.
     async fn decrypt(core_crypto: &Arc<CoreCrypto>, ciphertext: &[u8]) -> crate::transaction_context::Result<Vec<u8>> {
         let transaction = core_crypto.new_transaction().await.unwrap();
-        match transaction.proteus_decrypt(SESSION_ID, ciphertext).await {
+        match transaction.proteus_decrypt(SESSION_ID, ciphertext) {
             Ok(plaintext) => {
                 transaction.finish().await.unwrap();
                 Ok(plaintext)
             }
             Err(err) => {
-                transaction.abort().await.unwrap();
+                transaction.abort().unwrap();
                 Err(err)
             }
         }
@@ -53,7 +53,7 @@ mod proteus {
     /// Encrypt in a transaction of its own, and commit it.
     async fn encrypt(core_crypto: &Arc<CoreCrypto>, plaintext: &[u8]) -> Vec<u8> {
         let transaction = core_crypto.new_transaction().await.unwrap();
-        let ciphertext = transaction.proteus_encrypt(SESSION_ID, plaintext).await.unwrap();
+        let ciphertext = transaction.proteus_encrypt(SESSION_ID, plaintext).unwrap();
         transaction.finish().await.unwrap();
         ciphertext
     }
@@ -77,17 +77,14 @@ mod proteus {
         let mut bob = CryptoboxLike::init();
 
         let transaction = alice.new_transaction().await.unwrap();
-        let prekey_bundle = transaction.proteus_new_prekey(1).await.unwrap();
+        let prekey_bundle = transaction.proteus_new_prekey(1).unwrap();
         transaction.finish().await.unwrap();
 
         bob.init_session_from_prekey_bundle(SESSION_ID, &prekey_bundle);
         let hello = bob.encrypt(SESSION_ID, b"hello alice");
 
         let transaction = alice.new_transaction().await.unwrap();
-        let plaintext = transaction
-            .proteus_session_from_message(SESSION_ID, &hello)
-            .await
-            .unwrap();
+        let plaintext = transaction.proteus_session_from_message(SESSION_ID, &hello).unwrap();
         transaction.finish().await.unwrap();
         assert_eq!(plaintext, b"hello alice");
 
@@ -139,16 +136,13 @@ mod proteus {
         // Bob resets the session; the extension receives the new session's first message and replies,
         // so that Bob's subsequent messages are ordinary messages on the new session.
         let transaction = extension.new_transaction().await.unwrap();
-        let prekey_bundle = transaction.proteus_new_prekey(2).await.unwrap();
+        let prekey_bundle = transaction.proteus_new_prekey(2).unwrap();
         transaction.finish().await.unwrap();
         bob.init_session_from_prekey_bundle(SESSION_ID, &prekey_bundle);
 
         let from_bob = bob.encrypt(SESSION_ID, b"new session");
         let transaction = extension.new_transaction().await.unwrap();
-        let plaintext = transaction
-            .proteus_session_from_message(SESSION_ID, &from_bob)
-            .await
-            .unwrap();
+        let plaintext = transaction.proteus_session_from_message(SESSION_ID, &from_bob).unwrap();
         transaction.finish().await.unwrap();
         assert_eq!(plaintext, b"new session");
 
@@ -240,9 +234,9 @@ mod proteus {
         let from_bob = bob.encrypt(SESSION_ID, b"hello again");
 
         let transaction = app.new_transaction().await.unwrap();
-        let plaintext = transaction.proteus_decrypt(SESSION_ID, &from_bob).await.unwrap();
+        let plaintext = transaction.proteus_decrypt(SESSION_ID, &from_bob).unwrap();
         assert_eq!(plaintext, b"hello again");
-        transaction.abort().await.unwrap();
+        transaction.abort().unwrap();
 
         let plaintext = decrypt(&app, &from_bob)
             .await
@@ -260,7 +254,7 @@ mod mls {
 
     async fn epoch(core_crypto: &Arc<CoreCrypto>, id: &ConversationId) -> u64 {
         let transaction = core_crypto.new_transaction().await.unwrap();
-        let epoch = transaction.conversation(id).await.unwrap().epoch().await;
+        let epoch = transaction.conversation(id).unwrap().epoch();
         transaction.finish().await.unwrap();
         epoch
     }
@@ -271,10 +265,8 @@ mod mls {
         let transaction = core_crypto.new_transaction().await.unwrap();
         let result = transaction
             .conversation(id)
-            .await
             .unwrap()
             .decrypt_message(message)
-            .await
             .map(DecryptedMessagesExt::into_single_decrypted);
         match result {
             Ok(DecryptedMessage::ApplicationMessage(decrypted)) => {
@@ -282,11 +274,11 @@ mod mls {
                 Ok(decrypted.plaintext)
             }
             Ok(other) => {
-                transaction.abort().await.unwrap();
+                transaction.abort().unwrap();
                 Err(format!("expected an application message, got {other:?}"))
             }
             Err(err) => {
-                transaction.abort().await.unwrap();
+                transaction.abort().unwrap();
                 Err(format!("{err:?}"))
             }
         }
@@ -296,21 +288,18 @@ mod mls {
     async fn bob_commits(bob: &SessionContext, id: &ConversationId) -> Vec<u8> {
         bob.transaction
             .conversation(id)
-            .await
             .unwrap()
             .update_key_material()
             .await
             .unwrap();
-        bob.mls_transport().await.latest_commit().await.to_bytes().unwrap()
+        bob.mls_transport().latest_commit().await.to_bytes().unwrap()
     }
 
-    async fn bob_encrypts(bob: &SessionContext, id: &ConversationId, plaintext: &[u8]) -> Vec<u8> {
+    fn bob_encrypts(bob: &SessionContext, id: &ConversationId, plaintext: &[u8]) -> Vec<u8> {
         bob.transaction
             .conversation(id)
-            .await
             .unwrap()
             .encrypt_message(plaintext)
-            .await
             .unwrap()
     }
 
@@ -342,16 +331,10 @@ mod mls {
 
         let commit = bob_commits(&bob, &id).await;
         let transaction = extension.new_transaction().await.unwrap();
-        transaction
-            .conversation(&id)
-            .await
-            .unwrap()
-            .decrypt_message(&commit)
-            .await
-            .unwrap();
+        transaction.conversation(&id).unwrap().decrypt_message(&commit).unwrap();
         transaction.finish().await.unwrap();
 
-        let message = bob_encrypts(&bob, &id, b"in the new epoch").await;
+        let message = bob_encrypts(&bob, &id, b"in the new epoch");
         let plaintext = decrypt(&app, &id, &message)
             .await
             .expect("the app must decrypt in the epoch the extension moved the conversation to");
@@ -370,13 +353,7 @@ mod mls {
 
         let commit = bob_commits(&bob, &id).await;
         let transaction = extension.new_transaction().await.unwrap();
-        transaction
-            .conversation(&id)
-            .await
-            .unwrap()
-            .decrypt_message(&commit)
-            .await
-            .unwrap();
+        transaction.conversation(&id).unwrap().decrypt_message(&commit).unwrap();
         transaction.finish().await.unwrap();
         let new_epoch = epoch(&extension, &id).await;
 
@@ -386,10 +363,8 @@ mod mls {
         // what matters here is what the app persists.
         let _ = transaction
             .conversation(&id)
-            .await
             .unwrap()
             .encrypt_message(b"from the app")
-            .await
             .unwrap();
         transaction.finish().await.unwrap();
 
@@ -401,7 +376,7 @@ mod mls {
             "the persisted conversation must not go back to an earlier epoch"
         );
 
-        let message = bob_encrypts(&bob, &id, b"in the new epoch").await;
+        let message = bob_encrypts(&bob, &id, b"in the new epoch");
         let plaintext = decrypt(&restarted, &id, &message)
             .await
             .expect("a fresh instance must decrypt in the new epoch");

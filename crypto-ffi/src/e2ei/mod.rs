@@ -2,7 +2,7 @@ pub(crate) mod x509_credential_acquisition_from_credential_ref;
 
 use std::sync::Arc;
 
-use async_lock::Mutex;
+use parking_lot::Mutex;
 use wire_e2e_identity::{CiphersuiteExt as _, JwsAlgorithm, acquisition::states};
 use x509_cert::der::Encode as _;
 
@@ -159,7 +159,7 @@ impl X509CredentialAcquisition {
     /// Complete the DPoP and OIDC challenges and return the acquired X509 credential.
     pub async fn finalize(&self) -> CoreCryptoResult<Credential> {
         let state = {
-            let mut state = self.state.lock().await;
+            let mut state = self.state.lock();
             std::mem::replace(&mut *state, AcquisitionState::InProgress)
         };
 
@@ -184,7 +184,7 @@ impl X509CredentialAcquisition {
             }
         };
 
-        *self.state.lock().await = AcquisitionState::Finalized;
+        *self.state.lock() = AcquisitionState::Finalized;
         let (signing_key_pem, certificate_chain) = result?;
         let signing_key = jws_algorithm(self.cipher_suite)?
             .keypair_to_bytes(&signing_key_pem)
@@ -243,7 +243,7 @@ mod tests {
     #[macro_rules_attribute::apply(smol_macros::test)]
     async fn failed_dpop_challenge_finalizes_the_acquisition() {
         let database = Arc::new(Database::in_memory().unwrap());
-        let pki_environment = Arc::new(PkiEnvironment::new(Arc::new(FailingHooks), database).await.unwrap());
+        let pki_environment = Arc::new(PkiEnvironment::new(Arc::new(FailingHooks), database).unwrap());
         let client_id = Arc::new(ClientId::new(
             Arc::new(Uuid::new("b01ec765-db9d-4502-9859-a9fa8c437c6f").unwrap()),
             Arc::new(DeviceId::new(1)),

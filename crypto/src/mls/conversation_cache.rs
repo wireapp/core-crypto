@@ -46,7 +46,7 @@ impl ConversationCache {
     /// `Ok(None)` means the conversation is neither cached nor persisted.
     /// Groups which are inactive (i.e. those from which this client has been removed)
     /// are treated as if they are missing and are not cached.
-    pub(crate) async fn get_or_fetch(
+    pub(crate) fn get_or_fetch(
         &mut self,
         id: &ConversationIdRef,
         transaction: &Transaction,
@@ -57,17 +57,15 @@ impl ConversationCache {
         }
 
         let Some(conversation) = Conversation::load_including_pending(session, id)
-            .await
             .map_err(RecursiveError::context("fetching persisted mls group from keystore"))?
         else {
             return Ok(None);
         };
 
         // A group suspended by a reinit is inactive too, but it's still needed to create or join its successor.
-        if !conversation.group().await.is_active()
+        if !conversation.group().is_active()
             && transaction
                 .get_borrowed::<StoredReinitProposal>(id.keystore())
-                .await
                 .map_err(KeystoreError::wrap(
                     "finding the reinit proposal of an inactive conversation",
                 ))?
@@ -90,7 +88,7 @@ impl ConversationCache {
     ///
     /// If `filter_pending` is set, only returns `true` if a conversation exists whose pending status
     /// matches the filter.
-    pub(crate) async fn exists(
+    pub(crate) fn exists(
         &self,
         id: &ConversationIdRef,
         database: &ImmutableDatabase,
@@ -98,7 +96,7 @@ impl ConversationCache {
     ) -> Result<bool> {
         if let Some(conversation) = self.entries.peek(id) {
             if let Some(filter) = filter_pending {
-                return Ok(conversation.group().await.pending_status == filter);
+                return Ok(conversation.group().pending_status == filter);
             } else {
                 return Ok(true);
             }
@@ -106,7 +104,6 @@ impl ConversationCache {
 
         let Some(entry_is_pending) = database
             .get_borrowed::<PersistedMlsGroup>(id.keystore())
-            .await
             .map(|maybe_entry| maybe_entry.map(|entry| PendingStatus::from_is_pending(entry.is_pending)))
             .map_err(KeystoreError::wrap("checking for existence of mls group"))?
         else {
@@ -133,14 +130,13 @@ impl ConversationCache {
     ///
     /// Cached ones are reloaded in place, ones no longer in the database are dropped, and uncached ones
     /// are skipped.
-    pub(crate) async fn restore<'a>(&mut self, ids: impl IntoIterator<Item = &'a ConversationIdRef>) -> Result<()> {
+    pub(crate) fn restore<'a>(&mut self, ids: impl IntoIterator<Item = &'a ConversationIdRef>) -> Result<()> {
         for id in ids {
             let Some(conversation) = self.entries.peek(id) else {
                 continue;
             };
             let persisted = conversation
                 .reload()
-                .await
                 .map_err(RecursiveError::context("reloading conversation from the database"))?;
             if !persisted {
                 self.entries.remove(id);

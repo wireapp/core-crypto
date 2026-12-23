@@ -1,9 +1,11 @@
 //! Methods which terminate the lifecycle of a [`Transaction`]
 
+use std::sync::atomic::Ordering;
+
 use rusqlite::Connection;
 
-use super::{GUARD_EXPECTATION, Transaction};
-use crate::{CryptoKeystoreError, CryptoKeystoreResult, UniqueArc};
+use super::Transaction;
+use crate::{CryptoKeystoreError, CryptoKeystoreResult};
 
 impl Transaction {
     /// Execute rollback. Abstracted here because there are two paths to this destination.
@@ -20,73 +22,74 @@ impl Transaction {
     }
 }
 
-impl UniqueArc<Transaction> {
-    /// Consume this arc-wrapper and drop the internal transaction, first performing an operation
-    /// on the connection.
-    async fn consume(
-        self,
+impl Transaction {
+    /// End this transaction by performing an operation on the connection. If that fails, roll back.
+    ///
+    /// Either way the next transaction can start, even if somebody still has a handle on this one.
+    fn end(
+        &self,
+        conn: &Connection,
         operation: impl FnOnce(&Connection) -> CryptoKeystoreResult<()>,
     ) -> CryptoKeystoreResult<()> {
-        // We're doing a little dance here, which is tricky but legal: this statement
-        // _consumes_ the `UniqueArc` which is `self`, but
-        // _borrows_ the `Transaction` contained in there. That struct impls `Drop`,
-        // which means it can't be consumably destructured like this, but because we know
-        // we have the only arc reference, we know it's going to run its destructor as soon
-        // as this function ends.
-        let Transaction {
-            ref database,
-            ref mut conn,
-            ..
-        } = UniqueArc::into_inner(self).await;
-
-        // clear the weak reference to this transaction
-        *database.transaction.lock().await = None;
-
-        // locking here is guaranteed not to block because we consumed the unique arc; there are no other
-        // live references to the data
-        let mut guard = conn.lock();
-
-        // we need to ensure we only actually clear the connection (preventing rollback)
-        // after we know the operation succeeded. Otherwise if something in this block errors,
-        // the transaction doesn't get rolled back and no new transaction can ever be created
-        {
-            let conn = guard.as_ref().expect(GUARD_EXPECTATION);
-            operation(conn)?;
+        let mut lock_guard = self.lock_guard.lock();
+        if lock_guard.is_none() {
+            return Err(CryptoKeystoreError::TransactionEnded);
         }
-        let _ = guard.take();
 
-        Ok(())
+        let result = operation(conn);
+        if result.is_err() {
+            // the first error is the interesting one
+            let _ = Self::execute_rollback(conn);
+        }
+
+        // Clear these before anybody else can lock the connection. This has to happen in this order: once the
+        // lock guard is gone, the next transaction may start.
+        *self.database.transaction.lock() = None;
+        *lock_guard = None;
+
+        result
     }
 
     /// Persists all the operations in the database.
-    pub async fn commit(self) -> Result<(), CryptoKeystoreError> {
-        self.consume(|conn| {
+    ///
+    /// Waits for operations which borrowed this transaction, so they must not wait for the commit in turn.
+    pub async fn commit(&self) -> CryptoKeystoreResult<()> {
+        loop {
+            // start listening before checking, so we can't miss the last use ending in between
+            let use_ended = self.use_ended.listen();
+            if let Some(result) = self.try_commit() {
+                return result;
+            }
+            use_ended.await;
+        }
+    }
+
+    /// `None` if an operation which borrowed this transaction is still running.
+    fn try_commit(&self) -> Option<CryptoKeystoreResult<()>> {
+        // a new use needs this lock, too, so there can't be one until we're done
+        let conn = self.database.conn.lock();
+        if self.uses.load(Ordering::Relaxed) > 0 {
+            return None;
+        }
+        Some(self.end(&conn, |conn| {
             let mut stmt = conn.prepare_cached("COMMIT TRANSACTION")?;
             stmt.execute([])?;
             Ok(())
-        })
-        .await
+        }))
     }
 
     /// Roll back this transaction in the database.
     ///
-    /// There are two differences between manual rollback and implicit:
-    ///
-    /// - manual rollback clears the database's weak transaction ref
-    /// - manual rollback permits propagation of db-level errors
-    pub async fn rollback(self) -> CryptoKeystoreResult<()> {
-        self.consume(Transaction::execute_rollback).await
+    /// Unlike dropping the transaction, this works while there are other handles on it, and reports errors.
+    pub fn rollback(&self) -> CryptoKeystoreResult<()> {
+        self.end(&self.database.conn.lock(), Self::execute_rollback)
     }
 }
 
 impl Drop for Transaction {
     fn drop(&mut self) {
-        // a dropped wrapper has rollback behavior, but we can't clear the weak arc
-        // in the database. that's fine, that's why it was weak in the first place.
-
-        // locking here is guaranteed not to wait because this is `Drop`; the strong count is 0
-        if let Some(conn) = self.conn.lock().take() {
-            let _ = Self::execute_rollback(&conn);
-        }
+        // This might wait for another thread to finish reading, but not for longer than that.
+        // It does nothing if the transaction has already ended.
+        let _ = self.rollback();
     }
 }

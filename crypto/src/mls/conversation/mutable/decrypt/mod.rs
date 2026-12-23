@@ -65,7 +65,7 @@ impl ConversationMut {
     /// Errors occurred when decrypting buffered messages unblocked by the initial message are propagated in
     /// case they are infrastructure errors. If they are not, then they are logged but not propagated, and the
     /// related message is dropped.
-    pub(crate) async fn decrypt_message(&mut self, bytes: impl Into<Cow<'_, [u8]>>) -> Result<Vec<DecryptionOutcome>> {
+    pub(crate) fn decrypt_message<'a>(&mut self, bytes: impl Into<Cow<'a, [u8]>>) -> Result<Vec<DecryptionOutcome>> {
         let id = self.id.clone();
         let log_and_skip_unparseable_buffered_messages = move |maybe_message: Result<
             (InboxMessage, IncomingMessage),
@@ -101,25 +101,23 @@ impl ConversationMut {
             let content_type = message.parsed.content_type();
             let epoch = message.parsed.epoch();
             let arrival_sequence = message.arrival_sequence;
-            let was_pending = self.group().await.pending_status.is_pending();
+            let was_pending = self.group().pending_status.is_pending();
 
-            let outcome_result = tx_context_inner
-                .with_savepoint_with_outcome_check(
-                    "decrypt_message",
-                    async || {
-                        if let Some(outcome) = self.try_resolve_pending(&message).await? {
-                            return Ok(outcome);
-                        }
-                        match message.parsed {
-                            ParsedMessage::Mls(protocol_message) => self.decrypt_mls_message(protocol_message).await,
-                            ParsedMessage::Tnt(tnt_message) => self.decrypt_tnt_message(tnt_message).await,
-                        }
-                    },
-                    // deferred and rejected messages, and errors, all roll back the savepoint
-                    // (deferred messages get sent to the inbox later on; this just clears potential side effects)
-                    |maybe_outcome| matches!(maybe_outcome, Ok(DecryptionOutcome::Decrypted(_))),
-                )
-                .await;
+            let outcome_result = tx_context_inner.with_savepoint_with_outcome_check(
+                "decrypt_message",
+                || {
+                    if let Some(outcome) = self.try_resolve_pending(&message)? {
+                        return Ok(outcome);
+                    }
+                    match message.parsed {
+                        ParsedMessage::Mls(protocol_message) => self.decrypt_mls_message(protocol_message),
+                        ParsedMessage::Tnt(tnt_message) => self.decrypt_tnt_message(tnt_message),
+                    }
+                },
+                // deferred and rejected messages, and errors, all roll back the savepoint
+                // (deferred messages get sent to the inbox later on; this just clears potential side effects)
+                |maybe_outcome| matches!(maybe_outcome, Ok(DecryptionOutcome::Decrypted(_))),
+            );
 
             let outcome = match outcome_result {
                 Ok(outcome) => outcome,
@@ -137,7 +135,7 @@ impl ConversationMut {
                 }
             };
 
-            if was_pending && !self.group().await.pending_status.is_pending() {
+            if was_pending && !self.group().pending_status.is_pending() {
                 // we must have merged the pending group, so let's enqueue whatever in the inbox was waiting for that
                 // before we even begin with the effect
                 queue.extend(
@@ -148,7 +146,7 @@ impl ConversationMut {
 
             let effect = match &outcome {
                 DecryptionOutcome::Decrypted(DecryptedMessage::Commit(commit)) => Effect::EpochAdvanced {
-                    new_epoch: self.epoch().await,
+                    new_epoch: self.epoch(),
                     is_active: commit.is_active,
                 },
                 DecryptionOutcome::Decrypted(DecryptedMessage::Proposal(_)) => Effect::ProposalStored,
@@ -174,14 +172,14 @@ impl ConversationMut {
                     // if we stored a proposal, then it's time to unearth any commits and see if any of them can apply
                     // now
                     queue.extend(
-                        self.inbox_take(WaitingFor::Proposal, self.epoch().await.into())?
+                        self.inbox_take(WaitingFor::Proposal, self.epoch().into())?
                             .filter_map(&log_and_skip_unparseable_buffered_messages),
                     );
                 }
                 Effect::EpochAdvanced { new_epoch, is_active } => {
                     // if we're no longer in the group, cleanup is simpler
                     if !is_active {
-                        self.wipe().await?;
+                        self.wipe()?;
                         break;
                     }
 
@@ -209,8 +207,8 @@ impl ConversationMut {
     /// join commit starts, and its confirmation tag is that commit's.
     ///
     /// In every other case, returns `Ok(None)`.
-    async fn try_resolve_pending(&mut self, message: &IncomingMessage) -> Result<Option<DecryptionOutcome>> {
-        let group = self.group().await;
+    fn try_resolve_pending(&mut self, message: &IncomingMessage) -> Result<Option<DecryptionOutcome>> {
+        let group = self.group();
 
         if !group.pending_status.is_pending() {
             return Ok(None);
@@ -222,20 +220,20 @@ impl ConversationMut {
                 .is_some_and(|message_tag| message_tag == group.mls_group().confirmation_tag())
         {
             drop(group);
-            return self.merge_commit().await.map(Into::into).map(Some);
+            return self.merge_commit().map(Into::into).map(Some);
         }
         Ok(Some(DeferralReason::PendingJoin.into()))
     }
 
     /// Decrypt a single MLS message, reporting but not taking action on its outcome.
-    async fn decrypt_mls_message(&mut self, message: ProtocolMessage) -> Result<DecryptionOutcome> {
-        let message = match process_message(self, message).await? {
+    fn decrypt_mls_message(&mut self, message: ProtocolMessage) -> Result<DecryptionOutcome> {
+        let message = match process_message(self, message)? {
             // processing succeeded
             ProcessedMessage::Content(message) => message,
 
             // Handles the case where we receive our own commits.
             ProcessedMessage::OwnCommit => {
-                return self.merge_commit().await.map(Into::into);
+                return self.merge_commit().map(Into::into);
             }
             ProcessedMessage::Deferred(reason) => return Ok(reason.into()),
             ProcessedMessage::Rejected(reason) => return Ok(reason.into()),
@@ -247,10 +245,9 @@ impl ConversationMut {
         };
         let epoch = message.epoch();
 
-        let pki_env = self.mls_provider().await?.authentication_service().pki_env().await;
+        let pki_env = self.mls_provider()?.authentication_service().pki_env();
         let identity = credential_with_key
-            .extract_identity(self.cipher_suite().await.signature_algorithm(), pki_env.as_deref())
-            .await
+            .extract_identity(self.cipher_suite().signature_algorithm(), pki_env.as_deref())
             .map_err(RecursiveError::context("extracting identity"))?;
 
         // We only need this in the ProcessedMessageContent::ApplicationMessage match arm below, however, at that point
@@ -270,10 +267,10 @@ impl ConversationMut {
             }
             ProcessedMessageContent::ProposalMessage(proposal)
             | ProcessedMessageContent::ExternalJoinProposalMessage(proposal) => {
-                return handle::proposal(self, *proposal, identity).await;
+                return handle::proposal(self, *proposal, identity);
             }
             ProcessedMessageContent::StagedCommitMessage(staged_commit) => {
-                return handle::staged_commit(self, *staged_commit, identity).await;
+                return handle::staged_commit(self, *staged_commit, identity);
             }
             ProcessedMessageContent::OwnPendingCommit | ProcessedMessageContent::OwnPrivateMessage => {
                 unreachable!("these states were previously handled by `process_message`");
@@ -294,12 +291,12 @@ impl ConversationMut {
     ///
     /// A credential we can't read, or one the authentication service doesn't accept, rejects the message. Anything else
     /// that goes wrong is an error.
-    async fn validate_incoming_credentials(
+    fn validate_incoming_credentials(
         &self,
         credentials: &[impl Borrow<MlsCredential> + Sync],
     ) -> Result<Option<RejectionReason>> {
-        let mls_provider = self.mls_provider().await?;
-        match validate_credentials(mls_provider.authentication_service(), credentials).await {
+        let mls_provider = self.mls_provider()?;
+        match validate_credentials(mls_provider.authentication_service(), credentials) {
             Ok(()) => Ok(None),
             Err(
                 err @ (credential::Error::DecodeX509(_)
@@ -313,17 +310,16 @@ impl ConversationMut {
     }
 
     /// Check a commit before merging it, returning why it's rejected if it is.
-    async fn validate_commit(&self, commit: &StagedCommit) -> Result<Option<RejectionReason>> {
-        if let Some(rejection) = self
-            .validate_incoming_credentials(&commit.credentials_to_verify().collect::<Vec<_>>())
-            .await?
+    fn validate_commit(&self, commit: &StagedCommit) -> Result<Option<RejectionReason>> {
+        if let Some(rejection) =
+            self.validate_incoming_credentials(&commit.credentials_to_verify().collect::<Vec<_>>())?
         {
             return Ok(Some(rejection));
         }
 
-        let mls_provider = self.mls_provider().await?;
+        let mls_provider = self.mls_provider()?;
 
-        if mls_provider.is_pki_env_setup().await {
+        if mls_provider.is_pki_env_setup() {
             let credentials: Vec<_> = commit
                 .add_proposals()
                 .filter_map(|add_proposal| {
@@ -336,8 +332,7 @@ impl ConversationMut {
                 credentials.iter(),
                 crate::CredentialType::X509,
                 mls_provider.authentication_service(),
-            )
-            .await;
+            );
             if state != E2eiConversationState::Verified {
                 // FIXME: Uncomment when PKI env can be seeded - the computation is still done to assess performance and
                 // impact of the validations. Tracking issue: WPB-9665
@@ -367,11 +362,9 @@ mod tests {
 
                 let (_, decrypted) = conversation
                     .acting_as(&bob)
-                    .await
                     .update()
                     .await
-                    .notify_member_fallible(&alice)
-                    .await;
+                    .notify_member_fallible(&alice);
                 let decrypted = decrypted.unwrap().into_single_decrypted();
                 assert!(decrypted.as_commit().is_some_and(|commit| commit.is_active))
             })
@@ -386,11 +379,9 @@ mod tests {
 
                 let (_, decrypted) = conversation
                     .acting_as(&bob)
-                    .await
                     .remove(&alice)
                     .await
-                    .notify_member_fallible(&alice)
-                    .await;
+                    .notify_member_fallible(&alice);
                 let decrypted = decrypted.unwrap().into_single_decrypted();
                 assert!(decrypted.as_commit().is_some_and(|commit| !commit.is_active))
             })
@@ -408,26 +399,20 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob]).await;
 
                 let bob_observer = TestEpochObserver::new();
-                bob.session()
-                    .await
-                    .register_epoch_observer(bob_observer.clone())
-                    .await
-                    .unwrap();
+                bob.session().register_epoch_observer(bob_observer.clone()).unwrap();
 
-                let epoch_before = conversation.guard().await.epoch().await;
+                let epoch_before = conversation.guard().epoch();
 
-                let (commit, decrypted) = conversation.update().await.notify_member_fallible(&bob).await;
+                let (commit, decrypted) = conversation.update().await.notify_member_fallible(&bob);
                 let decrypted = decrypted.unwrap().into_single_decrypted();
 
-                let epoch_after = commit.finish().guard_of(&bob).await.epoch().await;
+                let epoch_after = commit.finish().guard_of(&bob).epoch();
                 assert_eq!(epoch_after, epoch_before + 1);
                 assert!(decrypted.as_commit().is_some());
 
-                alice
-                    .verify_sender_identity(&case, &alice.initial_credential, &decrypted)
-                    .await;
+                alice.verify_sender_identity(&case, &alice.initial_credential, &decrypted);
                 bob.transaction.finish().await.unwrap();
-                assert!(bob_observer.has_changed().await);
+                assert!(bob_observer.has_changed());
             })
             .await
         }
@@ -438,7 +423,7 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
 
-                let (_commit, decrypted) = conversation.update().await.notify_member_fallible(&bob).await;
+                let (_commit, decrypted) = conversation.update().await.notify_member_fallible(&bob);
 
                 assert!(decrypted.unwrap().into_single_decrypted().as_commit().is_some());
             })
@@ -455,11 +440,7 @@ mod tests {
             Box::pin(async move {
                 let conversation = case.create_conversation([&alice, &bob]).await;
 
-                let (_commit, decrypted) = conversation
-                    .remove_proposal(&bob)
-                    .await
-                    .notify_member_fallible(&bob)
-                    .await;
+                let (_commit, decrypted) = conversation.remove_proposal(&bob).notify_member_fallible(&bob);
 
                 assert!(decrypted.unwrap().into_single_decrypted().as_proposal().is_some());
             })
@@ -477,51 +458,35 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob]).await;
 
                 let alice_observer = TestEpochObserver::new();
-                alice
-                    .session()
-                    .await
-                    .register_epoch_observer(alice_observer.clone())
-                    .await
-                    .unwrap();
+                alice.session().register_epoch_observer(alice_observer.clone()).unwrap();
                 let bob_observer = TestEpochObserver::new();
-                bob.session()
-                    .await
-                    .register_epoch_observer(bob_observer.clone())
-                    .await
-                    .unwrap();
+                bob.session().register_epoch_observer(bob_observer.clone()).unwrap();
 
                 let msg = b"Hello bob";
-                let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+                let encrypted = conversation.guard().encrypt_message(msg).unwrap();
                 assert_ne!(&msg[..], &encrypted[..]);
                 let decrypted = conversation
                     .guard_of(&bob)
-                    .await
                     .decrypt_message(encrypted)
-                    .await
                     .unwrap()
                     .into_single_decrypted();
                 let dec_msg = &decrypted.as_application_message().unwrap().plaintext;
                 assert_eq!(dec_msg, msg);
-                assert!(!bob_observer.has_changed().await);
-                alice
-                    .verify_sender_identity(&case, &alice.initial_credential, &decrypted)
-                    .await;
+                assert!(!bob_observer.has_changed());
+                alice.verify_sender_identity(&case, &alice.initial_credential, &decrypted);
 
                 let msg = b"Hello alice";
-                let encrypted = conversation.guard_of(&bob).await.encrypt_message(msg).await.unwrap();
+                let encrypted = conversation.guard_of(&bob).encrypt_message(msg).unwrap();
                 assert_ne!(&msg[..], &encrypted[..]);
                 let decrypted = conversation
                     .guard()
-                    .await
                     .decrypt_message(encrypted)
-                    .await
                     .unwrap()
                     .into_single_decrypted();
                 let dec_msg = &decrypted.as_application_message().unwrap().plaintext;
                 assert_eq!(dec_msg, &msg[..]);
-                assert!(!alice_observer.has_changed().await);
-                bob.verify_sender_identity(&case, &bob.initial_credential, &decrypted)
-                    .await;
+                assert!(!alice_observer.has_changed());
+                bob.verify_sender_identity(&case, &bob.initial_credential, &decrypted);
             })
             .await
         }
@@ -534,14 +499,14 @@ mod tests {
 
                 // encrypt a message in epoch 1
                 let msg = b"Hello bob";
-                let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+                let encrypted = conversation.guard().encrypt_message(msg).unwrap();
 
                 // Now Bob will rejoin the group and try to decrypt Alice's message
                 // in epoch 2 which should fail
                 let conversation = conversation.external_join_notify(&bob).await;
 
                 // fails because of Forward Secrecy
-                let decrypt = conversation.guard_of(&bob).await.decrypt_message(encrypted).await;
+                let decrypt = conversation.guard_of(&bob).decrypt_message(encrypted);
                 assert!(matches!(
                     decrypt.unwrap().into_single_rejected(),
                     RejectionReason::InvalidAuthentication
@@ -562,10 +527,10 @@ mod tests {
 
                 // Now in epoch 2 Alice will encrypt a message
                 let msg = b"Hello bob";
-                let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+                let encrypted = conversation.guard().encrypt_message(msg).unwrap();
 
                 // which Bob cannot decrypt because he won't have epoch 2 keys until he receives the commit
-                let decrypt = conversation.guard_of(&bob).await.decrypt_message(encrypted).await;
+                let decrypt = conversation.guard_of(&bob).decrypt_message(encrypted);
                 assert!(
                     matches!(
                         decrypt.unwrap().into_single_deferred(),
@@ -575,7 +540,7 @@ mod tests {
                 );
 
                 // once the commit arrives, the buffered message is decrypted right after it
-                let (_, decrypted) = commit_guard.notify_member_fallible(&bob).await;
+                let (_, decrypted) = commit_guard.notify_member_fallible(&bob);
                 let decrypted = decrypted.unwrap();
                 let [
                     DecryptionOutcome::Decrypted(DecryptedMessage::Commit(_)),
@@ -601,13 +566,13 @@ mod tests {
                 // stack up encrypted messages..
                 for i in 0..nb_messages {
                     let msg = format!("Hello {i}");
-                    let encrypted = conversation.guard().await.encrypt_message(&msg).await.unwrap();
+                    let encrypted = conversation.guard().encrypt_message(&msg).unwrap();
                     messages.push((msg, encrypted));
                 }
 
                 // ..then unstack them to see OUT_OF_ORDER_TOLERANCE come into play
                 for (i, (original, encrypted)) in messages.iter().rev().enumerate() {
-                    let decrypt = conversation.guard_of(&bob).await.decrypt_message(encrypted).await;
+                    let decrypt = conversation.guard_of(&bob).decrypt_message(encrypted);
                     if i < OUT_OF_ORDER_TOLERANCE as usize {
                         let decrypt = decrypt.unwrap().into_single_decrypted();
                         let decrypted = &decrypt.as_application_message().unwrap().plaintext;
@@ -631,19 +596,17 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob]).await;
 
                 let msg = b"Hello bob";
-                let encrypted = conversation.guard().await.encrypt_message(msg).await.unwrap();
+                let encrypted = conversation.guard().encrypt_message(msg).unwrap();
                 assert_ne!(&msg[..], &encrypted[..]);
 
                 let decrypted = conversation
                     .guard_of(&bob)
-                    .await
                     .decrypt_message(encrypted)
-                    .await
                     .unwrap()
                     .into_single_decrypted();
 
                 let sender_client_id = &decrypted.as_application_message().unwrap().sender_client_id;
-                assert_eq!(sender_client_id, &alice.get_client_id().await);
+                assert_eq!(sender_client_id, &alice.get_client_id());
             })
             .await
         }
@@ -655,23 +618,19 @@ mod tests {
 
             let encrypted = conversation
                 .guard_of(&charlie)
-                .await
                 .encrypt_message(b"Hello from the previous epoch")
-                .await
                 .unwrap();
             let conversation = conversation.remove_notify(&charlie).await;
 
             let decrypted = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(encrypted)
-                .await
                 .unwrap()
                 .into_single_decrypted();
 
             let message = decrypted.as_application_message().unwrap();
             assert_eq!(message.plaintext, b"Hello from the previous epoch");
-            assert_eq!(message.sender_client_id, charlie.get_client_id().await);
+            assert_eq!(message.sender_client_id, charlie.get_client_id());
         }
     }
 
@@ -688,19 +647,17 @@ mod tests {
 
             // Alice commits twice without Bob hearing of it, so she is two epochs ahead of him.
             let conversation = conversation.update().await.finish().update().await.finish();
-            let message_epoch = conversation.guard().await.epoch().await;
-            let group_epoch = conversation.guard_of(&bob).await.epoch().await;
+            let message_epoch = conversation.guard().epoch();
+            let group_epoch = conversation.guard_of(&bob).epoch();
             assert!(
                 message_epoch > group_epoch + MAX_FUTURE_EPOCHS,
                 "the test is only meaningful if the message is beyond the epochs we buffer"
             );
 
-            let encrypted = conversation.guard().await.encrypt_message(b"too soon").await.unwrap();
+            let encrypted = conversation.guard().encrypt_message(b"too soon").unwrap();
             let reason = conversation
                 .guard_of(&bob)
-                .await
                 .decrypt_message(&encrypted)
-                .await
                 .unwrap()
                 .into_single_rejected();
             let RejectionReason::UnbufferedFarFutureMessage {
@@ -719,7 +676,7 @@ mod tests {
                 "the rejection must report the group's epoch"
             );
             assert_eq!(
-                bob.transaction.count_entities().await.pending_messages,
+                bob.transaction.count_entities().pending_messages,
                 0,
                 "a rejected message must not be buffered"
             );
@@ -732,14 +689,9 @@ mod tests {
                 let mut conversation = case.create_conversation([&alice, &bob]).await;
 
                 // Alice encrypts a message to Bob
-                let message_epoch = conversation.guard().await.epoch().await;
-                let bob_message1 = conversation.guard().await.encrypt_message(b"Hello Bob").await.unwrap();
-                let bob_message2 = conversation
-                    .guard()
-                    .await
-                    .encrypt_message(b"Hello again Bob")
-                    .await
-                    .unwrap();
+                let message_epoch = conversation.guard().epoch();
+                let bob_message1 = conversation.guard().encrypt_message(b"Hello Bob").unwrap();
+                let bob_message2 = conversation.guard().encrypt_message(b"Hello again Bob").unwrap();
 
                 // Move group's epoch forward by self updating
                 for _ in 0..MAX_PAST_EPOCHS {
@@ -747,12 +699,7 @@ mod tests {
                 }
 
                 // Decrypt should work
-                let decrypt = conversation
-                    .guard_of(&bob)
-                    .await
-                    .decrypt_message(&bob_message1)
-                    .await
-                    .unwrap();
+                let decrypt = conversation.guard_of(&bob).decrypt_message(&bob_message1).unwrap();
                 assert_eq!(
                     decrypt
                         .into_single_decrypted()
@@ -765,12 +712,10 @@ mod tests {
                 // Moving the epochs once more should cause an error
                 let conversation = conversation.update_notify().await;
 
-                let group_epoch = conversation.guard_of(&bob).await.epoch().await;
+                let group_epoch = conversation.guard_of(&bob).epoch();
                 let reason = conversation
                     .guard_of(&bob)
-                    .await
                     .decrypt_message(&bob_message2)
-                    .await
                     .unwrap()
                     .into_single_rejected();
                 let RejectionReason::MessageEpochTooOld {
@@ -799,24 +744,22 @@ mod tests {
                 let conversation = case.create_conversation([&alice, &bob, &charlie]).await;
 
                 // Alice generates a bunch of soon to be outdated messages
-                let message_guard = conversation.remove_proposal(&charlie).await;
+                let message_guard = conversation.remove_proposal(&charlie);
                 let old_message = message_guard.message().to_bytes().unwrap();
                 let conversation = message_guard.finish();
                 conversation
                     .guard()
-                    .await
-                    .mutate_group(async |provider, group, _| {
+                    .mutate_group(|provider, group, _| {
                         group
                             .clear_pending_proposals(provider.storage())
                             .map_err(crate::KeystoreError::wrap("clearing pending proposals"))?;
                         Ok(())
                     })
-                    .await
                     .unwrap();
-                let commit_guard = conversation.update_unmerged().await;
+                let commit_guard = conversation.update_unmerged();
                 let old_commit = commit_guard.message().to_bytes().unwrap();
                 let conversation = commit_guard.finish();
-                conversation.guard().await.clear_pending_commit().await.unwrap();
+                conversation.guard().clear_pending_commit().unwrap();
 
                 // Now let's jump to next epoch
                 let conversation = conversation.update_notify().await;
@@ -824,9 +767,7 @@ mod tests {
                 // trying to consume outdated messages should fail with a dedicated error
                 let decrypt_err = conversation
                     .guard_of(&bob)
-                    .await
                     .decrypt_message(&old_message)
-                    .await
                     .unwrap()
                     .into_single_rejected();
 
@@ -834,9 +775,7 @@ mod tests {
 
                 let decrypt_err = conversation
                     .guard_of(&bob)
-                    .await
                     .decrypt_message(&old_commit)
-                    .await
                     .unwrap()
                     .into_single_rejected();
 
@@ -864,9 +803,7 @@ mod tests {
             let message = vec![0; len];
             let reason = conversation
                 .guard()
-                .await
                 .decrypt_message(&message)
-                .await
                 .unwrap()
                 .into_single_rejected();
             assert!(

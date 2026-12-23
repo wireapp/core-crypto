@@ -51,10 +51,7 @@ fn extract_own_updated_node_from_proposals<'a>(
 /// a member added in the same commit, it identifies *them* — so this would report their credential,
 /// not ours. Callers must establish [`MlsGroup::is_active`] first; an evicted conversation has to
 /// reuse the credential already recorded for it instead of deriving a new one.
-pub(super) async fn current_credential_pk(
-    group: &MlsGroup,
-    database: &impl FetchFromDatabase,
-) -> Result<StoredCredentialPk> {
+pub(super) fn current_credential_pk(group: &MlsGroup, database: &impl FetchFromDatabase) -> Result<StoredCredentialPk> {
     // it's a coding problem if this happens, so we panic here instead of using a runtime check
     debug_assert!(
         group.is_active(),
@@ -71,7 +68,6 @@ pub(super) async fn current_credential_pk(
     // than something a caller could sensibly carry on without.
     database
         .get::<StoredCredential>(&pk)
-        .await
         .map_err(KeystoreError::wrap(
             "checking for existence of credential in the database",
         ))?
@@ -99,20 +95,19 @@ mod tests {
     };
 
     /// The row recorded for `conversation` in `session`'s keystore.
-    async fn persisted_group(session: &SessionContext, conversation: &ConversationId) -> Arc<PersistedMlsGroup> {
+    fn persisted_group(session: &SessionContext, conversation: &ConversationId) -> Arc<PersistedMlsGroup> {
         session
             .transaction
             .database()
             .unwrap()
             .get_borrowed::<PersistedMlsGroup>(conversation.as_ref().keystore())
-            .await
             .unwrap()
             .expect("conversation is persisted")
     }
 
     /// The credential recorded for `conversation` in `session`'s keystore.
-    async fn persisted_credential(session: &SessionContext, conversation: &ConversationId) -> StoredCredentialPk {
-        let row = persisted_group(session, conversation).await;
+    fn persisted_credential(session: &SessionContext, conversation: &ConversationId) -> StoredCredentialPk {
+        let row = persisted_group(session, conversation);
         StoredCredentialPk::new(row.credential_id, row.credential_type, row.credential_not_before)
     }
 
@@ -122,17 +117,11 @@ mod tests {
     }
 
     /// The leaf index `target` occupies in `conversation`, according to `observer`.
-    async fn leaf_index_of(
-        conversation: &TestConversation<'_>,
-        observer: &SessionContext,
-        target: &SessionContext,
-    ) -> u32 {
+    fn leaf_index_of(conversation: &TestConversation<'_>, observer: &SessionContext, target: &SessionContext) -> u32 {
         let target_key_hash = target.initial_credential.public_key_hash();
         conversation
             .guard_of(observer)
-            .await
             .group()
-            .await
             .members()
             .find(|member| Sha256Hash::hash_from(member.signature_key.as_slice()) == target_key_hash)
             .expect("target is a member of the conversation")
@@ -150,9 +139,9 @@ mod tests {
         let id = conversation.id().clone();
 
         // Bob's leaf is not in the ratchet tree yet: it is in the commit he has just staged.
-        let commit_guard = conversation.external_join_unmerged(&bob).await;
+        let commit_guard = conversation.external_join_unmerged(&bob);
         assert_eq!(
-            persisted_credential(&bob, &id).await,
+            persisted_credential(&bob, &id),
             expected_credential(&bob.initial_credential),
             "a pending external join must record the credential it was created with"
         );
@@ -160,15 +149,13 @@ mod tests {
         let conversation = commit_guard.notify_members().await;
         bob.transaction
             .conversation_regardless_of_pending_status(&id)
-            .await
             .unwrap()
             .merge_commit()
-            .await
             .unwrap();
 
         // and it still agrees once the leaf really is in the tree
         assert_eq!(
-            persisted_credential(&bob, &id).await,
+            persisted_credential(&bob, &id),
             expected_credential(&bob.initial_credential),
             "merging an external join must not change which credential is recorded"
         );
@@ -205,21 +192,17 @@ mod tests {
         let id = conversation.id().clone();
 
         for member in removed_members {
-            conversation = conversation
-                .acting_as(&all_members[1])
-                .await
-                .remove_proposal_notify(member)
-                .await;
+            conversation = conversation.acting_as(&all_members[1]).remove_proposal_notify(member);
         }
-        conversation = conversation.invite_proposal_notify(joiner).await;
+        conversation = conversation.invite_proposal_notify(joiner);
         let mut commit_guard = conversation.commit_pending_proposals().await;
 
         let mut vacated_leaf_indices = Vec::with_capacity(removed_members.len());
         for member in removed_members {
             // while this member is still in the group, note the slot it is about to vacate
-            vacated_leaf_indices.push(persisted_group(member, &id).await.own_leaf_index);
+            vacated_leaf_indices.push(persisted_group(member, &id).own_leaf_index);
 
-            let (guard, result) = commit_guard.notify_member_fallible(member).await;
+            let (guard, result) = commit_guard.notify_member_fallible(member);
             commit_guard = guard;
 
             // deriving a credential from the recycled slot used to make this fail
@@ -232,7 +215,7 @@ mod tests {
                 "the commit must report the conversation as no longer active"
             );
             assert!(
-                member.transaction.conversation(&id).await.is_err(),
+                member.transaction.conversation(&id).is_err(),
                 "handling our own eviction must leave the conversation wiped"
             );
         }
@@ -240,7 +223,7 @@ mod tests {
         // Confirm we really did reproduce the recycled slot, so this test cannot quietly stop
         // exercising the interesting case: the joiner sits where a removed member used to.
         let conversation = commit_guard.notify_members().await;
-        let recycled_leaf_index = leaf_index_of(&conversation, &all_members[0], joiner).await;
+        let recycled_leaf_index = leaf_index_of(&conversation, &all_members[0], joiner);
         assert!(
             vacated_leaf_indices.contains(&recycled_leaf_index),
             "expected the joiner to take a slot vacated by one of the removed members, \
@@ -263,7 +246,7 @@ mod tests {
         let conversation = case.create_conversation([&alice]).await;
         let id = conversation.id().clone();
         assert_eq!(
-            persisted_credential(&alice, &id).await,
+            persisted_credential(&alice, &id),
             expected_credential(&alice.initial_credential)
         );
 
@@ -279,7 +262,7 @@ mod tests {
         conversation.set_credential_by_ref_notify(&new_credential).await;
 
         assert_eq!(
-            persisted_credential(&alice, &id).await,
+            persisted_credential(&alice, &id),
             expected_credential(&new_credential),
             "the recorded credential must follow a rotation"
         );
@@ -303,21 +286,19 @@ mod tests {
         let [alice] = case.sessions().await;
         let mut conversation = case.create_conversation([&alice]).await;
         let id = conversation.id().clone();
-        let credentials = alice
-            .add_x509_credentials_sharing_a_key(case.cipher_suite(), not_before)
-            .await;
+        let credentials = alice.add_x509_credentials_sharing_a_key(case.cipher_suite(), not_before);
 
         for (credential, not_before) in credentials.iter().zip(not_before) {
             conversation = conversation.set_credential_by_ref_notify(credential).await;
 
-            let recorded = persisted_credential(&alice, &id).await;
+            let recorded = persisted_credential(&alice, &id);
             assert_eq!(recorded.public_key_hash, credential.public_key_hash());
             assert_eq!(
                 recorded.not_before, not_before,
                 "the row must record the not_before of the certificate the conversation uses"
             );
 
-            let current = conversation.guard().await.find_current_credential().await.unwrap();
+            let current = conversation.guard().find_current_credential().unwrap();
             assert_eq!(
                 current.earliest_validity(),
                 not_before,

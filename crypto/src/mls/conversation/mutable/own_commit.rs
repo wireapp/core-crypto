@@ -16,8 +16,8 @@ mod tests {
 
             let conversation = case.create_conversation([&alice]).await;
 
-            assert!(!conversation.has_pending_commit().await);
-            let epoch = conversation.guard().await.epoch().await;
+            assert!(!conversation.has_pending_commit());
+            let epoch = conversation.guard().epoch();
 
             let intermediate_ca = x509_test_chain.find_local_intermediate_ca();
 
@@ -26,30 +26,26 @@ mod tests {
 
             // Alice creates a new Credential, updating her handle/display_name
             let (new_handle, new_display_name) = ("new_alice_wire", "New Alice Smith");
-            let credential = alice
-                .save_new_credential(&case, new_handle, new_display_name, intermediate_ca)
-                .await;
+            let credential = alice.save_new_credential(&case, new_handle, new_display_name, intermediate_ca);
 
             // create a commit. This will also store it in the store
-            let commit_guard = conversation.set_credential_unmerged(&credential).await;
-            assert!(commit_guard.conversation().has_pending_commit().await);
+            let commit_guard = conversation.set_credential_unmerged(&credential);
+            assert!(commit_guard.conversation().has_pending_commit());
 
             // since the pending commit is the same as the incoming one, it should succeed
             let conversation = commit_guard
                 .notify_members_and_verify_sender_with_credential(&CredentialRef::from_credential(&credential))
                 .await;
 
-            let epoch_after_decrypt = conversation.guard().await.epoch().await;
+            let epoch_after_decrypt = conversation.guard().epoch();
             assert_eq!(epoch + 1, epoch_after_decrypt);
 
             // there are no proposals remaining
-            assert!(!conversation.has_pending_proposals().await);
+            assert!(!conversation.has_pending_proposals());
 
             // verify that we return the new identity
             let credential_ref = CredentialRef::from_credential(&credential);
-            conversation
-                .verify_credential_handle_and_name(new_handle, new_display_name, &credential_ref)
-                .await;
+            conversation.verify_credential_handle_and_name(new_handle, new_display_name, &credential_ref);
         })
         .await
     }
@@ -60,27 +56,25 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
 
-            assert!(!conversation.has_pending_commit().await);
+            assert!(!conversation.has_pending_commit());
 
             // create a first commit then discard it from the store to be able to create a second one
-            let commit_guard = conversation.update_unmerged().await;
+            let commit_guard = conversation.update_unmerged();
             let unmerged_commit = commit_guard.message();
-            assert!(commit_guard.conversation().has_pending_commit().await);
+            assert!(commit_guard.conversation().has_pending_commit());
             let conversation = commit_guard.finish();
-            conversation.guard().await.clear_pending_commit().await.unwrap();
-            assert!(!conversation.has_pending_commit().await);
+            conversation.guard().clear_pending_commit().unwrap();
+            assert!(!conversation.has_pending_commit());
 
             // create another commit for the sole purpose of having it in the store
-            let commit_guard = conversation.update_unmerged().await;
+            let commit_guard = conversation.update_unmerged();
             let unmerged_commit2 = commit_guard.message();
             assert_ne!(unmerged_commit, unmerged_commit2);
             let conversation = commit_guard.finish();
 
             let decrypt = conversation
                 .guard()
-                .await
-                .decrypt_message(&unmerged_commit.to_bytes().unwrap())
-                .await;
+                .decrypt_message(unmerged_commit.to_bytes().unwrap());
             assert!(matches!(
                 decrypt.unwrap().into_single_rejected(),
                 RejectionReason::OwnCommitDoesNotMatchPending
@@ -95,18 +89,18 @@ mod tests {
         Box::pin(async move {
             let conversation = case.create_conversation([&alice]).await;
 
-            assert!(!conversation.has_pending_commit().await);
+            assert!(!conversation.has_pending_commit());
 
             // create a commit, have it in store...
-            let commit_guard = conversation.update_unmerged().await;
+            let commit_guard = conversation.update_unmerged();
             let conversation = commit_guard.conversation();
-            assert!(conversation.has_pending_commit().await);
+            assert!(conversation.has_pending_commit());
 
             // then delete the pending commit
-            conversation.guard().await.clear_pending_commit().await.unwrap();
-            assert!(!conversation.has_pending_commit().await);
+            conversation.guard().clear_pending_commit().unwrap();
+            assert!(!conversation.has_pending_commit());
 
-            let (_, decrypt_self) = commit_guard.notify_member_fallible(&alice).await;
+            let (_, decrypt_self) = commit_guard.notify_member_fallible(&alice);
             assert!(matches!(
                 decrypt_self.unwrap().into_single_rejected(),
                 RejectionReason::OwnCommitWithoutPendingCommit
@@ -116,19 +110,17 @@ mod tests {
     }
 
     /// Have Alice commit to adding Bob, and clear the commit. With only an add, it has no update path.
-    async fn cleared_add_only_commit<'a>(
+    fn cleared_add_only_commit<'a>(
         conversation: TestConversation<'a>,
         bob: &'a SessionContext,
     ) -> (Vec<u8>, TestConversation<'a>) {
         let commit_guard = conversation
             .invite_proposal(bob)
-            .await
             .finish()
-            .commit_pending_proposals_unmerged()
-            .await;
+            .commit_pending_proposals_unmerged();
         let commit = commit_guard.message().to_bytes().unwrap();
         let conversation = commit_guard.finish();
-        conversation.guard().await.clear_pending_commit().await.unwrap();
+        conversation.guard().clear_pending_commit().unwrap();
         (commit, conversation)
     }
 
@@ -138,14 +130,14 @@ mod tests {
     async fn a_cleared_own_commit_without_an_update_path_is_merged(case: TestContext) {
         let [alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
-        let epoch = conversation.guard().await.epoch().await;
+        let epoch = conversation.guard().epoch();
 
-        let (commit, conversation) = cleared_add_only_commit(conversation, &bob).await;
+        let (commit, conversation) = cleared_add_only_commit(conversation, &bob);
 
-        conversation.guard().await.decrypt_message(&commit).await.unwrap();
+        conversation.guard().decrypt_message(&commit).unwrap();
 
-        assert_eq!(conversation.guard().await.epoch().await, epoch + 1);
-        assert_eq!(conversation.members_counted_by(&alice).await, 2);
+        assert_eq!(conversation.guard().epoch(), epoch + 1);
+        assert_eq!(conversation.members_counted_by(&alice), 2);
     }
 
     // OpenMLS can stage a cleared commit without an update path even when a different commit is pending.
@@ -154,23 +146,21 @@ mod tests {
         let [alice, bob, charlie] = case.sessions().await;
         let conversation = case.create_conversation([&alice]).await;
 
-        let (commit, conversation) = cleared_add_only_commit(conversation, &bob).await;
+        let (commit, conversation) = cleared_add_only_commit(conversation, &bob);
         // A different commit: committing only Bob again would make exactly the same commit.
         let conversation = conversation
             .invite_proposal(&charlie)
-            .await
             .finish()
             .commit_pending_proposals_unmerged()
-            .await
             .finish();
 
-        let decrypt = conversation.guard().await.decrypt_message(&commit).await;
+        let decrypt = conversation.guard().decrypt_message(&commit);
 
         assert!(matches!(
             decrypt.unwrap().into_single_rejected(),
             RejectionReason::OwnCommitDoesNotMatchPending
         ));
-        assert!(conversation.has_pending_commit().await);
+        assert!(conversation.has_pending_commit());
     }
 
     #[apply(all_cred_cipher)]
@@ -179,15 +169,15 @@ mod tests {
         let conversation = case.create_conversation([&alice]).await;
         Box::pin(async move {
             // No pending commit yet.
-            assert!(!conversation.has_pending_commit().await);
+            assert!(!conversation.has_pending_commit());
 
             // Create the commit that we're going to tamper with.
-            let commit_guard = conversation.update_unmerged().await;
+            let commit_guard = conversation.update_unmerged();
             let add_bob_message = commit_guard.message();
             let conversation = commit_guard.conversation();
 
             // Now there is a pending commit.
-            assert!(conversation.has_pending_commit().await);
+            assert!(conversation.has_pending_commit());
 
             let commit_serialized = &mut add_bob_message.to_bytes().unwrap();
 
@@ -199,27 +189,25 @@ mod tests {
             let offset = commit_serialized.len() - 1;
             commit_serialized[offset] ^= 0xff;
 
-            let decryption_result = conversation.guard().await.decrypt_message(&*commit_serialized).await;
+            let decryption_result = conversation.guard().decrypt_message(&*commit_serialized);
             assert!(matches!(
                 decryption_result.unwrap().into_single_rejected(),
                 RejectionReason::InvalidMembershipTag
             ));
 
             // There is still a pending commit.
-            assert!(conversation.has_pending_commit().await);
+            assert!(conversation.has_pending_commit());
 
             // Positive case: Alice decrypts the commit...
             assert!(
                 conversation
                     .guard()
-                    .await
-                    .decrypt_message(&add_bob_message.to_bytes().unwrap())
-                    .await
+                    .decrypt_message(add_bob_message.to_bytes().unwrap())
                     .is_ok()
             );
 
             // ...and has cleared the pending commit.
-            assert!(!conversation.has_pending_commit().await);
+            assert!(!conversation.has_pending_commit());
         })
         .await
     }
@@ -239,7 +227,7 @@ mod tests {
 
             // Alice creates a commit but won't merge it immediately.
             // In the meantime, Bob merges that commit.
-            let commit_guard = conversation.update_unmerged().await.notify_member(&bob).await;
+            let commit_guard = conversation.update_unmerged().notify_member(&bob);
             let unmerged_commit = commit_guard.message().to_bytes().unwrap();
             let _conversation = commit_guard.finish();
 
@@ -251,10 +239,8 @@ mod tests {
             let outcome = alice
                 .transaction
                 .conversation(&conversation_id)
-                .await
                 .unwrap()
                 .decrypt_message(&unmerged_commit)
-                .await
                 .unwrap();
             assert!(matches!(
                 outcome.into_single_rejected(),
@@ -272,33 +258,28 @@ mod tests {
         let conversation = case.create_conversation([&alice, &bob]).await;
         let id = conversation.id().clone();
         let transport = Arc::new(TransportWithLostCommitResponse::default());
-        alice.replace_transport(transport.clone()).await;
+        alice.replace_transport(transport.clone());
 
         // An update commit has an update path, so openmls can't stage it as Alice's own without the pending commit.
-        let err = conversation.guard().await.update_key_material().await.unwrap_err();
+        let err = conversation.guard().update_key_material().await.unwrap_err();
         assert!(innermost_source_matches!(
             err,
             crate::Error::ErrorDuringMlsTransport(message) if message == "commit response lost"
         ));
         let commit = transport.latest_commit().await.to_bytes().unwrap();
 
-        let outcome = conversation
-            .guard_of(&bob)
-            .await
-            .decrypt_message(&commit)
-            .await
-            .unwrap();
+        let outcome = conversation.guard_of(&bob).decrypt_message(&commit).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
-        let epoch = conversation.guard_of(&bob).await.epoch().await;
+        let epoch = conversation.guard_of(&bob).epoch();
         drop(conversation);
 
         // Alice handles the send error and commits her transaction before receiving her own commit.
         alice.commit_transaction().await;
-        let mut alice_conversation = alice.transaction.conversation(&id).await.unwrap();
+        let mut alice_conversation = alice.transaction.conversation(&id).unwrap();
 
-        let outcome = alice_conversation.decrypt_message(&commit).await.unwrap();
+        let outcome = alice_conversation.decrypt_message(&commit).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
-        assert_eq!(alice_conversation.epoch().await, epoch);
+        assert_eq!(alice_conversation.epoch(), epoch);
         // This checks that Alice and Bob can talk to each other.
         TestConversation::new_from_existing(&case, id, [&alice, &bob]).await;
     }
@@ -310,29 +291,27 @@ mod tests {
         let [mut alice, bob] = case.sessions().await;
         let conversation = case.create_conversation([&alice, &bob]).await;
         let id = conversation.id().clone();
-        alice
-            .replace_transport(Arc::new(TransportWithLostCommitResponse::default()))
-            .await;
+        alice.replace_transport(Arc::new(TransportWithLostCommitResponse::default()));
 
-        conversation.guard().await.update_key_material().await.unwrap_err();
+        conversation.guard().update_key_material().await.unwrap_err();
 
-        conversation.guard_of(&bob).await.update_key_material().await.unwrap();
-        let bobs_commit = bob.mls_transport().await.latest_commit().await.to_bytes().unwrap();
-        let epoch = conversation.guard_of(&bob).await.epoch().await;
+        conversation.guard_of(&bob).update_key_material().await.unwrap();
+        let bobs_commit = bob.mls_transport().latest_commit().await.to_bytes().unwrap();
+        let epoch = conversation.guard_of(&bob).epoch();
         drop(conversation);
 
         // Alice handles the send error and commits her transaction before receiving Bob's commit.
         alice.commit_transaction().await;
-        let mut alice_conversation = alice.transaction.conversation(&id).await.unwrap();
+        let mut alice_conversation = alice.transaction.conversation(&id).unwrap();
         assert!(
-            alice_conversation.group().await.pending_commit().is_some(),
+            alice_conversation.group().pending_commit().is_some(),
             "a lost commit response must leave the commit pending"
         );
 
-        let outcome = alice_conversation.decrypt_message(&bobs_commit).await.unwrap();
+        let outcome = alice_conversation.decrypt_message(&bobs_commit).unwrap();
         assert!(outcome.into_single_decrypted().is_commit());
-        assert_eq!(alice_conversation.epoch().await, epoch);
-        assert!(alice_conversation.group().await.pending_commit().is_none());
+        assert_eq!(alice_conversation.epoch(), epoch);
+        assert!(alice_conversation.group().pending_commit().is_none());
         // This checks that Alice and Bob can talk to each other.
         TestConversation::new_from_existing(&case, id, [&alice, &bob]).await;
     }

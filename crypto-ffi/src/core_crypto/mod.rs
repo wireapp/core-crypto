@@ -14,7 +14,7 @@ mod randomness;
 use std::sync::Arc;
 
 #[cfg(feature = "cancellable-transactions")]
-use async_lock::RwLock;
+use parking_lot::RwLock;
 
 use crate::{CoreCryptoResult, Database};
 #[cfg(feature = "cancellable-transactions")]

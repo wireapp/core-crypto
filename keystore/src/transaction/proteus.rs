@@ -11,7 +11,6 @@ impl proteus_traits::PreKeyStore for Transaction {
 
     async fn prekey(&self, id: proteus_traits::RawPreKeyId) -> Result<Option<proteus_traits::RawPreKey>, Self::Error> {
         FetchFromDatabase::get::<ProteusPrekey>(self, &id)
-            .await
             .map(|maybe_prekey| maybe_prekey.map(|db_prekey| db_prekey.prekey.clone()))
     }
 

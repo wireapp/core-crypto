@@ -104,9 +104,7 @@ mod tests {
     #[tokio::test]
     async fn can_serialize_and_deserialize_dpop_challenge_completed_acquisition() {
         let pki_env = Arc::new(
-            PkiEnvironment::new(Arc::new(UnusedPkiEnvironmentHooks), Database::open_in_memory().unwrap())
-                .await
-                .unwrap(),
+            PkiEnvironment::new(Arc::new(UnusedPkiEnvironmentHooks), Database::open_in_memory().unwrap()).unwrap(),
         );
         let client_id = ClientId::try_new(Uuid::new_v4().to_string(), 1, "wire.example").unwrap();
         let config = X509CredentialConfiguration {

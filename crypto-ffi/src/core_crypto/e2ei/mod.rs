@@ -8,18 +8,12 @@ pub(crate) mod identities;
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Returns the end-to-end identity verification state of the given conversation.
-    pub async fn e2ei_conversation_state(
-        &self,
-        conversation_id: &ConversationId,
-    ) -> CoreCryptoResult<E2eiConversationState> {
+    pub fn e2ei_conversation_state(&self, conversation_id: &ConversationId) -> CoreCryptoResult<E2eiConversationState> {
         self.inner
-            .mls_session()
-            .await?
+            .mls_session()?
             .get_raw_conversation(conversation_id.as_ref())
-            .await
             .map_err(RecursiveError::context("getting conversation by id"))?
             .e2ei_conversation_state()
-            .await
             .map(Into::into)
             .map_err(Into::into)
     }

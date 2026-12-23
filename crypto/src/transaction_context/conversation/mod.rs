@@ -19,16 +19,10 @@ impl TransactionContext {
     ///
     /// If `filter_pending` is set, only returns `true` if a conversation exists whose pending status
     /// matches the filter.
-    pub async fn conversation_exists(
-        &self,
-        id: &ConversationIdRef,
-        filter_pending: Option<PendingStatus>,
-    ) -> Result<bool> {
+    pub fn conversation_exists(&self, id: &ConversationIdRef, filter_pending: Option<PendingStatus>) -> Result<bool> {
         let database = self.database()?.into();
-        self.mls_groups()
-            .await?
+        self.mls_groups()?
             .exists(id, &database, filter_pending)
-            .await
             .map_err(RecursiveError::context("checking for conversation existence"))
             .map_err(Into::into)
     }
@@ -38,25 +32,23 @@ impl TransactionContext {
     /// Most of the time it's better to use [`Self::conversation`].
     /// However, in certain limited circumstances, it might be necessary to get a [`ConversationMut`]
     /// whether or not the conversation in question is in fact pending.
-    pub async fn conversation_regardless_of_pending_status(&self, id: &ConversationIdRef) -> Result<ConversationMut> {
+    pub fn conversation_regardless_of_pending_status(&self, id: &ConversationIdRef) -> Result<ConversationMut> {
         let inner = self.inner()?;
-        let session = self.session().await?;
+        let session = self.session()?;
         let conversation = self
-            .mls_groups()
-            .await?
-            .get_or_fetch(id, &inner.transaction, &session)
-            .await
+            .mls_groups()?
+            .get_or_fetch(id, inner.transaction(), &session)
             .map_err(RecursiveError::context("fetching conversation from mls groups by id"))?
             .ok_or_else(|| Error::ConversationNotFound(id.to_owned()))?;
-        Ok(ConversationMut::new(conversation, self.clone()))
+        Ok(ConversationMut::new(conversation, self.clone(), inner))
     }
 
     /// Acquire a conversation guard.
     ///
     /// This helper struct permits mutations on a conversation.
-    pub async fn conversation(&self, id: &ConversationIdRef) -> Result<ConversationMut> {
-        let conversation = self.conversation_regardless_of_pending_status(id).await?;
-        if conversation.group().await.pending_status.is_pending() {
+    pub fn conversation(&self, id: &ConversationIdRef) -> Result<ConversationMut> {
+        let conversation = self.conversation_regardless_of_pending_status(id)?;
+        if conversation.group().pending_status.is_pending() {
             return Err(Error::PendingConversation(id.to_owned()));
         }
         Ok(conversation)
@@ -73,19 +65,19 @@ impl TransactionContext {
     /// Errors can happen from the KeyStore or from OpenMls for ex if no [openmls::key_packages::KeyPackage] can
     /// be found in the KeyStore
     #[cfg_attr(test, crate::dispotent)]
-    pub async fn new_conversation(
+    pub fn new_conversation(
         &self,
         id: &ConversationIdRef,
         credential_ref: &CredentialRef,
         configuration: ConversationConfiguration,
     ) -> Result<()> {
         let database = self.database()?;
-        let provider = self.mls_provider().await?;
-        if self.conversation_exists(id, None).await? {
+        let provider = self.mls_provider()?;
+        if self.conversation_exists(id, None)? {
             return Err(Error::ConversationAlreadyExists(id.to_owned()));
         }
 
-        let credential = credential_ref.load(&*database).await.map_err(RecursiveError::context(
+        let credential = credential_ref.load(&*database).map_err(RecursiveError::context(
             "loading credential from database to create new conversation",
         ))?;
 
@@ -97,26 +89,23 @@ impl TransactionContext {
 
         // openmls writes the new group's state into its row, so the row has to exist first, and either both happen
         // or neither: failing to build the group must not leave the row behind.
-        self.inner()?
-            .with_savepoint("new_conversation", async || {
-                self.insert_group_row(id, &credential_ref.keystore_pk(), PendingStatus::Operational)?;
+        self.inner()?.with_savepoint("new_conversation", || {
+            self.insert_group_row(id, &credential_ref.keystore_pk(), PendingStatus::Operational)?;
 
-                let inner = self.inner()?;
-                let group = MlsGroup::new_with_group_id(
-                    &provider.with_transaction(inner.transaction()),
-                    &credential.signer(),
-                    &config,
-                    openmls::prelude::GroupId::from_slice(id.as_ref()),
-                    credential.to_mls_credential_with_key(),
-                )
-                .map_err(OpenMlsError::wrap("creating group with id"))?;
-                drop(inner);
+            let inner = self.inner()?;
+            let group = MlsGroup::new_with_group_id(
+                &provider.with_transaction(inner.transaction()),
+                &credential.signer(),
+                &config,
+                openmls::prelude::GroupId::from_slice(id.as_ref()),
+                credential.to_mls_credential_with_key(),
+            )
+            .map_err(OpenMlsError::wrap("creating group with id"))?;
+            drop(inner);
 
-                self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)
-                    .await?;
+            self.persist_conversation_from_mls_group(group, configuration, PendingStatus::Operational)?;
 
-                Ok(())
-            })
-            .await
+            Ok(())
+        })
     }
 }

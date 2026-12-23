@@ -15,9 +15,9 @@ mod os_unknown;
 mod transaction;
 mod transaction_lock;
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
-use async_lock::{Mutex, MutexGuardArc};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 #[cfg(feature = "log-queries")]
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
@@ -32,7 +32,7 @@ pub(crate) use self::{
     transaction_lock::{TransactionGuard, TransactionLock},
 };
 pub use crate::migrations::migrate_db_key_type_to_bytes;
-use crate::{CryptoKeystoreResult, DatabaseKey, Transaction, migrations::MigrationTarget, unique_arc::UniqueWeak};
+use crate::{CryptoKeystoreResult, DatabaseKey, Transaction, migrations::MigrationTarget};
 
 #[cfg(feature = "log-queries")]
 fn log_query(event: TraceEvent) {
@@ -45,26 +45,23 @@ fn log_query(event: TraceEvent) {
 // etc) as required for their desired semantics.
 #[derive(derive_more::Debug)]
 pub struct Database {
-    // internal connection; mutexed in order to ensure unique access
-    // and provide `Sync`. `Arc` allows us to hand out lifetime-free
-    // lock guards to the connection.
+    // internal connection; mutexed in order to ensure unique access and provide `Sync`.
     //
-    // Note: it is important for the correctness of `Self::take` that
-    // nobody ever actually clones this `Arc`, other than through a lock guard
-    // which is gone by the time `take` runs. For now I don't believe it's
-    // worth the effort of making a `UniqueArc` work here, but if this proves
-    // to be a problem, we might make that effort in the future.
-    conn: Arc<Mutex<Connection>>,
+    // Only locked for one synchronous operation at a time, never for the life of a transaction:
+    // `transaction_lock` is what keeps transactions apart.
+    //
+    // Lock order: this lock comes before `transaction` and before the locks in `Transaction`.
+    pub(crate) conn: Mutex<Connection>,
     // handler with which to delete the database;
     // mutexed to provide `Sync`
     pub(crate) filesystem: Mutex<Box<dyn Filesystem>>,
     #[debug(skip)]
-    pub(crate) transaction: Mutex<Option<UniqueWeak<Transaction>>>,
+    pub(crate) transaction: Mutex<Option<Weak<Transaction>>>,
     // ensures at most one transaction is in flight against this database at a time
     transaction_lock: TransactionLock,
     // `PRAGMA data_version` as of the start of the last transaction, if there was one.
     // Only `update_data_version` uses it, while the transaction holds the connection.
-    last_data_version: parking_lot::Mutex<Option<i64>>,
+    last_data_version: Mutex<Option<i64>>,
 }
 
 impl Database {
@@ -144,7 +141,7 @@ impl Database {
 
         crate::migrations::run_migrations(&mut conn, migration_target)?;
 
-        let conn = Arc::new(Mutex::new(conn));
+        let conn = Mutex::new(conn);
 
         Ok(Self {
             conn,
@@ -200,10 +197,11 @@ impl Database {
         Self::init(conn, filesystem, migration_target).await
     }
 
-    /// Change the encryption key for this database.
+    /// Wait for any running transaction to finish, then change the encryption key for this database.
     pub async fn update_key(&self, new_key: &DatabaseKey) -> CryptoKeystoreResult<()> {
-        let mut guard = self.conn.lock().await;
-        encryption::rekey(&mut guard, new_key)
+        // a transaction doesn't keep the connection locked between operations, so locking that isn't enough
+        let _transaction_guard = self.transaction_lock.acquire().await?;
+        encryption::rekey(&mut self.conn.lock(), new_key)
     }
 
     /// Wait for any running transaction to finish, then take the connection out of this database,
@@ -212,13 +210,8 @@ impl Database {
     /// The returned guard keeps other processes out for as long as the caller holds it, so that
     /// teardown is not interleaved with somebody else's transaction.
     async fn take(self) -> CryptoKeystoreResult<(Connection, Box<dyn Filesystem>, TransactionGuard)> {
-        // Nobody ever clones `self.conn`; the Arc is only so we can have a lifetime-free guard over
-        // the interior mutex, so the strong count here is 1.
-        let conn = Arc::into_inner(self.conn)
-            .expect("nobody holds a guard over self.conn")
-            .into_inner();
         let guard = self.transaction_lock.acquire().await?;
-        Ok((conn, self.filesystem.into_inner(), guard))
+        Ok((self.conn.into_inner(), self.filesystem.into_inner(), guard))
     }
 
     // Close this database connection
@@ -256,15 +249,6 @@ impl Database {
         Ok(())
     }
 
-    /// Get a reference to this database's connection without checking if a transaction is in flight.
-    ///
-    /// **CAUTION**: this will block until the in-flight transaction completes, if one exists.
-    ///
-    /// Most users should prefer [`Self::conn`].
-    pub(crate) async fn raw_conn(&self) -> MutexGuardArc<Connection> {
-        self.conn.lock_arc().await
-    }
-
     /// Get the value of SQLite's `PRAGMA data_version` and compute `externally_modified` from it.
     ///
     /// Returns `true` when the database knows that an external connection changed database state
@@ -285,11 +269,95 @@ impl Database {
     /// Get the location of the database.
     ///
     /// Returns None if the database is in-memory.
-    pub async fn location(&self) -> Option<String> {
-        self.conn()
-            .await
+    pub fn location(&self) -> Option<String> {
+        self.conn
+            .lock()
             .path()
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
+    }
+}
+
+#[cfg(all(test, not(target_os = "unknown")))]
+mod tests {
+    use futures_lite::future;
+
+    use crate::{
+        CryptoKeystoreError, Database, DatabaseKey,
+        entities::ConsumerData,
+        traits::{EntityDatabaseMutation as _, FetchFromDatabase as _},
+    };
+
+    /// A transaction doesn't keep the connection locked between its operations, so changing the key has to
+    /// wait for the transaction itself.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn update_key_waits_for_the_transaction_in_flight() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keystore.db");
+        let path = path.to_str().expect("temp dir path is utf-8");
+        let new_key = DatabaseKey::generate();
+        let database = Database::open(path, &DatabaseKey::generate()).await.unwrap();
+
+        let transaction = database.new_transaction().await.unwrap();
+        let mut update_key = Box::pin(database.update_key(&new_key));
+        assert!(
+            future::poll_once(&mut update_key).await.is_none(),
+            "the key changed while a transaction was in flight"
+        );
+
+        ConsumerData::from(b"some data".to_vec()).save(&*transaction).unwrap();
+        transaction.commit().await.unwrap();
+        update_key.await.unwrap();
+
+        drop(database);
+        Database::open(path, &new_key).await.unwrap();
+    }
+
+    /// If SQLite rolls a transaction back under us, reads through the database must not carry on as if
+    /// it had ended. They fail until its owner lets go of it.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn reads_fail_while_a_transaction_which_sqlite_rolled_back_still_exists() {
+        let database = Database::open_in_memory().unwrap();
+        let transaction = database.new_transaction().await.unwrap();
+        transaction.conn().unwrap().execute_batch("ROLLBACK").unwrap();
+
+        assert!(matches!(database.conn(), Err(CryptoKeystoreError::UnexpectedRollback)));
+
+        drop(transaction);
+        database.conn().unwrap();
+    }
+
+    /// Nothing may commit half of an operation which borrowed the transaction.
+    #[macro_rules_attribute::apply(smol_macros::test)]
+    async fn commit_waits_for_an_operation_which_uses_the_transaction() {
+        let database = Database::open_in_memory().unwrap();
+        let transaction = database.new_transaction().await.unwrap();
+
+        let mut commit = Box::pin(transaction.commit());
+        database
+            .ensure_transaction(
+                async |borrowed| {
+                    assert!(future::poll_once(&mut commit).await.is_none());
+                    // the operation can still use the transaction, even by borrowing it again
+                    database
+                        .ensure_transaction(
+                            async |borrowed| ConsumerData::from(b"some data".to_vec()).save(borrowed),
+                            |err| err,
+                        )
+                        .await?;
+                    assert!(borrowed.exists::<ConsumerData>()?);
+                    assert!(future::poll_once(&mut commit).await.is_none());
+                    Ok::<_, CryptoKeystoreError>(())
+                },
+                |err| err,
+            )
+            .await
+            .unwrap();
+        commit.await.unwrap();
+
+        // the lock was released, although the handle still exists
+        let next = database.try_new_immediate_transaction().unwrap();
+        next.rollback().unwrap();
+        assert!(database.exists::<ConsumerData>().unwrap());
     }
 }

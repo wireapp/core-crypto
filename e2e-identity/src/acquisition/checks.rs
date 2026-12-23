@@ -8,7 +8,7 @@ use crate::{
 };
 
 impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
-    pub(crate) async fn verify_cert_chain(&self, certs: &[Certificate]) -> Result<(), CertificateError> {
+    pub(crate) fn verify_cert_chain(&self, certs: &[Certificate]) -> Result<(), CertificateError> {
         // We can be sure there is at least one certificate because the ACME server
         // response was checked prior to calling this function.
         let (leaf, intermediates) = certs.split_first().expect("at least one certificate");
@@ -16,13 +16,12 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
         let trust_anchors: Vec<TrustAnchorChoice> = self
             .pki_env
             .get_trust_anchors()
-            .await
             .into_iter()
             .map(TrustAnchorChoice::Certificate)
             .collect();
 
         let env = prepare_environment(&trust_anchors, intermediates, &[])?;
-        self.verify_leaf_certificate(&env, leaf).await?;
+        self.verify_leaf_certificate(&env, leaf)?;
 
         // see https://datatracker.ietf.org/doc/html/rfc8555#section-11.4
         crate::utils::extract_ski_aki_from_cert(leaf)?;
@@ -32,7 +31,7 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
 
     /// Ensure that the generated certificate matches our expectations, i.e. that the fields in the
     /// certificate match configuration values.
-    async fn verify_leaf_certificate(
+    fn verify_leaf_certificate(
         &self,
         env: &certval::environment::PkiEnvironment,
         cert: &Certificate,
@@ -62,7 +61,7 @@ impl X509CredentialAcquisition<states::DpopChallengeCompleted> {
         }
 
         let config = &self.config;
-        let cert_identity = cert.extract_identity(&self.pki_env).await?;
+        let cert_identity = cert.extract_identity(&self.pki_env)?;
 
         let cert_id =
             ClientId::try_from_qualified(&cert_identity.client_id).map_err(|_| CertificateError::InvalidClientId)?;

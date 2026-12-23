@@ -79,7 +79,7 @@ impl CoreCryptoFfi {
             }
             Err(err) => {
                 log::info!(scope = "CoreCryptoFfi::transaction_ffi", stage = 4, command_success = false; "command failed; aborting transaction");
-                inner_context.abort().await?;
+                inner_context.abort()?;
                 log::info!(scope = "CoreCryptoFfi::transaction_ffi", stage = 5, command_success = false, err:err; "exiting propagating error");
                 Err(err)
             }
@@ -124,7 +124,6 @@ impl CoreCryptoFfi {
             let pki_cancellation_slot = self
                 .pki_environment
                 .read()
-                .await
                 .as_ref()
                 .map(|environment| environment.cancellation_slot.clone());
             let _pki_cancellation_guard = pki_cancellation_slot
@@ -154,7 +153,7 @@ impl CoreCryptoFfi {
             }
             Err(err) => {
                 log::info!(scope = "CoreCryptoFfi::transaction_ffi", stage = 4, command_success = false; "command failed; aborting transaction");
-                inner_context.abort().await?;
+                inner_context.abort()?;
                 log::info!(scope = "CoreCryptoFfi::transaction_ffi", stage = 5, command_success = false, err:err; "exiting propagating error");
                 Err(err)
             }
@@ -224,17 +223,15 @@ mod tests {
     #[async_trait::async_trait]
     impl CoreCryptoCommand for Setup {
         async fn execute(&self, context: Arc<CoreCryptoContext>) -> CoreCryptoResult<()> {
-            context.mls_init(&self.client_id, Arc::new(AcceptingTransport)).await?;
+            context.mls_init(&self.client_id, Arc::new(AcceptingTransport))?;
 
             let credential = CryptoCredential::basic(
                 CryptoCipherSuite::from(cipher_suite_default()),
                 self.client_id.as_ref().as_ref().to_owned(),
             )?;
-            let credential_ref = context.add_credential(Arc::new(Credential::from(credential))).await?;
+            let credential_ref = context.add_credential(Arc::new(Credential::from(credential)))?;
 
-            context
-                .create_conversation(&self.conversation_id, &credential_ref, None)
-                .await
+            context.create_conversation(&self.conversation_id, &credential_ref, None)
         }
     }
 
@@ -299,7 +296,6 @@ mod tests {
             .register_epoch_observer(Arc::new(ParkingEpochObserver {
                 release: release.clone(),
             }))
-            .await
             .unwrap();
 
         // A single-threaded executor polls these in order, so the interleaving is deterministic:

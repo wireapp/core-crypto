@@ -3,14 +3,15 @@
 
 use std::sync::Arc;
 
-use async_lock::{Mutex, MutexGuardArc, RwLock};
 use core_crypto_keystore::{
-    CryptoKeystoreError, Database, UniqueArc,
+    CryptoKeystoreError, Database,
     entities::ConsumerData,
     traits::{EntityDatabaseMutation as _, FetchFromDatabase as _},
 };
 pub use error::{Error, Result};
+use event_listener::Event;
 use log::info;
+use parking_lot::{ArcMutexGuard, Mutex, RawMutex, RwLock};
 use wire_e2e_identity::pki_env::PkiEnvironment;
 
 use crate::{
@@ -23,7 +24,7 @@ mod credential;
 mod decrypt;
 pub mod e2e_identity;
 mod error;
-mod inner_guard;
+pub(crate) mod inner_guard;
 pub mod key_package;
 #[cfg(feature = "proteus")]
 pub mod proteus;
@@ -43,7 +44,11 @@ pub mod test_utils;
 /// see `inner` and `take_inner`.
 #[derive(Debug, Clone)]
 pub struct TransactionContext {
-    inner: Arc<RwLock<Option<TransactionContextInner>>>,
+    /// Only locked to clone or take the `Arc`. Each operation holds its own clone while it runs, so we know
+    /// whether there are any.
+    inner: Arc<RwLock<Option<Arc<TransactionContextInner>>>>,
+    /// Notified whenever an operation lets go of `inner`.
+    operation_ended: Arc<Event>,
 }
 
 #[derive(derive_more::Debug)]
@@ -54,7 +59,7 @@ pub(crate) struct TransactionContextInner {
     /// repeats. A savepoint rollback restores the ones added after the savepoint started.
     touched_conversations: Mutex<Vec<ConversationId>>,
     #[debug(skip)]
-    transaction: UniqueArc<core_crypto_keystore::Transaction>,
+    transaction: Arc<core_crypto_keystore::Transaction>,
 }
 
 impl CoreCrypto {
@@ -68,12 +73,14 @@ impl CoreCrypto {
 
 impl TransactionContext {
     /// Clear the MLS and Proteus caches so accesses are forced to read from DB state.
-    async fn clear_caches(core_crypto: &CoreCrypto) {
-        if let Some(session) = core_crypto.mls.read().await.as_ref() {
-            session.conversation_cache.lock().await.clear();
+    fn clear_caches(core_crypto: &CoreCrypto) {
+        // don't hold the lock while waiting for the cache
+        let session = core_crypto.mls.read().clone();
+        if let Some(session) = session {
+            session.conversation_cache.lock().clear();
         }
         #[cfg(feature = "proteus")]
-        if let Some(proteus) = core_crypto.proteus.lock().await.as_mut() {
+        if let Some(proteus) = core_crypto.proteus.lock().as_mut() {
             proteus.clear_session_cache();
         }
     }
@@ -86,21 +93,22 @@ impl TransactionContext {
             .map_err(KeystoreError::wrap("creating new transaction"))?;
         if transaction.externally_modified() {
             info!("on initializing a new transaction, DB connection detected external modification; clearing caches");
-            Self::clear_caches(&core_crypto).await;
+            Self::clear_caches(&core_crypto);
         }
         Ok(Self {
-            inner: Arc::new(RwLock::new(Some(TransactionContextInner {
+            inner: Arc::new(RwLock::new(Some(Arc::new(TransactionContextInner {
                 core_crypto,
                 pending_epoch_changes: Default::default(),
                 touched_conversations: Default::default(),
                 transaction,
-            }))),
+            })))),
+            operation_ended: Default::default(),
         })
     }
 
-    pub(crate) async fn session(&self) -> Result<Arc<Session>> {
+    pub(crate) fn session(&self) -> Result<Arc<Session>> {
         let inner = self.inner()?;
-        inner.core_crypto.mls.read().await.as_ref().cloned().ok_or(
+        inner.core_crypto.mls.read().as_ref().cloned().ok_or(
             RecursiveError::context("Getting mls session from transaction context")(
                 mls::session::Error::MlsNotInitialized,
             )
@@ -109,23 +117,23 @@ impl TransactionContext {
     }
 
     #[cfg(test)]
-    pub(crate) async fn set_session_if_exists(&self, new_session: &Arc<Session>) {
+    pub(crate) fn set_session_if_exists(&self, new_session: &Arc<Session>) {
         let Ok(inner) = self.inner() else {
             return;
         };
-        let mut guard = inner.core_crypto.mls.write().await;
+        let mut guard = inner.core_crypto.mls.write();
         if guard.as_ref().is_some() {
             *guard = Some(new_session.clone())
         }
     }
 
-    pub(crate) async fn mls_transport(&self) -> Result<Arc<dyn MlsTransport + 'static>> {
-        Ok(self.session().await?.transport.clone())
+    pub(crate) fn mls_transport(&self) -> Result<Arc<dyn MlsTransport + 'static>> {
+        Ok(self.session()?.transport.clone())
     }
 
     /// Clones the [MlsProvider].
-    pub async fn mls_provider(&self) -> Result<MlsProvider> {
-        Ok(self.session().await?.mls_provider.clone())
+    pub fn mls_provider(&self) -> Result<MlsProvider> {
+        Ok(self.session()?.mls_provider.clone())
     }
 
     pub(crate) fn database(&self) -> Result<Arc<Database>> {
@@ -133,38 +141,43 @@ impl TransactionContext {
         Ok(inner.core_crypto.database.clone())
     }
 
-    pub(crate) async fn pki_environment(&self) -> Result<Arc<PkiEnvironment>> {
+    pub(crate) fn pki_environment(&self) -> Result<Arc<PkiEnvironment>> {
         let inner = self.inner()?;
         inner
             .core_crypto
             .pki_environment
             .read()
-            .await
             .as_ref()
             .map(Clone::clone)
             .ok_or(Error::PkiEnvironmentUnset)
     }
 
-    pub(crate) async fn mls_groups(&self) -> Result<MutexGuardArc<ConversationCache>> {
-        Ok(self.session().await?.conversation_cache.lock_arc().await)
+    pub(crate) fn mls_groups(&self) -> Result<ArcMutexGuard<RawMutex, ConversationCache>> {
+        Ok(self.session()?.conversation_cache.lock_arc())
     }
 
-    pub(crate) async fn queue_epoch_changed(&self, conversation_id: ConversationId, epoch: u64) -> Result<()> {
+    pub(crate) fn queue_epoch_changed(&self, conversation_id: ConversationId, epoch: u64) -> Result<()> {
         let inner = self.inner()?;
-        inner.pending_epoch_changes.lock().await.push((conversation_id, epoch));
+        inner.pending_epoch_changes.lock().push((conversation_id, epoch));
         Ok(())
     }
 
     /// Commits the transaction, meaning it takes all the enqueued operations and persist them into
     /// the keystore. After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
+    ///
+    /// Waits for operations which are still running on this transaction. They include every [`ConversationMut`],
+    /// so drop those first.
+    ///
+    /// [`ConversationMut`]: crate::mls::conversation::ConversationMut
     pub async fn finish(&self) -> Result<()> {
+        let inner = self.take_unused_inner().await?;
         let TransactionContextInner {
             core_crypto,
             pending_epoch_changes,
             transaction: tx,
             ..
-        } = self.take_inner().await?;
+        } = &*inner;
 
         let commit_result = tx
             .commit()
@@ -173,11 +186,13 @@ impl TransactionContext {
             .map_err(Into::into);
 
         if commit_result.is_ok() {
-            if let Some(session) = core_crypto.mls.read().await.as_ref() {
+            // release both locks before awaiting: the observer is foreign code
+            let session = core_crypto.mls.read().clone();
+            if let Some(session) = session {
                 // We need owned values, so we could just clone the conversation ids, but we don't need the events
-                // anymore, so draining the vector works, too.
-                let mut epoch_changes = pending_epoch_changes.lock().await;
-                for (conversation_id, epoch) in epoch_changes.drain(..) {
+                // anymore, so taking the vector works, too.
+                let epoch_changes = std::mem::take(&mut *pending_epoch_changes.lock());
+                for (conversation_id, epoch) in epoch_changes {
                     session.notify_epoch_changed(conversation_id, epoch).await;
                 }
             }
@@ -186,7 +201,7 @@ impl TransactionContext {
             // Commit failed: the keystore is back to its pre-transaction state, but the in-memory
             // caches may have absorbed mutations that never made it to disk. Clear them
             // so subsequent reads load fresh state from the keystore.
-            Self::clear_caches(&core_crypto).await;
+            Self::clear_caches(core_crypto);
         }
 
         commit_result
@@ -195,46 +210,54 @@ impl TransactionContext {
     /// Aborts the transaction, meaning it discards all the enqueued operations.
     /// After that the internal state is switched to invalid, causing errors if
     /// something is called from this object.
-    pub async fn abort(&self) -> Result<()> {
-        let inner = self.take_inner().await?;
+    ///
+    /// Operations which are still running fail the next time they use the database.
+    pub fn abort(&self) -> Result<()> {
+        let inner = self.take_inner()?;
+
+        // Don't rely on dropping the transaction: an operation in flight would keep it alive.
+        let rollback_result = inner
+            .transaction
+            .rollback()
+            .map_err(KeystoreError::wrap("rolling back transaction"))
+            .map_err(Into::into);
 
         // Drop any in-memory state mutated during this transaction; it never reached
         // the keystore and would otherwise diverge from disk after rollback.
-        Self::clear_caches(&inner.core_crypto).await;
+        Self::clear_caches(&inner.core_crypto);
 
-        Ok(())
+        rollback_result
     }
 
     /// Initializes the MLS client of [super::CoreCrypto].
-    pub async fn mls_init(&self, session_id: ClientId, transport: Arc<dyn MlsTransport>) -> Result<()> {
+    pub fn mls_init(&self, session_id: ClientId, transport: Arc<dyn MlsTransport>) -> Result<()> {
         let database = self.database()?;
-        let pki_env = self.pki_environment().await.ok();
+        let pki_env = self.pki_environment().ok();
         let mls_provider = MlsProvider::new_with_pki_env(database.clone(), pki_env);
         let session = Session::new(session_id.clone(), mls_provider, database.into(), transport);
-        self.set_mls_session(session).await?;
+        self.set_mls_session(session)?;
 
         Ok(())
     }
 
     /// Set the `mls_session` Arc (also sets it on the transaction's CoreCrypto instance)
-    pub(crate) async fn set_mls_session(&self, session: Arc<Session>) -> Result<()> {
+    pub(crate) fn set_mls_session(&self, session: Arc<Session>) -> Result<()> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.mls.write().await;
+        let mut guard = inner.core_crypto.mls.write();
         *guard = Some(session);
         Ok(())
     }
 
     /// see [Session::id]
-    pub async fn client_id(&self) -> Result<ClientId> {
-        let session = self.session().await?;
+    pub fn client_id(&self) -> Result<ClientId> {
+        let session = self.session()?;
         Ok(session.id())
     }
 
     /// Generates a random byte array of the specified size
-    pub async fn random_bytes(&self, len: usize) -> Result<Vec<u8>> {
+    pub fn random_bytes(&self, len: usize) -> Result<Vec<u8>> {
         use openmls_traits::random::OpenMlsRand as _;
-        self.mls_provider()
-            .await?
+        self.mls_provider()?
             .crypto()
             .random_vec(len)
             .map_err(OpenMlsError::wrap("generating random vector"))
@@ -254,9 +277,9 @@ impl TransactionContext {
 
     /// Get the data that has previously been set by [TransactionContext::set_data].
     /// This is meant to be used as a check point at the end of a transaction.
-    pub async fn get_data(&self) -> Result<Option<Vec<u8>>> {
+    pub fn get_data(&self) -> Result<Option<Vec<u8>>> {
         let inner = self.inner()?;
-        match inner.transaction.get_unique::<ConsumerData>().await {
+        match inner.transaction.get_unique::<ConsumerData>() {
             Ok(maybe_data) => Ok(maybe_data.map(Arc::unwrap_or_clone).map(Into::into)),
             Err(CryptoKeystoreError::NotFound(..)) => Ok(None),
             Err(err) => Err(KeystoreError::wrap("finding unique consumer data")(err).into()),

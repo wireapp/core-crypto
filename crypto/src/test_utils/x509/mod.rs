@@ -248,10 +248,9 @@ impl X509TestChain {
         use x509_cert::der::Encode as _;
 
         let inner = context.inner().unwrap();
-        let env = context.pki_environment().await.unwrap();
+        let env = context.pki_environment().unwrap();
 
         env.add_trust_anchor(inner.transaction(), self.trust_anchor.certificate.clone())
-            .await
             .expect("can add trust anchor");
 
         for intermediate in &self.intermediates {
@@ -262,7 +261,6 @@ impl X509TestChain {
 
         for (crl_dp, crl) in &self.crls {
             env.save_crl(inner.transaction(), crl_dp, crl.to_der().unwrap().as_slice())
-                .await
                 .expect("can save CRL");
         }
     }

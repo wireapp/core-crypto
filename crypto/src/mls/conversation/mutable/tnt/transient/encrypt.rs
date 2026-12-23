@@ -19,21 +19,17 @@ impl ConversationMut {
     ///
     /// Any feature using a targeted, transient or transient targeted message MUST specify why the lower security
     /// guarantees (compared to MLS application messages) are acceptable and/or how they are mitigated.
-    pub async fn encrypt_transient(&mut self, message: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn encrypt_transient(&mut self, message: Vec<u8>) -> Result<Vec<u8>> {
         let mls_provider = self
             .tx_context
             .mls_provider()
-            .await
             .map_err(RecursiveError::transaction("obtaining crypto provider"))?;
 
         let transient_message = self
-            .mutate_group(async |_, group_state, _| {
-                Self::create_transient_message(group_state, &mls_provider, &message)
-            })
-            .await?;
+            .mutate_group(|_, group_state, _| Self::create_transient_message(group_state, &mls_provider, &message))?;
 
         let tbs = TntMessageTBS::new_transient(transient_message);
-        self.sign_tnt_message(tbs).await
+        self.sign_tnt_message(tbs)
     }
 
     fn create_transient_message(

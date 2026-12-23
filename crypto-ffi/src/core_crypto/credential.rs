@@ -8,18 +8,16 @@ use crate::{CipherSuite, ClientId, CoreCryptoError, CoreCryptoFfi, CoreCryptoRes
 #[uniffi::export]
 impl CoreCryptoFfi {
     /// Get the public key associated with this credential
-    pub async fn public_key(&self, credential_ref: Arc<CredentialRef>) -> CoreCryptoResult<Vec<u8>> {
+    pub fn public_key(&self, credential_ref: Arc<CredentialRef>) -> CoreCryptoResult<Vec<u8>> {
         credential_ref
             .0
             .public_key(&self.inner.database())
-            .await
             .map_err(CoreCryptoError::generic())
     }
 
     /// Get all credentials from this client.
-    pub async fn get_credentials(&self) -> CoreCryptoResult<Vec<Arc<CredentialRef>>> {
+    pub fn get_credentials(&self) -> CoreCryptoResult<Vec<Arc<CredentialRef>>> {
         CryptoCredentialRef::get_all(&self.inner.database())
-            .await
             .map(|credentials| credentials.into_iter().map(CredentialRef::from).map(Arc::new).collect())
             .map_err(CoreCryptoError::generic())
     }
@@ -38,7 +36,7 @@ impl CoreCryptoFfi {
         credential_type = None,
         earliest_validity = None,
     ))]
-    pub async fn find_credentials_ffi(
+    pub fn find_credentials_ffi(
         &self,
         client_id: Option<Arc<ClientId>>,
         public_key: Option<Vec<u8>>,
@@ -47,7 +45,6 @@ impl CoreCryptoFfi {
         earliest_validity: Option<u64>,
     ) -> CoreCryptoResult<Vec<Arc<CredentialRef>>> {
         self.find_credentials_inner(client_id, public_key, cipher_suite, credential_type, earliest_validity)
-            .await
     }
 }
 
@@ -64,7 +61,7 @@ impl CoreCryptoFfi {
         credential_type = None,
         earliest_validity = None,
     ))]
-    pub async fn find_credentials(
+    pub fn find_credentials(
         &self,
         client_id: Option<Arc<ClientId>>,
         public_key: Option<Vec<u8>>,
@@ -73,7 +70,6 @@ impl CoreCryptoFfi {
         earliest_validity: Option<u64>,
     ) -> CoreCryptoResult<Vec<Arc<CredentialRef>>> {
         self.find_credentials_inner(client_id, public_key, cipher_suite, credential_type, earliest_validity)
-            .await
     }
 }
 
@@ -82,7 +78,7 @@ impl CoreCryptoFfi {
     ///
     /// Parameters which are unset or `None` match anything. Those with a particular value find only credentials
     /// matching that value.
-    async fn find_credentials_inner(
+    fn find_credentials_inner(
         &self,
         client_id: Option<Arc<ClientId>>,
         public_key: Option<Vec<u8>>,
@@ -105,7 +101,6 @@ impl CoreCryptoFfi {
         };
 
         CryptoCredentialRef::find(&self.inner.database(), find_filters)
-            .await
             .map(|credentials| credentials.into_iter().map(CredentialRef::from).map(Arc::new).collect())
             .map_err(CoreCryptoError::generic())
     }
@@ -115,11 +110,10 @@ impl CoreCryptoFfi {
     /// - Basic credentials export their public key.
     /// - x509 credentials export the full certificate chain. This enables external tools such as `openssl` to validate
     ///   the certificate chain.
-    pub async fn export_credential_pem(&self, credential_ref: Arc<CredentialRef>) -> CoreCryptoResult<String> {
+    pub fn export_credential_pem(&self, credential_ref: Arc<CredentialRef>) -> CoreCryptoResult<String> {
         let credential = credential_ref
             .0
             .load(&self.inner.database())
-            .await
             .map_err(CoreCryptoError::generic())?;
         Ok(credential.export_pem())
     }

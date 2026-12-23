@@ -14,10 +14,9 @@ use crate::{
 impl super::Conversation {
     /// Exports the clients from a conversation
     /// Does NOT include history client ids.
-    pub async fn get_client_ids(&self) -> Result<Vec<ClientId>> {
+    pub fn get_client_ids(&self) -> Result<Vec<ClientId>> {
         let prefix = HISTORY_CLIENT_ID_PREFIX.as_bytes();
         self.group()
-            .await
             .members()
             .filter_map(|member| readable_client_id(&member))
             .filter(|identity| !identity.starts_with(prefix))
@@ -30,11 +29,10 @@ impl super::Conversation {
     }
 
     /// Exports the history client ids from a conversation
-    pub async fn get_history_client_ids(&self) -> Vec<Vec<u8>> {
+    pub fn get_history_client_ids(&self) -> Vec<Vec<u8>> {
         let prefix = HISTORY_CLIENT_ID_PREFIX.as_bytes();
 
         self.group()
-            .await
             .members()
             .filter_map(|member| {
                 // History clients have basic credentials, whose identity can always be read.
@@ -44,9 +42,8 @@ impl super::Conversation {
             .collect()
     }
     /// Gather pending remove proposals
-    async fn pending_removals(&self) -> Vec<LeafNodeIndex> {
+    fn pending_removals(&self) -> Vec<LeafNodeIndex> {
         self.group()
-            .await
             .pending_proposals()
             .filter_map(|proposal| match proposal.proposal() {
                 Proposal::Remove(remove) => Some(remove.removed()),
@@ -56,11 +53,10 @@ impl super::Conversation {
     }
 
     /// Get actual group members and subtract pending remove proposals
-    pub async fn members_in_next_epoch(&self) -> Result<Vec<ClientId>> {
-        let pending_removals = self.pending_removals().await;
+    pub fn members_in_next_epoch(&self) -> Result<Vec<ClientId>> {
+        let pending_removals = self.pending_removals();
         let existing_clients = self
             .group()
-            .await
             .members()
             .filter_map(|member| {
                 if !pending_removals.contains(&member.index) {

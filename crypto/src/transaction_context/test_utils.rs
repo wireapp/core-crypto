@@ -26,21 +26,21 @@ pub struct EntitiesCount {
 
 impl TransactionContext {
     /// Count the entities
-    pub async fn count_entities(&self) -> EntitiesCount {
+    pub fn count_entities(&self) -> EntitiesCount {
         let inner = self.inner().unwrap();
-        let credential = inner.transaction.count::<StoredCredential>().await.unwrap();
-        let encryption_keypair = inner.transaction.count::<StoredEncryptionKeyPair>().await.unwrap();
-        let epoch_encryption_keypair = inner.transaction.count::<StoredEpochEncryptionKeypair>().await.unwrap();
+        let credential = inner.transaction.count::<StoredCredential>().unwrap();
+        let encryption_keypair = inner.transaction.count::<StoredEncryptionKeyPair>().unwrap();
+        let epoch_encryption_keypair = inner.transaction.count::<StoredEpochEncryptionKeypair>().unwrap();
         // `mls_groups` now holds both established and pending rows, distinguished by `is_pending`,
         // so `group` and `pending_group` come from one `load_all` rather than two separate counts.
-        let all_groups = inner.transaction.load_all::<PersistedMlsGroup>().await.unwrap();
+        let all_groups = inner.transaction.load_all::<PersistedMlsGroup>().unwrap();
         let group = all_groups.iter().filter(|group| !group.is_pending).count() as u32;
         let pending_group = all_groups.iter().filter(|group| group.is_pending).count() as u32;
-        let hpke_private_key = inner.transaction.count::<StoredHpkePrivateKey>().await.unwrap();
-        let key_package = inner.transaction.count::<StoredKeyPackage>().await.unwrap();
+        let hpke_private_key = inner.transaction.count::<StoredHpkePrivateKey>().unwrap();
+        let key_package = inner.transaction.count::<StoredKeyPackage>().unwrap();
         let (buffered_commits, pending_messages) =
-            count_inbox_messages(&inner.transaction.load_all::<InboxMessage>().await.unwrap());
-        let psk_bundle = inner.transaction.count::<StoredPskBundle>().await.unwrap();
+            count_inbox_messages(&inner.transaction().load_all::<InboxMessage>().unwrap());
+        let psk_bundle = inner.transaction.count::<StoredPskBundle>().unwrap();
         EntitiesCount {
             buffered_commits,
             credential,

@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use async_lock::Mutex;
 use core_crypto::RecursiveError;
+use parking_lot::Mutex;
 
 use crate::{
     CoreCryptoError, CoreCryptoResult, CredentialRef, Database, PkiEnvironment, X509CredentialAcquisition,
@@ -21,7 +21,7 @@ impl X509CredentialAcquisition {
     /// Provide `core_crypto_database` if you're using distinct DB instances for `PkiEnvironment` and `CoreCrypto`.
     /// Otherwise, the `PkiEnvironment`'s DB will be used to load the full credential.
     #[cfg_attr(any(feature = "wasm", feature = "napi"), uniffi::constructor)]
-    pub async fn new_from_credential_ref(
+    pub fn new_from_credential_ref(
         pki_environment: Arc<PkiEnvironment>,
         config: X509CredentialAcquisitionConfiguration,
         credential_ref: &CredentialRef,
@@ -41,7 +41,6 @@ impl X509CredentialAcquisition {
         let credential = credential_ref
             .0
             .load(&*database)
-            .await
             .map_err(RecursiveError::context("loading credential from ref"))?;
 
         let key_bytes = credential.signature_key_bytes();
@@ -70,12 +69,11 @@ impl X509CredentialAcquisition {
 /// Otherwise, the `PkiEnvironment`'s DB will be used to load the full credential.
 #[cfg(not(any(feature = "wasm", feature = "napi", target_os = "unknown")))]
 #[uniffi::export(default(core_crypto_database = None))]
-pub async fn x509_credential_acquisition_new_from_credential_ref(
+pub fn x509_credential_acquisition_new_from_credential_ref(
     pki_environment: Arc<PkiEnvironment>,
     config: X509CredentialAcquisitionConfiguration,
     credential_ref: &CredentialRef,
     core_crypto_database: Option<Arc<Database>>,
 ) -> CoreCryptoResult<X509CredentialAcquisition> {
     X509CredentialAcquisition::new_from_credential_ref(pki_environment, config, credential_ref, core_crypto_database)
-        .await
 }

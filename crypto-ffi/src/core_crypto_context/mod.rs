@@ -42,12 +42,12 @@ impl CoreCryptoContext {
     }
 
     /// Returns data previously stored by `set_data`, or `None` if no data has been stored.
-    pub async fn get_data(&self) -> CoreCryptoResult<Option<Vec<u8>>> {
-        self.inner.get_data().await.map_err(Into::into)
+    pub fn get_data(&self) -> CoreCryptoResult<Option<Vec<u8>>> {
+        self.inner.get_data().map_err(Into::into)
     }
 
     /// Generates `len` random bytes from the cryptographically secure RNG.
-    pub async fn random_bytes(&self, len: u32) -> CoreCryptoResult<Vec<u8>> {
-        self.inner.random_bytes(len as _).await.map_err(Into::into)
+    pub fn random_bytes(&self, len: u32) -> CoreCryptoResult<Vec<u8>> {
+        self.inner.random_bytes(len as _).map_err(Into::into)
     }
 }

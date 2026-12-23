@@ -69,13 +69,11 @@ impl CoreCryptoFfi {
     ///
     /// This function should be called 0 or 1 times in a session's lifetime. If called
     /// when an epoch observer already exists, this will return an error.
-    pub async fn register_epoch_observer(&self, epoch_observer: Arc<dyn EpochObserver>) -> CoreCryptoResult<()> {
+    pub fn register_epoch_observer(&self, epoch_observer: Arc<dyn EpochObserver>) -> CoreCryptoResult<()> {
         let shim = Arc::new(ObserverShim(epoch_observer));
         self.inner
-            .mls_session()
-            .await?
+            .mls_session()?
             .register_epoch_observer(shim)
-            .await
             .map_err(CoreCryptoError::generic())
     }
 }

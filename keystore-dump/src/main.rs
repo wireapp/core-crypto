@@ -40,7 +40,7 @@ async fn main() -> anyhow::Result<()> {
     let mut json_map = json_serializer.serialize_map(None)?;
 
     let mut credentials: Vec<serde_json::Value> = vec![];
-    for cred in keystore.load_all::<StoredCredential>().await?.into_iter() {
+    for cred in keystore.load_all::<StoredCredential>()?.into_iter() {
         let mls_credential = openmls::prelude::Credential::tls_deserialize(&mut cred.credential.as_slice())?;
         let mls_keypair = openmls_basic_credential::SignatureKeyPair::from_raw(
             core_crypto::CipherSuite::try_from(cred.ciphersuite)
@@ -63,8 +63,7 @@ async fn main() -> anyhow::Result<()> {
     json_map.serialize_entry("mls_credentials", &credentials)?;
 
     let hpke_sks: Vec<openmls_traits::types::HpkePrivateKey> = keystore
-        .load_all::<StoredHpkePrivateKey>()
-        .await?
+        .load_all::<StoredHpkePrivateKey>()?
         .into_iter()
         .map(|hpke_sk| postcard::from_bytes::<openmls_traits::types::HpkePrivateKey>(&hpke_sk.secret_key))
         .collect::<postcard::Result<_>>()?;
@@ -78,8 +77,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let hpke_keypairs: Vec<EncryptionKeyPair> = keystore
-        .load_all::<StoredEncryptionKeyPair>()
-        .await?
+        .load_all::<StoredEncryptionKeyPair>()?
         .into_iter()
         .map(|hpke_kp| postcard::from_bytes::<EncryptionKeyPair>(&hpke_kp.sk))
         .collect::<postcard::Result<_>>()?;
@@ -87,8 +85,7 @@ async fn main() -> anyhow::Result<()> {
 
     // openmls's `PskBundle` is private to it, so these are dumped as they're stored.
     let external_psks: std::collections::HashMap<String, String> = keystore
-        .load_all::<StoredPskBundle>()
-        .await?
+        .load_all::<StoredPskBundle>()?
         .into_iter()
         .map(|psk| (hex::encode(&psk.psk_id), hex::encode(&psk.psk)))
         .collect();
@@ -96,15 +93,14 @@ async fn main() -> anyhow::Result<()> {
     json_map.serialize_entry("external_psks", &external_psks)?;
 
     let keypackages: Vec<openmls::prelude::KeyPackage> = keystore
-        .load_all::<StoredKeyPackage>()
-        .await?
+        .load_all::<StoredKeyPackage>()?
         .into_iter()
         .map(|kp| postcard::from_bytes::<openmls::prelude::KeyPackage>(&kp.key_package))
         .collect::<postcard::Result<_>>()?;
     json_map.serialize_entry("mls_keypackages", &keypackages)?;
 
     // openmls's state of each group isn't dumped: it can't be serialized as a whole.
-    let all_groups = keystore.load_all::<PersistedMlsGroup>().await?;
+    let all_groups = keystore.load_all::<PersistedMlsGroup>()?;
     let (pending_groups, groups) = all_groups.into_iter().partition::<Vec<_>, _>(|group| group.is_pending);
     let group_json = |group: &PersistedMlsGroup| {
         serde_json::json!({
@@ -123,7 +119,7 @@ async fn main() -> anyhow::Result<()> {
         &pending_groups.iter().map(|g| group_json(g)).collect::<Vec<_>>(),
     )?;
 
-    if let Some(proteus_identity) = keystore.get_unique::<ProteusIdentity>().await? {
+    if let Some(proteus_identity) = keystore.get_unique::<ProteusIdentity>()? {
         let identity = {
             let sk = proteus_identity.sk_raw()?;
             let pk = proteus_identity.pk_raw()?;
@@ -132,16 +128,14 @@ async fn main() -> anyhow::Result<()> {
         json_map.serialize_entry("proteus_identity", &identity)?;
 
         let prekeys: Vec<proteus_wasm::keys::PreKey> = keystore
-            .load_all::<ProteusPrekey>()
-            .await?
+            .load_all::<ProteusPrekey>()?
             .into_iter()
             .map(|pk| proteus_wasm::keys::PreKey::deserialise(&pk.prekey))
             .collect::<Result<Vec<_>, proteus_wasm::DecodeError>>()?;
         json_map.serialize_entry("proteus_prekeys", &prekeys)?;
 
         let proteus_sessions: Vec<proteus_wasm::session::Session<proteus_wasm::keys::IdentityKeyPair>> = keystore
-            .load_all::<ProteusSession>()
-            .await?
+            .load_all::<ProteusSession>()?
             .into_iter()
             .map(|session| proteus_wasm::session::Session::deserialise(identity.clone(), &session.session))
             .collect::<Result<Vec<_>, proteus_wasm::DecodeError>>()?;

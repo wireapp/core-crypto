@@ -28,6 +28,7 @@ async-trait.workspace = true
 const_format.workspace = true
 core-crypto-macros.workspace = true
 derive_more.workspace = true
+event-listener.workspace = true
 hex.workspace = true
 log = { workspace = true }
 obfuscate = { workspace = true, features = ["openmls"] }
@@ -37,6 +38,7 @@ openmls-legacy.workspace = true
 openmls_basic_credential-legacy.workspace = true
 openmls_traits-legacy.workspace = true
 openmls_x509_credential-legacy.workspace = true
+parking_lot.workspace = true
 postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 proteus-traits = { workspace = true, optional = true }
 rand.workspace = true
@@ -57,7 +59,6 @@ sha2.workspace = true
 thiserror.workspace = true
 x509-cert = { workspace = true, features = ["fingerprint"] }
 zeroize = { workspace = true, features = ["zeroize_derive"] }
-parking_lot = { version = "0.13.0", features = ["arc_lock"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3.7"

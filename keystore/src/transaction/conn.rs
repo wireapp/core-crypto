@@ -1,73 +1,67 @@
-use std::ops::Deref;
+use std::{
+    ops::Deref,
+    sync::{Arc, atomic::Ordering},
+};
 
-use async_lock::MutexGuardArc;
-use parking_lot::{ArcMutexGuard, RawMutex};
+use parking_lot::MutexGuard;
 use rusqlite::Connection;
 
-use super::{GUARD_EXPECTATION, Transaction};
-use crate::{CryptoKeystoreError, CryptoKeystoreResult, unique_arc::ArcWithReadGuard};
-
-/// The type of the guard we end up holding over the connection.
-type InternalGuard = ArcMutexGuard<RawMutex, Option<MutexGuardArc<rusqlite::Connection>>>;
-/// Keeps the wrapper alive for as long as this guard exists.
-///
-/// - `None` when the caller already holds a [`&Transaction`][Transaction], where borrowck provides the same guarantee.
-/// - `Some` when the caller upgraded a weak reference; this holds the reference for the duration that this connection
-///   is held, ensuring that it stays alive.
-type Keepalive = Option<ArcWithReadGuard<Transaction>>;
+use super::Transaction;
+use crate::{CryptoKeystoreError, CryptoKeystoreResult};
 
 /// A guard over the connection belonging to an in-flight transaction.
 ///
 /// Derefs to the [`Connection`] on which `BEGIN IMMEDIATE` was issued, so reads through it
 /// see the transaction's uncommitted writes and writes through it join the transaction.
-///
-/// Field order is load-bearing, for the same reason as [`ArcWithReadGuard`]: `guard` must be
-/// released before `_keepalive`. Were `_keepalive` to drop first it could drop the wrapper's
-/// last strong reference, and [`Transaction::drop`] would then block trying to lock a
-/// mutex we still hold.
-pub struct TransactionConnection {
-    guard: InternalGuard,
-    _keepalive: Keepalive,
+pub struct TransactionConnection<'a> {
+    guard: MutexGuard<'a, Connection>,
 }
 
-impl TransactionConnection {
-    /// Construct this transaction connection, checking that the transaction is in fact still alive.
-    fn new(guard: InternalGuard, keepalive: Keepalive) -> CryptoKeystoreResult<Self> {
-        let connection = Self {
-            guard,
-            _keepalive: keepalive,
-        };
-        // Construct first so field order also releases locks before the keepalive
-        // on the error path.
-        if !Transaction::is_active(&connection) {
-            return Err(CryptoKeystoreError::UnexpectedRollback);
-        }
-        Ok(connection)
-    }
-}
-
-impl Deref for TransactionConnection {
+impl Deref for TransactionConnection<'_> {
     type Target = Connection;
 
     fn deref(&self) -> &Connection {
-        self.guard.as_ref().expect(GUARD_EXPECTATION)
+        &self.guard
     }
 }
 
 impl Transaction {
     /// Guard over this transaction's connection.
     ///
-    /// Errors if SQLite has already rolled this transaction back under us.
-    pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection> {
-        TransactionConnection::new(self.conn.lock_arc(), None)
+    /// Errors if this transaction has ended, or if SQLite has already rolled it back under us.
+    pub fn conn(&self) -> CryptoKeystoreResult<TransactionConnection<'_>> {
+        let guard = self.database.conn.lock();
+        // Check this first: the active transaction on this connection might be somebody else's by now.
+        if self.lock_guard.lock().is_none() {
+            return Err(CryptoKeystoreError::TransactionEnded);
+        }
+        if !Self::is_active(&guard) {
+            return Err(CryptoKeystoreError::UnexpectedRollback);
+        }
+        Ok(TransactionConnection { guard })
     }
 }
 
-impl TransactionConnection {
-    /// As [`Transaction::conn`], for callers who reached the transaction
-    /// through a weak reference and must keep it alive.
-    pub(crate) fn shared(wrapper: ArcWithReadGuard<Transaction>) -> CryptoKeystoreResult<Self> {
-        let guard = wrapper.conn.lock_arc();
-        Self::new(guard, Some(wrapper))
+/// Keeps a transaction from being committed while an operation which doesn't own it is using it.
+#[derive(derive_more::Deref)]
+pub(crate) struct TransactionUse(#[deref(forward)] Arc<Transaction>);
+
+impl TransactionUse {
+    /// `None` if the transaction has already ended.
+    pub(crate) fn new(transaction: Arc<Transaction>) -> Option<Self> {
+        {
+            // committing locks the connection too, so it either sees this use or has already happened
+            let _conn = transaction.database.conn.lock();
+            transaction.lock_guard.lock().as_ref()?;
+            transaction.uses.fetch_add(1, Ordering::Relaxed);
+        }
+        Some(Self(transaction))
+    }
+}
+
+impl Drop for TransactionUse {
+    fn drop(&mut self) {
+        self.0.uses.fetch_sub(1, Ordering::Relaxed);
+        self.0.use_ended.notify(usize::MAX);
     }
 }

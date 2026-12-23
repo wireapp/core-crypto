@@ -10,11 +10,8 @@ use crate::{ClientId, CredentialType, WireIdentity};
 pub(crate) trait CredentialExt {
     fn parse_leaf_cert(&self) -> Result<Option<Certificate>>;
     fn get_type(&self) -> Result<CredentialType>;
-    async fn extract_identity(
-        &self,
-        signature_scheme: SignatureScheme,
-        env: Option<&PkiEnvironment>,
-    ) -> Result<WireIdentity>;
+    fn extract_identity(&self, signature_scheme: SignatureScheme, env: Option<&PkiEnvironment>)
+    -> Result<WireIdentity>;
     fn extract_public_key(&self) -> Result<Option<Vec<u8>>>;
     fn is_basic(&self) -> bool;
 }
@@ -28,7 +25,7 @@ impl CredentialExt for CredentialWithKey {
         self.credential.get_type()
     }
 
-    async fn extract_identity(
+    fn extract_identity(
         &self,
         signature_scheme: SignatureScheme,
         env: Option<&PkiEnvironment>,
@@ -43,7 +40,7 @@ impl CredentialExt for CredentialWithKey {
                     .ok_or(Error::InvalidIdentity)?
                     .as_slice();
                 use wire_e2e_identity::WireIdentityReader as _;
-                let identity = leaf.extract_identity(env).await.map_err(|_| Error::InvalidIdentity)?;
+                let identity = leaf.extract_identity(env).map_err(|_| Error::InvalidIdentity)?;
                 WireIdentity::try_from((identity, leaf)).map_err(|_| Error::InvalidIdentity)
             }
             _ => {
@@ -93,7 +90,7 @@ impl CredentialExt for Credential {
         self.credential_type().try_into()
     }
 
-    async fn extract_identity(
+    fn extract_identity(
         &self,
         _signature_scheme: SignatureScheme,
         _env: Option<&PkiEnvironment>,

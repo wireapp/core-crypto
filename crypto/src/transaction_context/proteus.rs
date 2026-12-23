@@ -5,19 +5,17 @@ use crate::{RecursiveError, proteus::ProteusCentral};
 
 impl TransactionContext {
     /// Initializes the proteus client
-    pub async fn proteus_init(&self) -> Result<()> {
+    pub fn proteus_init(&self) -> Result<()> {
         let inner = self.inner()?;
-        let proteus_client = ProteusCentral::try_new(&inner.transaction)
-            .await
+        let proteus_client = ProteusCentral::try_new(inner.transaction())
             .map_err(RecursiveError::context("creating new proteus client"))?;
 
         // ? Make sure the last resort prekey exists
         let _ = proteus_client
-            .last_resort_prekey(&inner.transaction)
-            .await
+            .last_resort_prekey(inner.transaction())
             .map_err(RecursiveError::context("getting last resort prekey"))?;
 
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         *guard = Some(proteus_client);
         Ok(())
     }
@@ -26,14 +24,14 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_session_from_prekey(&self, session_id: &str, prekey: &[u8]) -> Result<()> {
+    pub fn proteus_session_from_prekey(&self, session_id: &str, prekey: &[u8]) -> Result<()> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         let session = proteus
             .session_from_prekey(session_id, prekey)
             .map_err(RecursiveError::context("creating proteus session from prekey"))?;
-        ProteusCentral::session_save_by_ref(&inner.transaction, session)
+        ProteusCentral::session_save_by_ref(inner.transaction(), session)
             .map_err(RecursiveError::context("saving proteus session by ref"))?;
         Ok(())
     }
@@ -42,15 +40,14 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_session_from_message(&self, session_id: &str, envelope: &[u8]) -> Result<Vec<u8>> {
+    pub fn proteus_session_from_message(&self, session_id: &str, envelope: &[u8]) -> Result<Vec<u8>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         let (session, message) = proteus
-            .session_from_message(&inner.transaction, session_id, envelope)
-            .await
+            .session_from_message(inner.transaction(), session_id, envelope)
             .map_err(RecursiveError::context("creating proteus sesseion from message"))?;
-        ProteusCentral::session_save_by_ref(&inner.transaction, session)
+        ProteusCentral::session_save_by_ref(inner.transaction(), session)
             .map_err(RecursiveError::context("saving proteus session by ref"))?;
         Ok(message)
     }
@@ -59,13 +56,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_session_save(&self, session_id: &str) -> Result<()> {
+    pub fn proteus_session_save(&self, session_id: &str) -> Result<()> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .session_save(&inner.transaction, session_id)
-            .await
+            .session_save(inner.transaction(), session_id)
             .map_err(RecursiveError::context("saving proteus session"))
             .map_err(Into::into)
     }
@@ -74,12 +70,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_session_delete(&self, session_id: &str) -> Result<()> {
+    pub fn proteus_session_delete(&self, session_id: &str) -> Result<()> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .session_delete(&inner.transaction, session_id)
+            .session_delete(inner.transaction(), session_id)
             .map_err(RecursiveError::context("deleting proteus session"))
             .map_err(Into::into)
     }
@@ -88,13 +84,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_session_exists(&self, session_id: &str) -> Result<bool> {
+    pub fn proteus_session_exists(&self, session_id: &str) -> Result<bool> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .session_exists(session_id, &inner.transaction)
-            .await
+            .session_exists(session_id, inner.transaction())
             .map_err(RecursiveError::context("checking whether proteus session exists"))
             .map_err(Into::into)
     }
@@ -103,13 +98,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_decrypt(&self, session_id: &str, ciphertext: &[u8]) -> Result<Vec<u8>> {
+    pub fn proteus_decrypt(&self, session_id: &str, ciphertext: &[u8]) -> Result<Vec<u8>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .decrypt(&inner.transaction, session_id, ciphertext)
-            .await
+            .decrypt(inner.transaction(), session_id, ciphertext)
             .map_err(RecursiveError::context("decrypting proteus message"))
             .map_err(Into::into)
     }
@@ -118,13 +112,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_encrypt(&self, session_id: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
+    pub fn proteus_encrypt(&self, session_id: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .encrypt(&inner.transaction, session_id, plaintext)
-            .await
+            .encrypt(inner.transaction(), session_id, plaintext)
             .map_err(RecursiveError::context("encrypting proteus message"))
             .map_err(Into::into)
     }
@@ -134,17 +127,16 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_encrypt_batched(
+    pub fn proteus_encrypt_batched(
         &self,
         sessions: &[impl AsRef<str>],
         plaintext: &[u8],
     ) -> Result<std::collections::HashMap<String, Vec<u8>>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .encrypt_batched(&inner.transaction, sessions, plaintext)
-            .await
+            .encrypt_batched(inner.transaction(), sessions, plaintext)
             .map_err(RecursiveError::context("batch encrypting proteus message"))
             .map_err(Into::into)
     }
@@ -159,13 +151,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_new_prekey(&self, prekey_id: u16) -> Result<Vec<u8>> {
+    pub fn proteus_new_prekey(&self, prekey_id: u16) -> Result<Vec<u8>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .new_prekey(prekey_id, &inner.transaction)
-            .await
+            .new_prekey(prekey_id, inner.transaction())
             .map_err(RecursiveError::context("new proteus prekey"))
             .map_err(Into::into)
     }
@@ -175,26 +166,24 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_new_prekey_auto(&self) -> Result<(u16, Vec<u8>)> {
+    pub fn proteus_new_prekey_auto(&self) -> Result<(u16, Vec<u8>)> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .new_prekey_auto(&inner.transaction)
-            .await
+            .new_prekey_auto(inner.transaction())
             .map_err(RecursiveError::context("proteus new prekey auto"))
             .map_err(Into::into)
     }
 
     /// Returns the last resort prekey
-    pub async fn proteus_last_resort_prekey(&self) -> Result<Vec<u8>> {
+    pub fn proteus_last_resort_prekey(&self) -> Result<Vec<u8>> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
 
         proteus
-            .last_resort_prekey(&inner.transaction)
-            .await
+            .last_resort_prekey(inner.transaction())
             .map_err(RecursiveError::context("getting proteus last resort prekey"))
             .map_err(Into::into)
     }
@@ -208,9 +197,9 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_fingerprint(&self) -> Result<String> {
+    pub fn proteus_fingerprint(&self) -> Result<String> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         Ok(proteus.fingerprint())
     }
@@ -219,13 +208,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_fingerprint_local(&self, session_id: &str) -> Result<String> {
+    pub fn proteus_fingerprint_local(&self, session_id: &str) -> Result<String> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .fingerprint_local(session_id, &inner.transaction)
-            .await
+            .fingerprint_local(session_id, inner.transaction())
             .map_err(RecursiveError::context("getting proteus fingerprint local"))
             .map_err(Into::into)
     }
@@ -234,13 +222,12 @@ impl TransactionContext {
     ///
     /// Warning: The Proteus client **MUST** be initialized with [TransactionContext::proteus_init] first or an error
     /// will be returned
-    pub async fn proteus_fingerprint_remote(&self, session_id: &str) -> Result<String> {
+    pub fn proteus_fingerprint_remote(&self, session_id: &str) -> Result<String> {
         let inner = self.inner()?;
-        let mut guard = inner.core_crypto.proteus.lock().await;
+        let mut guard = inner.core_crypto.proteus.lock();
         let proteus = guard.as_mut().ok_or(Error::ProteusNotInitialized)?;
         proteus
-            .fingerprint_remote(session_id, &inner.transaction)
-            .await
+            .fingerprint_remote(session_id, inner.transaction())
             .map_err(RecursiveError::context("geeting proteus fingerprint remote"))
             .map_err(Into::into)
     }

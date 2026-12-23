@@ -7,10 +7,10 @@ impl CoreCrypto {
     /// Warning: The Proteus client **MUST** be initialized with
     /// [crate::transaction_context::TransactionContext::proteus_init] first or an error will be
     /// returned
-    pub async fn proteus_session_exists(&self, session_id: &str) -> Result<bool> {
-        let mut mutex = self.proteus.lock().await;
+    pub fn proteus_session_exists(&self, session_id: &str) -> Result<bool> {
+        let mut mutex = self.proteus.lock();
         let proteus = mutex.as_mut().ok_or(Error::ProteusNotInitialized)?;
-        proteus.session_exists(session_id, &*self.database).await
+        proteus.session_exists(session_id, &*self.database)
     }
 
     /// Returns the proteus last resort prekey id (u16::MAX = 65535)
@@ -23,8 +23,8 @@ impl CoreCrypto {
     /// Warning: The Proteus client **MUST** be initialized with
     /// [crate::transaction_context::TransactionContext::proteus_init] first or an error will be
     /// returned
-    pub async fn proteus_fingerprint(&self) -> Result<String> {
-        let mutex = self.proteus.lock().await;
+    pub fn proteus_fingerprint(&self) -> Result<String> {
+        let mutex = self.proteus.lock();
         let proteus = mutex.as_ref().ok_or(Error::ProteusNotInitialized)?;
         Ok(proteus.fingerprint())
     }
@@ -34,10 +34,10 @@ impl CoreCrypto {
     /// Warning: The Proteus client **MUST** be initialized with
     /// [crate::transaction_context::TransactionContext::proteus_init] first or an error will be
     /// returned
-    pub async fn proteus_fingerprint_local(&self, session_id: &str) -> Result<String> {
-        let mut mutex = self.proteus.lock().await;
+    pub fn proteus_fingerprint_local(&self, session_id: &str) -> Result<String> {
+        let mut mutex = self.proteus.lock();
         let proteus = mutex.as_mut().ok_or(Error::ProteusNotInitialized)?;
-        proteus.fingerprint_local(session_id, &*self.database).await
+        proteus.fingerprint_local(session_id, &*self.database)
     }
 
     /// Returns the proteus identity's public key fingerprint
@@ -45,10 +45,10 @@ impl CoreCrypto {
     /// Warning: The Proteus client **MUST** be initialized with
     /// [crate::transaction_context::TransactionContext::proteus_init] first or an error will be
     /// returned
-    pub async fn proteus_fingerprint_remote(&self, session_id: &str) -> Result<String> {
-        let mut mutex = self.proteus.lock().await;
+    pub fn proteus_fingerprint_remote(&self, session_id: &str) -> Result<String> {
+        let mut mutex = self.proteus.lock();
         let proteus = mutex.as_mut().ok_or(Error::ProteusNotInitialized)?;
-        proteus.fingerprint_remote(session_id, &*self.database).await
+        proteus.fingerprint_remote(session_id, &*self.database)
     }
 }
 
@@ -71,8 +71,8 @@ mod tests {
 
         let cc = CoreCrypto::new(db);
         let context = cc.new_transaction().await.unwrap();
-        assert!(context.proteus_init().await.is_ok());
-        assert!(context.proteus_new_prekey(1).await.is_ok());
+        assert!(context.proteus_init().is_ok());
+        assert!(context.proteus_new_prekey(1).is_ok());
         context.finish().await.unwrap();
         #[cfg(not(target_os = "unknown"))]
         drop(db_file);
@@ -92,25 +92,25 @@ mod tests {
 
         let cc = CoreCrypto::new(db.clone());
         let hooks = Arc::new(DummyPkiEnvironmentHooks);
-        let pki_env = PkiEnvironment::new(hooks, db).await.expect("creating pki environment");
-        cc.set_pki_environment(Some(Arc::new(pki_env))).await;
+        let pki_env = PkiEnvironment::new(hooks, db).expect("creating pki environment");
+        cc.set_pki_environment(Some(Arc::new(pki_env)));
         let transaction = cc.new_transaction().await.unwrap();
         if case.supports_x509() {
             let x509_test_chain = X509TestChain::init_empty(case.signature_scheme());
             x509_test_chain.register_with_central(&transaction).await;
         }
-        assert!(transaction.proteus_init().await.is_ok());
+        assert!(transaction.proteus_init().is_ok());
         // proteus is initialized, prekeys can be generated
-        assert!(transaction.proteus_new_prekey(1).await.is_ok());
+        assert!(transaction.proteus_new_prekey(1).is_ok());
         // 👇 and so a unique 'client_id' can be fetched from wire-server
         let transport = Arc::new(CoreCryptoTransportSuccessProvider::default());
-        let credential = case.generate_credential().await;
+        let credential = case.generate_credential();
         let session_id = credential.client_id().to_owned();
-        transaction.mls_init(session_id, transport).await.unwrap();
-        let credential_ref = transaction.add_credential(credential).await.unwrap();
+        transaction.mls_init(session_id, transport).unwrap();
+        let credential_ref = transaction.add_credential(credential).unwrap();
 
         // expect MLS to work
-        assert!(transaction.generate_key_package(&credential_ref, None).await.is_ok());
+        assert!(transaction.generate_key_package(&credential_ref, None).is_ok());
 
         #[cfg(not(target_os = "unknown"))]
         drop(db_file);

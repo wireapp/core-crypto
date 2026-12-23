@@ -21,21 +21,19 @@ impl TransactionContext {
     /// because in case x509 credentials are used, HTTP requests are done to fetch new certificate revocation lists.
     pub async fn check_credentials(&self) -> Result<()> {
         let inner = self.inner()?;
-        let env = self.pki_environment().await?;
+        let env = self.pki_environment()?;
 
-        let credentials = Credential::get_all(&inner.transaction)
-            .await
-            .map_err(RecursiveError::context("getting all credentials"))?;
-        let trust_anchors = env.get_trust_anchors().await;
+        let credentials =
+            Credential::get_all(inner.transaction()).map_err(RecursiveError::context("getting all credentials"))?;
+        let trust_anchors = env.get_trust_anchors();
 
-        let session = self.session().await?;
-        let conversations = Conversation::load_all(&session).await.map_err(RecursiveError::context(
+        let session = self.session()?;
+        let conversations = Conversation::load_all(&session).map_err(RecursiveError::context(
             "loading all conversations to check if the credential to be removed is present",
         ))?;
-        let relevant_crl_uris =
-            Self::get_crl_uris(trust_anchors.iter(), credentials.iter(), conversations.values()).await?;
+        let relevant_crl_uris = Self::get_crl_uris(trust_anchors.iter(), credentials.iter(), conversations.values())?;
 
-        self.clean_up_irrelevant_crls(&relevant_crl_uris).await?;
+        self.clean_up_irrelevant_crls(&relevant_crl_uris)?;
 
         let crls = env
             .fetch_crls(relevant_crl_uris.iter().map(AsRef::as_ref))
@@ -44,8 +42,7 @@ impl TransactionContext {
 
         // store fresh CRLs
         for (crl_uri, crl) in crls {
-            env.save_crl(&inner.transaction, &crl_uri, &crl)
-                .await
+            env.save_crl(inner.transaction(), &crl_uri, &crl)
                 .map_err(RecursiveError::e2e_identity("saving CRL"))?;
         }
 
@@ -55,7 +52,7 @@ impl TransactionContext {
         // Ideally, we can load credentials by type from db as we actually only care about X509 checks.
         // Unfortunately, this is not supported yet.
         for credential in credentials {
-            if credential.check(&env).await.is_err() {
+            if credential.check(&env).is_err() {
                 invalid_credential_refs.push(CredentialRef::from_credential(&credential));
             }
         }
@@ -71,10 +68,10 @@ impl TransactionContext {
     /// - the stored credentials
     /// - the trust anchor
     /// - MLS groups
-    async fn get_crl_uris(
-        trust_anchors: impl Iterator<Item = &Certificate>,
-        credentials: impl Iterator<Item = &Credential>,
-        conversations: impl Iterator<Item = &Conversation>,
+    fn get_crl_uris<'a>(
+        trust_anchors: impl Iterator<Item = &'a Certificate>,
+        credentials: impl Iterator<Item = &'a Credential>,
+        conversations: impl Iterator<Item = &'a Conversation>,
     ) -> Result<CrlUris> {
         let mls_credentials = credentials
             .filter(|credential| credential.credential_type == CredentialType::X509)
@@ -92,7 +89,7 @@ impl TransactionContext {
         }
 
         for conversation in conversations {
-            let uris_from_group = extract_crl_uris_from_group(&*conversation.group().await)
+            let uris_from_group = extract_crl_uris_from_group(&conversation.group())
                 .map_err(RecursiveError::context("extracting CRL URLs from MLS groups"))?;
             crl_uris.extend(uris_from_group);
         }
@@ -100,12 +97,11 @@ impl TransactionContext {
         Ok(crl_uris)
     }
 
-    async fn clean_up_irrelevant_crls(&self, relevant_crl_uris: &CrlUris) -> Result<()> {
+    fn clean_up_irrelevant_crls(&self, relevant_crl_uris: &CrlUris) -> Result<()> {
         let inner = self.inner()?;
         for db_crl in inner
             .transaction
             .load_all::<X509Crl>()
-            .await
             .map_err(KeystoreError::wrap("getting all database CRLs"))?
         {
             if !relevant_crl_uris.contains(&db_crl.distribution_point) {

@@ -28,10 +28,9 @@ fn inbox_message(conversation_id: &[u8], message: &[u8], arrival_sequence: u64) 
 }
 
 /// The message bytes of every inbox message in the store, sorted.
-async fn stored_messages(store: &Database) -> Vec<Vec<u8>> {
+fn stored_messages(store: &Database) -> Vec<Vec<u8>> {
     let mut messages = store
         .load_all::<InboxMessage>()
-        .await
         .unwrap()
         .into_iter()
         .map(std::sync::Arc::unwrap_or_clone)
@@ -110,7 +109,6 @@ async fn can_save_an_inbox_message_for_any_conversation(#[case] is_pending: bool
     assert_eq!(
         store
             .get::<InboxMessage>(&primary_key(CONVERSATION_ID, MESSAGE))
-            .await
             .unwrap()
             .as_deref(),
         Some(&expected),
@@ -134,7 +132,6 @@ async fn can_get_a_saved_inbox_message_by_primary_key() {
 
     let fetched = store
         .get::<InboxMessage>(&primary_key(CONVERSATION_ID, MESSAGE))
-        .await
         .unwrap()
         .expect("the inbox message was committed, so it must be gettable by primary key");
     assert_eq!(*fetched, expected);
@@ -156,21 +153,21 @@ async fn can_delete_an_inbox_message_by_primary_key() {
     inbox_message(CONVERSATION_ID, MESSAGE, 1).save(&*tx).unwrap();
     inbox_message(CONVERSATION_ID, SIBLING_MESSAGE, 2).save(&*tx).unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(store.count::<InboxMessage>().await.unwrap(), 2);
+    assert_eq!(store.count::<InboxMessage>().unwrap(), 2);
 
     let tx = store.new_transaction().await.unwrap();
     InboxMessage::delete(&*tx, &doomed_key).unwrap();
     tx.commit().await.unwrap();
 
     assert!(
-        store.get::<InboxMessage>(&doomed_key).await.unwrap().is_none(),
+        store.get::<InboxMessage>(&doomed_key).unwrap().is_none(),
         "the message deleted by primary key must be gone"
     );
     assert!(
-        store.get::<InboxMessage>(&sibling_key).await.unwrap().is_some(),
+        store.get::<InboxMessage>(&sibling_key).unwrap().is_some(),
         "deleting by primary key must not touch other messages in the same conversation"
     );
-    assert_eq!(store.count::<InboxMessage>().await.unwrap(), 1);
+    assert_eq!(store.count::<InboxMessage>().unwrap(), 1);
 }
 
 /// Deleting by conversation id takes out every inbox message in that conversation, and nothing else.
@@ -190,19 +187,19 @@ async fn can_delete_all_inbox_messages_of_a_conversation() {
     inbox_message(CONVERSATION_ID, SIBLING_MESSAGE, 2).save(&*tx).unwrap();
     inbox_message(OTHER_CONVERSATION_ID, MESSAGE, 3).save(&*tx).unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(store.count::<InboxMessage>().await.unwrap(), 3);
+    assert_eq!(store.count::<InboxMessage>().unwrap(), 3);
 
     let tx = store.new_transaction().await.unwrap();
     InboxMessage::delete_all_matching(&*tx, ConversationIdRef::new(CONVERSATION_ID)).unwrap();
     tx.commit().await.unwrap();
 
     assert_eq!(
-        store.count::<InboxMessage>().await.unwrap(),
+        store.count::<InboxMessage>().unwrap(),
         1,
         "every message in the cleared conversation must be gone"
     );
     assert!(
-        store.get::<InboxMessage>(&survivor_key).await.unwrap().is_some(),
+        store.get::<InboxMessage>(&survivor_key).unwrap().is_some(),
         "clearing one conversation must not touch another conversation's messages"
     );
 }
@@ -243,7 +240,6 @@ async fn saving_a_duplicate_inbox_message_changes_nothing() {
     assert_eq!(
         store
             .get::<InboxMessage>(&primary_key(CONVERSATION_ID, MESSAGE))
-            .await
             .unwrap()
             .as_deref(),
         Some(&original),
@@ -349,7 +345,7 @@ async fn take_removes_matching_inbox_messages_and_returns_them_in_replay_order()
     let mut expected_remaining = [other_epoch, other_reason, other_conversation].map(|m| m.message);
     expected_remaining.sort();
     assert_eq!(
-        stored_messages(&store).await,
+        stored_messages(&store),
         expected_remaining,
         "take must remove the messages it returns, and only those"
     );
@@ -398,7 +394,7 @@ async fn take_without_an_epoch_returns_inbox_messages_from_every_epoch() {
         "take without an epoch must return the messages from every epoch"
     );
     assert_eq!(
-        stored_messages(&store).await,
+        stored_messages(&store),
         [other_reason.message],
         "take without an epoch must still only remove messages waiting for the given reason"
     );
@@ -448,7 +444,7 @@ async fn drop_stale_removes_only_stale_inbox_messages(
         "drop_stale must report how many messages it dropped"
     );
     assert_eq!(
-        store.count::<InboxMessage>().await.unwrap(),
+        store.count::<InboxMessage>().unwrap(),
         u32::from(!is_stale),
         "drop_stale must remove the message if and only if it is stale"
     );

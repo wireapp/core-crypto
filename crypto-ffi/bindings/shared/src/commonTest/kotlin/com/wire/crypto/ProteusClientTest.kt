@@ -18,7 +18,7 @@ typealias SessionId = String
  * @param count - number of prekeys to generate
  * @return: A CBOR-serialized version of the PreKeyBundle corresponding to the newly generated and stored PreKey
  */
-suspend fun CoreCryptoContext.proteusNewPreKeys(from: Int, count: Int): ArrayList<ByteArray> {
+fun CoreCryptoContext.proteusNewPreKeys(from: Int, count: Int): ArrayList<ByteArray> {
     return from.until(from + count).map {
         proteusNewPrekey(it.toUShort())
     } as ArrayList<ByteArray>
@@ -31,7 +31,7 @@ suspend fun CoreCryptoContext.proteusNewPreKeys(from: Int, count: Int): ArrayLis
  * @param sessionId the session ID to be used
  * @return The CBOR-serialized encrypted message
  */
-suspend fun CoreCryptoContext.proteusEncryptWithPreKey(
+fun CoreCryptoContext.proteusEncryptWithPreKey(
     message: ByteArray,
     preKey: ByteArray,
     sessionId: SessionId,

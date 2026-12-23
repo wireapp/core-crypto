@@ -14,7 +14,7 @@ impl ProteusCentral {
     ///
     /// Fails if `id` is already taken. Prekeys are not replaceable: the id has been published to
     /// peers in a bundle, and overwriting it would strand anyone still holding that bundle.
-    pub(crate) async fn new_prekey(&self, id: u16, transaction: &Transaction) -> Result<Vec<u8>> {
+    pub(crate) fn new_prekey(&self, id: u16, transaction: &Transaction) -> Result<Vec<u8>> {
         use proteus_wasm::keys::{PreKey, PreKeyId};
 
         // `ProteusPrekey::save` would refuse a duplicate id too: it maps the primary key violation
@@ -24,7 +24,6 @@ impl ProteusCentral {
         // claimed earlier in this same transaction counts as taken.
         if transaction
             .get::<ProteusPrekey>(&id)
-            .await
             .map_err(KeystoreError::wrap("checking whether a proteus prekey id is free"))?
             .is_some()
         {
@@ -59,7 +58,7 @@ impl ProteusCentral {
     /// high-water mark: a recycled id is one which peers may still hold a now-stale bundle for.
     ///
     /// See [ProteusCentral::new_prekey]
-    pub(crate) async fn new_prekey_auto(&self, transaction: &Transaction) -> Result<(u16, Vec<u8>)> {
+    pub(crate) fn new_prekey_auto(&self, transaction: &Transaction) -> Result<(u16, Vec<u8>)> {
         // the guard over the transaction's connectin is not reentrant, so we have to release
         // it before `self.new_prekey` tries to acquire it
         let id = {
@@ -68,7 +67,7 @@ impl ProteusCentral {
                 .map_err(KeystoreError::wrap("getting connection from transaction"))?;
             ProteusPrekey::get_free_id(&conn).map_err(KeystoreError::wrap("getting proteus prekey by id"))?
         };
-        Ok((id, self.new_prekey(id, transaction).await?))
+        Ok((id, self.new_prekey(id, transaction)?))
     }
 
     /// Returns the Proteus last resort prekey ID (u16::MAX = 65535 = 0xFFFF)
@@ -78,10 +77,9 @@ impl ProteusCentral {
 
     /// Returns the Proteus last resort prekey
     /// If it cannot be found, one will be created.
-    pub(crate) async fn last_resort_prekey(&self, transaction: &Transaction) -> Result<Vec<u8>> {
+    pub(crate) fn last_resort_prekey(&self, transaction: &Transaction) -> Result<Vec<u8>> {
         let last_resort = if let Some(last_resort) = transaction
             .get::<core_crypto_keystore::entities::ProteusPrekey>(&Self::last_resort_prekey_id())
-            .await
             .map_err(KeystoreError::wrap("finding proteus prekey"))?
         {
             proteus_wasm::keys::PreKey::deserialise(&last_resort.prekey)
@@ -140,21 +138,21 @@ mod tests {
         let key = DatabaseKey::generate();
         let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
         let tx = keystore.new_transaction().await.unwrap();
-        let mut alice = ProteusCentral::try_new(&tx).await.unwrap();
+        let mut alice = ProteusCentral::try_new(&tx).unwrap();
 
         let mut bob = CryptoboxLike::init();
 
-        let alice_prekey_bundle_ser = alice.new_prekey(1, &tx).await.unwrap();
+        let alice_prekey_bundle_ser = alice.new_prekey(1, &tx).unwrap();
 
         bob.init_session_from_prekey_bundle(&session_id, &alice_prekey_bundle_ser);
         let message = b"Hello world!";
         let encrypted = bob.encrypt(&session_id, message);
 
-        let (_, decrypted) = alice.session_from_message(&tx, &session_id, &encrypted).await.unwrap();
+        let (_, decrypted) = alice.session_from_message(&tx, &session_id, &encrypted).unwrap();
 
         assert_eq!(message, decrypted.as_slice());
 
-        let encrypted = alice.encrypt(&tx, &session_id, message).await.unwrap();
+        let encrypted = alice.encrypt(&tx, &session_id, message).unwrap();
         let decrypted = bob.decrypt(&session_id, &encrypted).await;
 
         assert_eq!(message, decrypted.as_slice());
@@ -177,10 +175,10 @@ mod tests {
         const ID_TEST_RANGE: std::ops::RangeInclusive<u16> = 1..=30;
 
         /// Claim `count` auto prekeys, returning the assigned ids in the order they were handed out.
-        async fn claim(alice: &ProteusCentral, tx: &Transaction, count: usize) -> Vec<u16> {
+        fn claim(alice: &ProteusCentral, tx: &Transaction, count: usize) -> Vec<u16> {
             let mut ids = Vec::with_capacity(count);
             for _ in 0..count {
-                let (pk_id, pkb) = alice.new_prekey_auto(tx).await.unwrap();
+                let (pk_id, pkb) = alice.new_prekey_auto(tx).unwrap();
                 let prekey = proteus_wasm::keys::PreKeyBundle::deserialise(&pkb).unwrap();
                 assert_eq!(prekey.prekey_id.value(), pk_id, "the bundle must carry the assigned id");
                 ids.push(pk_id);
@@ -215,10 +213,10 @@ mod tests {
         let key = DatabaseKey::generate();
         let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
         let tx = keystore.new_transaction().await.unwrap();
-        let alice = ProteusCentral::try_new(&tx).await.unwrap();
+        let alice = ProteusCentral::try_new(&tx).unwrap();
 
         // with no holes to fill, ids are simply assigned in ascending order from 1
-        let claimed = claim(&alice, &tx, ID_TEST_RANGE.count()).await;
+        let claimed = claim(&alice, &tx, ID_TEST_RANGE.count());
         assert_eq!(claimed, ID_TEST_RANGE.collect::<Vec<_>>());
 
         let mut rng = rand::rng();
@@ -228,7 +226,7 @@ mod tests {
         for gap_id in &gap_ids {
             ProteusPrekey::delete(&*tx, gap_id).unwrap();
         }
-        let claimed = claim(&alice, &tx, GAP_AMOUNT).await;
+        let claimed = claim(&alice, &tx, GAP_AMOUNT);
         assert_eq!(
             ascending(&claimed),
             gap_ids,
@@ -241,7 +239,7 @@ mod tests {
         for gap_id in &gap_ids {
             ProteusPrekey::delete(&*tx, gap_id).unwrap();
         }
-        let claimed = claim(&alice, &tx, GAP_AMOUNT + EXTRA_AMOUNT as usize).await;
+        let claimed = claim(&alice, &tx, GAP_AMOUNT + EXTRA_AMOUNT as usize);
         let (filled, extended) = claimed.split_at(GAP_AMOUNT);
         assert_eq!(
             ascending(filled),
@@ -274,9 +272,9 @@ mod tests {
 
         // in this transaction the last resort prekey is only cached, never persisted
         let tx = keystore.new_transaction().await.unwrap();
-        let alice = ProteusCentral::try_new(&tx).await.unwrap();
-        alice.last_resort_prekey(&tx).await.unwrap();
-        let (pk_id, _) = alice.new_prekey_auto(&tx).await.unwrap();
+        let alice = ProteusCentral::try_new(&tx).unwrap();
+        alice.last_resort_prekey(&tx).unwrap();
+        let (pk_id, _) = alice.new_prekey_auto(&tx).unwrap();
         assert_eq!(
             pk_id, 1,
             "an uncommitted last resort prekey must not block auto prekeys"
@@ -285,7 +283,7 @@ mod tests {
 
         // now the last resort prekey is persisted, so it's the database query which has to skip it
         let tx = keystore.new_transaction().await.unwrap();
-        let (pk_id, _) = alice.new_prekey_auto(&tx).await.unwrap();
+        let (pk_id, _) = alice.new_prekey_auto(&tx).unwrap();
         assert_eq!(pk_id, 2, "a persisted last resort prekey must not block auto prekeys");
         tx.commit().await.unwrap();
 
@@ -309,14 +307,14 @@ mod tests {
         let key = DatabaseKey::generate();
         let keystore = core_crypto_keystore::Database::open(&path, &key).await.unwrap();
         let tx = keystore.new_transaction().await.unwrap();
-        let alice = ProteusCentral::try_new(&tx).await.unwrap();
+        let alice = ProteusCentral::try_new(&tx).unwrap();
 
-        let bundle = alice.new_prekey(1, &tx).await.unwrap();
+        let bundle = alice.new_prekey(1, &tx).unwrap();
 
         // taken by an id claimed earlier in this same transaction, which is only visible in the
         // transaction's buffered operations and not yet in the database
         assert!(
-            alice.new_prekey(1, &tx).await.is_err(),
+            alice.new_prekey(1, &tx).is_err(),
             "an id claimed earlier in this transaction must not be reassigned"
         );
         tx.commit().await.unwrap();
@@ -324,12 +322,12 @@ mod tests {
         // and taken by an id claimed in an earlier transaction, which reaches the database
         let tx = keystore.new_transaction().await.unwrap();
         assert!(
-            alice.new_prekey(1, &tx).await.is_err(),
+            alice.new_prekey(1, &tx).is_err(),
             "a persisted id must not be reassigned"
         );
 
         // the original prekey survived both rejected claims
-        let stored = tx.get::<ProteusPrekey>(&1).await.unwrap().unwrap();
+        let stored = tx.get::<ProteusPrekey>(&1).unwrap().unwrap();
         let stored = proteus_wasm::keys::PreKey::deserialise(&stored.prekey).unwrap();
         let bundle = PreKeyBundle::deserialise(&bundle).unwrap();
         assert_eq!(
@@ -338,7 +336,7 @@ mod tests {
         );
 
         // and the transaction is still usable
-        let (pk_id, _) = alice.new_prekey_auto(&tx).await.unwrap();
+        let (pk_id, _) = alice.new_prekey_auto(&tx).unwrap();
         assert_eq!(pk_id, 2, "a rejected claim must not poison the transaction");
         tx.commit().await.unwrap();
 

@@ -8,11 +8,11 @@ mod persistence;
 
 use std::sync::{Arc, Weak};
 
-use async_lock::{RwLock, RwLockReadGuard};
 use core_crypto_keystore::{
     Transaction, ancillary::ConversationIdRef as KeystoreConversationIdRef, entities::PersistedMlsGroup,
 };
 use openmls::group::MlsGroup;
+use parking_lot::{RwLock, RwLockReadGuard};
 
 use super::{ConversationIdRef, Error, Result, SecretKey, group_metadata};
 use crate::{
@@ -56,7 +56,7 @@ impl MlsGroupState {
     ///
     /// openmls writes the group's own state as it changes, so this only covers the credential we present, whether
     /// the group is pending, and the tnt message counter. The row must already exist.
-    pub(crate) async fn persist(&self, tx: &Transaction) -> Result<()> {
+    pub(crate) fn persist(&self, tx: &Transaction) -> Result<()> {
         let group = self.mls_group();
 
         // While we are an active member the group itself tells us which credential we present. Once
@@ -66,7 +66,7 @@ impl MlsGroupState {
         // their credential. Being evicted doesn't change which credential we used, so we leave the
         // recorded one alone.
         let credential = if group.is_active() {
-            Some(group_metadata::current_credential_pk(group, tx).await?)
+            Some(group_metadata::current_credential_pk(group, tx)?)
         } else {
             None
         };
@@ -100,30 +100,29 @@ impl Conversation {
     }
 
     /// Returns an immutable guard over the underlying MLS group
-    pub(crate) async fn group(&self) -> RwLockReadGuard<'_, MlsGroupState> {
-        self.group.read().await
+    pub(crate) fn group(&self) -> RwLockReadGuard<'_, MlsGroupState> {
+        self.group.read()
     }
 
     /// Returns the conversation's configuration
-    pub async fn configuration(&self) -> RwLockReadGuard<'_, ConversationConfiguration> {
-        self.configuration.read().await
+    pub fn configuration(&self) -> RwLockReadGuard<'_, ConversationConfiguration> {
+        self.configuration.read()
     }
 
     /// Returns current epoch of the MLS group
-    pub async fn epoch(&self) -> u64 {
-        self.group().await.epoch().as_u64()
+    pub fn epoch(&self) -> u64 {
+        self.group().epoch().as_u64()
     }
 
     /// Returns this conversation's cipher suite
-    pub async fn cipher_suite(&self) -> CipherSuite {
-        self.configuration().await.cipher_suite
+    pub fn cipher_suite(&self) -> CipherSuite {
+        self.configuration().cipher_suite
     }
 
     /// Returns a reference to the credential used in this conversation
-    pub async fn credential_ref(&self) -> Result<CredentialRef> {
+    pub fn credential_ref(&self) -> Result<CredentialRef> {
         let credential = self
             .find_current_credential()
-            .await
             .map_err(|_| Error::IdentityInitializationError)?;
         Ok(CredentialRef::from_credential(&credential))
     }
@@ -145,11 +144,10 @@ impl Conversation {
     ///
     /// # Errors
     /// OpenMls secret generation error
-    pub async fn export_secret_key(&self, key_length: usize) -> Result<SecretKey> {
+    pub fn export_secret_key(&self, key_length: usize) -> Result<SecretKey> {
         const EXPORTER_LABEL: &str = "exporter";
         const EXPORTER_CONTEXT: &[u8] = &[];
         self.group()
-            .await
             .export_secret(
                 self.session()?.mls_provider.crypto(),
                 EXPORTER_LABEL,
@@ -175,8 +173,8 @@ impl Conversation {
     /// Returns the first external sender present in this group.
     ///
     /// This should be used to initialize a subconversation
-    pub async fn get_external_sender(&self) -> Result<ExternalSender> {
-        let group = self.group().await;
+    pub fn get_external_sender(&self) -> Result<ExternalSender> {
+        let group = self.group();
         Self::get_external_sender_from_group(&group)
             .next()
             .ok_or(Error::MissingExternalSenderExtension)
@@ -190,8 +188,8 @@ mod test_utils {
     use super::*;
 
     impl Conversation {
-        pub async fn signature_keys(&self) -> Vec<SignaturePublicKey> {
-            let group = self.group().await;
+        pub fn signature_keys(&self) -> Vec<SignaturePublicKey> {
+            let group = self.group();
             group
                 .members()
                 .map(|m| m.signature_key)
@@ -199,13 +197,13 @@ mod test_utils {
                 .collect()
         }
 
-        pub async fn encryption_keys(&self) -> Vec<Vec<u8>> {
-            let group = self.group().await;
+        pub fn encryption_keys(&self) -> Vec<Vec<u8>> {
+            let group = self.group();
             group.members().map(|m| m.encryption_key).collect()
         }
 
-        pub async fn extensions(&self) -> openmls::prelude::Extensions<openmls::prelude::GroupContext> {
-            let group = self.group().await;
+        pub fn extensions(&self) -> openmls::prelude::Extensions<openmls::prelude::GroupContext> {
+            let group = self.group();
             group.extensions().to_owned()
         }
     }
